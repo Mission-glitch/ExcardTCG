@@ -44,6 +44,8 @@ export const CARD_DEFS: Record<string, CardDef> = {
     cost: 0,
     soul: 0,
     bp: 1,
+    art: '/assets/cards/leader-krov.jpg',
+    exArt: '/assets/cards/leader-krov-ex.jpg',
     exName: 'General Krov Lans, ผู้นำทัพแห่งการกอบกู้',
     text: '[ธงสีเงิน] ยูนิตคอสต่ำกว่า 4 ของเราพลัง +1\n[เรียกพล] SB(1) (1 ครั้ง/เทิร์น): สร้างโทเคน "พลทหารสีเงิน" ลงช่องว่าง 1 ช่อง\nExcard: เมื่อมียูนิตคอสต่ำกว่า 4 บนสนามของเรา 4 ตัวขึ้นไป',
     exText:
