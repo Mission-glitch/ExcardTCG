@@ -342,7 +342,8 @@ export function canPlayCardNow(state: GameState, player: PlayerId, inst: CardIns
 
   // Unit, Normal Spell, Domain: only own Showdown
   if (state.activePlayer !== player || state.phase !== 'Showdown') return false;
-  if ((def.kind === 'unit' || def.kind === 'domain') && getEmptySlots(p).length === 0) {
+  // Units can Call over existing cards (overcall), while Domains require an empty slot
+  if (def.kind === 'domain' && getEmptySlots(p).length === 0) {
     return false;
   }
   return true;
@@ -727,13 +728,25 @@ export function playCardFromHand(state: GameState, player: PlayerId, handUid: st
   if (!inst || !canPlayCardNow(state, player, inst)) return;
   const def = getCardDef(inst.defId);
 
-  if (def.kind === 'unit' || def.kind === 'domain') {
+  if (def.kind === 'unit') {
+    state.pendingChoice = {
+      type: 'choose_slot',
+      actor: player,
+      prompt: `เลือกช่องเพื่อลง "${def.name}" (คอส ${getEffectiveCost(state, player, inst)}) — ลงทับตัวเดิมได้`,
+      allowedSlots: [...ALL_SLOTS],
+      purpose: 'play_card',
+      cardUid: inst.uid,
+    };
+    return;
+  }
+
+  if (def.kind === 'domain') {
     const empty = getEmptySlots(p);
     if (empty.length === 0) return;
     state.pendingChoice = {
       type: 'choose_slot',
       actor: player,
-      prompt: `เลือกช่องว่างเพื่อลง "${def.name}" (คอส ${getEffectiveCost(state, player, inst)})`,
+      prompt: `เลือกช่องว่างเพื่อวาง Domain "${def.name}" (คอส ${getEffectiveCost(state, player, inst)})`,
       allowedSlots: empty,
       purpose: 'play_card',
       cardUid: inst.uid,
@@ -756,7 +769,15 @@ function playCardIntoSlot(state: GameState, player: PlayerId, handUid: string, s
   const inst = p.hand[idx];
   const def = getCardDef(inst.defId);
   const cost = getEffectiveCost(state, player, inst);
-  if (p.soulPool < cost || p.board[slot] !== null) return;
+  if (p.soulPool < cost) return;
+  if (def.kind !== 'unit' && p.board[slot] !== null) return;
+
+  const replaced = p.board[slot];
+  if (replaced) {
+    const replacedDef = getCardDef(replaced.defId);
+    destroyBoardCard(state, player, slot);
+    addLog(state, `${p.name} Call ทับ "${replacedDef.name}" (ลงสุสานทันที)`);
+  }
 
   p.soulPool -= cost;
   p.hand.splice(idx, 1);

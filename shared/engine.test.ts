@@ -352,4 +352,54 @@ describe('Excard automated rules engine', () => {
       delete CARD_DEFS['test-counter-guard'];
     }
   });
+
+  it('allows overcalling a unit onto an occupied slot (even when full), sending the old unit to graveyard', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 33);
+    const p0 = state.players[0];
+    p0.soulPool = 10;
+
+    // Fill all 6 board slots with units
+    const slots = ['front0', 'front1', 'front2', 'back0', 'back1', 'back2'] as const;
+    slots.forEach((s, i) => {
+      p0.board[s] = {
+        uid: `occ_${i}`,
+        defId: 'ill-apprentice',
+        owner: 0,
+        rested: true,
+        damageTaken: 1,
+        faceDown: false,
+        tempPowerMod: 0,
+        tempHpMod: 0,
+        nextTurnPowerMod: 0,
+        tempBpMod: 0,
+        cantInterceptThisTurn: false,
+        interceptsUsedThisTurn: 0,
+      };
+    });
+
+    // Put a unit in hand and Call it over front0
+    const newUnit = {
+      uid: 'new_unit_1',
+      defId: 'ill-conman',
+      owner: 0 as const,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    };
+    p0.hand.push(newUnit);
+
+    playCardFromHand(state, 0, 'new_unit_1');
+    expect(state.pendingChoice?.type).toBe('choose_slot');
+    resolvePendingChoice(state, { slot: 'front0' });
+
+    expect(p0.board.front0?.uid).toBe('new_unit_1');
+    expect(p0.graveyard.some((c) => c.uid === 'occ_0')).toBe(true);
+    expect(p0.hand.some((c) => c.uid === 'new_unit_1')).toBe(false);
+  });
 });

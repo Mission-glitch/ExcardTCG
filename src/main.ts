@@ -330,17 +330,20 @@ function renderWithVfx(prev: GameState): void {
         spawnExcardRevert(`[data-slot-id="${pid}:leader"]`, lDef.name, revColor);
       }
 
-      // 2. Board summon & destroy (flashy slam + magic circle / crimson cross-slash + shatter)
+      // 2. Board summon, overcall & destroy (flashy slam + magic circle / crimson cross-slash + shatter)
       for (const s of ALL_SLOTS) {
         const oldC = pPrev.board[s];
         const newC = pNext.board[s];
         const sel = `[data-slot-id="${pid}:${s}"]`;
-        if (!oldC && newC) {
+        if ((!oldC && newC) || (oldC && newC && oldC.uid !== newC.uid)) {
           const def = getCardDef(newC.defId);
           const meta = FACTOR_META[def.factor];
           const fromRect =
             handRects.get(newC.uid) ??
             (def.kind === 'token' ? slotRects.get(`${pid}:leader`) ?? null : null);
+          if (oldC) {
+            pulseZone(graveSel, '#a855f7');
+          }
           playSfx('summon');
           animateUnitSummon({
             fromRect,
@@ -759,7 +762,7 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
     state.pendingChoice.actor === p.id &&
     state.pendingChoice.allowedSlots.includes(slot)
   ) {
-    cls += ' highlight-valid';
+    cls += inst ? ' highlight-overwrite' : ' highlight-valid';
     clickAction = 'pick-slot';
   }
   // Pending unit choice
