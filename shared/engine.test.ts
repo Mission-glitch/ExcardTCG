@@ -1,0 +1,228 @@
+import { describe, expect, it } from 'vitest';
+import {
+  advancePhase,
+  createGame,
+  declareAttack,
+  discardForSoul,
+  getCurrentHp,
+  getDeckCountSummary,
+  getEffectivePower,
+  getValidInterceptors,
+  playCardFromHand,
+  resolveCombat,
+  resolvePendingChoice,
+} from './engine';
+import { ILLUSIA_DECK, KROV_DECK } from './cards';
+
+describe('Excard automated rules engine', () => {
+  it('builds 60-card starter decks with 5 starting hand cards each', () => {
+    const counts = getDeckCountSummary();
+    expect(counts.illusia).toBe(60);
+    expect(counts.krov).toBe(60);
+
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 42);
+    expect(state.players[0].hand.length).toBe(5);
+    expect(state.players[0].deck.length).toBe(55);
+    expect(state.players[1].hand.length).toBe(5);
+    expect(state.players[1].deck.length).toBe(55);
+  });
+
+  it('allows rested front units to intercept, blocks on equal power, pierces on overkill', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 1);
+
+    // Put a 4/3 unit on P0 front0, and a 1/4 RESTED unit on P1 front0
+    state.players[0].board.front0 = {
+      uid: 'test_atk',
+      defId: 'ill-conman', // 4/3 BP 1
+      owner: 0,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    };
+    state.players[1].board.front0 = {
+      uid: 'test_def',
+      defId: 'krov-shieldbearer', // 1/4 (rested!)
+      owner: 1,
+      rested: true,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    };
+
+    // Move to Battle phase
+    advancePhase(state);
+    expect(state.phase).toBe('Battle');
+
+    // Attack P1 Leader with 4 power (equal to defender HP 4)
+    declareAttack(state, 0, 'front0', 'leader', false);
+    // Clear conman on-attack choice by skipping (not targeting front0, wait—let's just clear pendingChoice)
+    state.pendingChoice = null;
+
+    // Rested unit MUST be a valid interceptor!
+    expect(getValidInterceptors(state)).toContain('front0');
+
+    // Resolve with intercept: 4 === 4 -> interceptor dies, NO damage to Leader!
+    resolveCombat(state, 'front0');
+    expect(state.players[1].board.front0).toBeNull();
+    expect(state.players[1].damage.length).toBe(0);
+
+    // Now test OVERKILL: 5 power vs 3 HP -> interceptor dies AND pierces to Leader!
+    state.players[0].board.front1 = {
+      uid: 'test_atk2',
+      defId: 'ill-mirage-knight', // 7/6 BP 1
+      owner: 0,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    };
+    state.players[1].board.front1 = {
+      uid: 'test_def2',
+      defId: 'krov-spearman', // 1/3
+      owner: 1,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    };
+
+    declareAttack(state, 0, 'front1', 'leader', false);
+    resolveCombat(state, 'front1');
+    // Interceptor dies AND Leader takes 1 damage check!
+    expect(state.players[1].board.front1).toBeNull();
+    expect(state.players[1].damage.length).toBe(1);
+  });
+
+  it('gives Leader 0 base power and allows back-center Synchronize', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 7);
+    state.players[0].board.back1 = {
+      uid: 'sync_u',
+      defId: 'ill-apprentice', // 2/2
+      owner: 0,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    };
+    state.players[1].board.front0 = {
+      uid: 'def_u',
+      defId: 'krov-spearman', // 1/3
+      owner: 1,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    };
+
+    advancePhase(state);
+    declareAttack(state, 0, 'leader', 'leader', true);
+    expect(state.players[0].leader.rested).toBe(true);
+    expect(state.players[0].board.back1!.rested).toBe(true);
+    // Resolve intercept with spearman (HP 3) vs Leader(0) + Apprentice(2) = 2 < 3 -> spearman survives with 1 HP
+    resolveCombat(state, 'front0');
+    expect(state.players[1].board.front0).not.toBeNull();
+    expect(getCurrentHp(state, 1, 'front0')).toBe(1);
+    expect(state.players[1].damage.length).toBe(0);
+  });
+
+  it('auto-triggers Illusia Excard on 3 spells cast in a turn and flips back after opponent turn', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 99);
+    state.players[0].soulPool = 10;
+    // Give 3 whisper spells (cost 0)
+    state.players[0].hand = [
+      { ...state.players[0].hand[0], uid: 's1', defId: 'ill-whisper' },
+      { ...state.players[0].hand[1], uid: 's2', defId: 'ill-whisper' },
+      { ...state.players[0].hand[2], uid: 's3', defId: 'ill-whisper' },
+    ];
+
+    for (const uid of ['s1', 's2', 's3']) {
+      playCardFromHand(state, 0, uid);
+      if (state.pendingChoice) {
+        resolvePendingChoice(state, { putOnTop: true });
+      }
+    }
+
+    expect(state.players[0].leader.excarded).toBe(true);
+
+    // End P0 turn -> P1 turn starts, P0 should STILL be Excarded during P1's turn!
+    advancePhase(state); // Battle
+    advancePhase(state); // End -> Turn 2 (P1)
+    expect(state.activePlayer).toBe(1);
+    expect(state.players[0].leader.excarded).toBe(true);
+
+    // End P1 turn -> Turn 3 (P0): P0 flips back to normal!
+    advancePhase(state); // Battle
+    advancePhase(state); // End -> Turn 3 (P0)
+    expect(state.activePlayer).toBe(0);
+    expect(state.players[0].leader.excarded).toBe(false);
+  });
+
+  it('applies Krov Lans aura and Excard at 4 low-cost units', () => {
+    const state = createGame(KROV_DECK, ILLUSIA_DECK, 12);
+    state.players[0].soulPool = 10;
+    const u = (uid: string) => ({
+      uid,
+      defId: 'krov-spearman', // cost 0, 1/3
+      owner: 0 as const,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+    state.players[0].hand = [u('u1'), u('u2'), u('u3'), u('u4')];
+    const slots = ['front0', 'front1', 'front2', 'back0'] as const;
+    for (let i = 0; i < 4; i++) {
+      playCardFromHand(state, 0, `u${i + 1}`);
+      resolvePendingChoice(state, { slot: slots[i] });
+    }
+    expect(state.players[0].leader.excarded).toBe(true);
+    // Excard gives +2/+2 instead of +1/+0 -> base 1/3 becomes 3/5
+    expect(getEffectivePower(state, 0, 'front0')).toBe(3);
+    expect(getCurrentHp(state, 0, 'front0')).toBe(5);
+  });
+
+  it('discards card for Soul pool', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 5);
+    const nonTrigger = state.players[0].hand.find((c) => !c.defId.startsWith('trig-'));
+    if (nonTrigger) {
+      discardForSoul(state, 0, nonTrigger.uid);
+      expect(state.players[0].soulPool).toBeGreaterThan(0);
+    }
+  });
+});

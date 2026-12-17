@@ -1,0 +1,204 @@
+export type Factor =
+  | 'Havoc'
+  | 'Venator'
+  | 'Cascade'
+  | 'Resonance'
+  | 'Hex'
+  | 'Aegis'
+  | 'Solace'
+  | 'Requiem'
+  | 'Lore'
+  | 'None';
+
+export type CardKind =
+  | 'leader'
+  | 'unit'
+  | 'spell'
+  | 'quick'
+  | 'domain'
+  | 'trigger'
+  | 'token';
+
+export type TriggerType = 'Haunted' | 'Revealed' | 'Heal' | 'Vengeance' | 'Liar';
+
+export type Phase = 'Beginning' | 'Awakening' | 'Draw' | 'Showdown' | 'Battle' | 'End';
+
+export type FrontSlotKey = 'front0' | 'front1' | 'front2';
+export type BackSlotKey = 'back0' | 'back1' | 'back2';
+export type SlotKey = FrontSlotKey | BackSlotKey;
+export type PlayerId = 0 | 1;
+
+export const FRONT_SLOTS: FrontSlotKey[] = ['front0', 'front1', 'front2'];
+export const BACK_SLOTS: BackSlotKey[] = ['back0', 'back1', 'back2'];
+export const ALL_SLOTS: SlotKey[] = [...FRONT_SLOTS, ...BACK_SLOTS];
+
+export function getColumnIndex(slot: SlotKey): number {
+  return Number(slot.slice(-1));
+}
+
+export function getBackSlotForFront(slot: FrontSlotKey): BackSlotKey {
+  return `back${slot.slice(-1)}` as BackSlotKey;
+}
+
+export function getFrontSlotForBack(slot: BackSlotKey): FrontSlotKey {
+  return `front${slot.slice(-1)}` as FrontSlotKey;
+}
+
+export function isFrontSlot(slot: SlotKey): slot is FrontSlotKey {
+  return slot.startsWith('front');
+}
+
+export function isBackSlot(slot: SlotKey): slot is BackSlotKey {
+  return slot.startsWith('back');
+}
+
+export interface CardDef {
+  id: string;
+  name: string;
+  factor: Factor;
+  factors?: [Factor, Factor];
+  kind: CardKind;
+  cost: number;
+  soul: number;
+  power?: number;
+  hp?: number;
+  bp?: number;
+  triggerType?: TriggerType;
+  text: string;
+  art?: string;
+  exName?: string;
+  exText?: string;
+  exArt?: string;
+  accentColor: string;
+}
+
+export interface CardInstance {
+  uid: string;
+  defId: string;
+  owner: PlayerId;
+  rested: boolean;
+  damageTaken: number;
+  faceDown: boolean;
+  tempPowerMod: number;
+  tempHpMod: number;
+  nextTurnPowerMod: number;
+  tempBpMod: number;
+  cantInterceptThisTurn: boolean;
+  interceptsUsedThisTurn: number;
+  isLiarUnit?: boolean;
+}
+
+export interface LeaderState {
+  defId: string;
+  excarded: boolean;
+  excardExpiresAfterTurnOf: PlayerId | null;
+  rested: boolean;
+  skill1UsedThisTurn: boolean;
+  skill2UsedThisTurn: boolean;
+  exShieldUsedThisTurn: boolean;
+}
+
+export interface PlayerState {
+  id: PlayerId;
+  name: string;
+  leader: LeaderState;
+  deck: CardInstance[];
+  hand: CardInstance[];
+  board: Record<SlotKey, CardInstance | null>;
+  damage: CardInstance[];
+  graveyard: CardInstance[];
+  exile: CardInstance[];
+  soulPool: number;
+  spellsCastThisTurn: number;
+  exiledThisTurnUids: string[];
+  towerSoulUsedThisTurn: boolean;
+  allCantInterceptThisTurn: boolean;
+}
+
+export interface PendingCombat {
+  attackerOwner: PlayerId;
+  attackerSlot: SlotKey | 'leader';
+  syncSlot: BackSlotKey | null;
+  targetOwner: PlayerId;
+  targetSlot: SlotKey | 'leader';
+  unblockableSlots: SlotKey[];
+  tempAttackPowerMod: number;
+  bonusBp: number;
+}
+
+export type PendingChoice =
+  | {
+      type: 'choose_slot';
+      actor: PlayerId;
+      prompt: string;
+      allowedSlots: SlotKey[];
+      purpose: 'play_card' | 'summon_token' | 'summon_liar';
+      cardUid?: string;
+      remainingTokens?: number;
+    }
+  | {
+      type: 'choose_unit';
+      actor: PlayerId;
+      prompt: string;
+      targets: Array<{ owner: PlayerId; slot: SlotKey }>;
+      effectKey:
+        | 'shadow_doll_debuff'
+        | 'conman_unblockable'
+        | 'glint_debuff'
+        | 'mist_buff'
+        | 'forked_tongue'
+        | 'illusion_bolt'
+        | 'trumpeter_buff'
+        | 'raise_shield'
+        | 'illusia_ex_hallucination'
+        | 'krov_ex_stand';
+      canSkip?: boolean;
+    }
+  | {
+      type: 'choose_grave_spell';
+      actor: PlayerId;
+      prompt: string;
+      cardUids: string[];
+    }
+  | {
+      type: 'choose_revealed_order';
+      actor: PlayerId;
+      prompt: string;
+      card: CardInstance;
+      continueDamageChecks?: { targetOwner: PlayerId; remaining: number };
+    }
+  | {
+      type: 'choose_yes_no';
+      actor: PlayerId;
+      prompt: string;
+      yesLabel: string;
+      noLabel: string;
+      purpose: 'illusia_mirage' | 'illusia_sleeve' | 'liar_trigger';
+      cardUid: string;
+      continueDamageChecks?: { targetOwner: PlayerId; remaining: number };
+    }
+  | {
+      type: 'choose_heal_damage';
+      actor: PlayerId;
+      prompt: string;
+      continueDamageChecks?: { targetOwner: PlayerId; remaining: number };
+    }
+  | {
+      type: 'choose_trigger_discard';
+      actor: PlayerId;
+      prompt: string;
+      cardUid: string;
+    };
+
+export interface GameState {
+  turn: number;
+  activePlayer: PlayerId;
+  phase: Phase;
+  players: [PlayerState, PlayerState];
+  combat: PendingCombat | null;
+  pendingChoice: PendingChoice | null;
+  winner: PlayerId | null;
+  winReason: string | null;
+  log: string[];
+  nextUid: number;
+}

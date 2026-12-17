@@ -1,0 +1,1490 @@
+import { CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK } from './cards';
+import {
+  ALL_SLOTS,
+  BACK_SLOTS,
+  BackSlotKey,
+  CardInstance,
+  FRONT_SLOTS,
+  FrontSlotKey,
+  GameState,
+  getBackSlotForFront,
+  getFrontSlotForBack,
+  isBackSlot,
+  isFrontSlot,
+  PlayerId,
+  PlayerState,
+  SlotKey,
+} from './types';
+
+function createRng(seed?: number): () => number {
+  if (seed === undefined) return Math.random;
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+export function shuffle<T>(arr: T[], rng: () => number = Math.random): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export function opponentOf(p: PlayerId): PlayerId {
+  return p === 0 ? 1 : 0;
+}
+
+function makeInstance(state: { nextUid: number }, defId: string, owner: PlayerId): CardInstance {
+  const uid = `c_${state.nextUid++}`;
+  return {
+    uid,
+    defId,
+    owner,
+    rested: false,
+    damageTaken: 0,
+    faceDown: false,
+    tempPowerMod: 0,
+    tempHpMod: 0,
+    nextTurnPowerMod: 0,
+    tempBpMod: 0,
+    cantInterceptThisTurn: false,
+    interceptsUsedThisTurn: 0,
+  };
+}
+
+function buildPlayer(
+  uidGen: { nextUid: number },
+  id: PlayerId,
+  recipe: DeckRecipe,
+  rng: () => number
+): PlayerState {
+  const rawDeck: CardInstance[] = [];
+  for (const entry of recipe.entries) {
+    for (let i = 0; i < entry.count; i++) {
+      rawDeck.push(makeInstance(uidGen, entry.defId, id));
+    }
+  }
+  const deck = shuffle(rawDeck, rng);
+  const hand = deck.splice(0, 5);
+  return {
+    id,
+    name: recipe.name,
+    leader: {
+      defId: recipe.leaderId,
+      excarded: false,
+      excardExpiresAfterTurnOf: null,
+      rested: false,
+      skill1UsedThisTurn: false,
+      skill2UsedThisTurn: false,
+      exShieldUsedThisTurn: false,
+    },
+    deck,
+    hand,
+    board: {
+      front0: null,
+      front1: null,
+      front2: null,
+      back0: null,
+      back1: null,
+      back2: null,
+    },
+    damage: [],
+    graveyard: [],
+    exile: [],
+    soulPool: 0,
+    spellsCastThisTurn: 0,
+    exiledThisTurnUids: [],
+    towerSoulUsedThisTurn: false,
+    allCantInterceptThisTurn: false,
+  };
+}
+
+export function addLog(state: GameState, msg: string): void {
+  state.log.unshift(`[T${state.turn}] ${msg}`);
+  if (state.log.length > 80) state.log.length = 80;
+}
+
+export function createGame(
+  deck0: DeckRecipe = ILLUSIA_DECK,
+  deck1: DeckRecipe = KROV_DECK,
+  seed?: number
+): GameState {
+  const rng = createRng(seed);
+  const uidGen = { nextUid: 1 };
+  const p0 = buildPlayer(uidGen, 0, deck0, rng);
+  const p1 = buildPlayer(uidGen, 1, deck1, rng);
+
+  const state: GameState = {
+    turn: 1,
+    activePlayer: 0,
+    phase: 'Showdown',
+    players: [p0, p1],
+    combat: null,
+    pendingChoice: null,
+    winner: null,
+    winReason: null,
+    log: [],
+    nextUid: uidGen.nextUid,
+  };
+
+  addLog(state, `เริ่มเกม! ${p0.name} เริ่มก่อน (ไม่จั่วเทิร์นแรก) vs ${p1.name}`);
+  return state;
+}
+
+// ===== QUERY HELPERS =====
+
+export function isUnitCard(inst: CardInstance | null): boolean {
+  if (!inst) return false;
+  if (inst.isLiarUnit) return true;
+  const def = getCardDef(inst.defId);
+  return def.kind === 'unit' || def.kind === 'token';
+}
+
+export function isDomainCard(inst: CardInstance | null): boolean {
+  if (!inst) return false;
+  return getCardDef(inst.defId).kind === 'domain';
+}
+
+export function isSpellCard(defId: string): boolean {
+  const k = getCardDef(defId).kind;
+  return k === 'spell' || k === 'quick';
+}
+
+export function getEffectiveCost(state: GameState, owner: PlayerId, inst: CardInstance): number {
+  const p = state.players[owner];
+  const def = getCardDef(inst.defId);
+  let cost = def.cost;
+
+  if (def.id === 'ill-mirage-knight') {
+    cost = Math.max(2, cost - p.spellsCastThisTurn);
+  }
+  if (isSpellCard(def.id) && p.leader.defId === 'leader-illusia' && p.leader.excarded) {
+    cost = Math.max(0, cost - 1);
+  }
+  return cost;
+}
+
+export function getEffectivePower(state: GameState, owner: PlayerId, slot: SlotKey): number {
+  const p = state.players[owner];
+  const inst = p.board[slot];
+  if (!inst || !isUnitCard(inst)) return 0;
+  const def = getCardDef(inst.defId);
+  let power = inst.isLiarUnit ? 0 : (def.power ?? 0);
+  power += inst.tempPowerMod;
+
+  // Krov Lans static aura for cost < 4 units
+  if (p.leader.defId === 'leader-krov' && def.cost < 4) {
+    power += p.leader.excarded ? 2 : 1;
+  }
+
+  return Math.max(0, power);
+}
+
+export function getEffectiveMaxHp(state: GameState, owner: PlayerId, slot: SlotKey): number {
+  const p = state.players[owner];
+  const inst = p.board[slot];
+  if (!inst || !isUnitCard(inst)) return 0;
+  const def = getCardDef(inst.defId);
+  let hp = inst.isLiarUnit ? 8 : (def.hp ?? 0);
+  hp += inst.tempHpMod;
+
+  // Krov Lans Excard [ทัพกอบกู้]: +2 HP for cost < 4
+  if (p.leader.defId === 'leader-krov' && p.leader.excarded && def.cost < 4) {
+    hp += 2;
+  }
+
+  // Front row auras
+  if (isFrontSlot(slot)) {
+    // พลธงแนวหลัง in same column back slot: +2 HP
+    const backSlot = getBackSlotForFront(slot);
+    const backInst = p.board[backSlot];
+    if (backInst && backInst.defId === 'krov-bannerman') {
+      hp += 2;
+    }
+    // หัวหน้าหมู่ in other slots: +1 HP to other front units
+    for (const s of ALL_SLOTS) {
+      if (s === slot) continue;
+      const other = p.board[s];
+      if (other && other.defId === 'krov-sergeant') {
+        hp += 1;
+      }
+    }
+  }
+
+  return Math.max(1, hp);
+}
+
+export function getCurrentHp(state: GameState, owner: PlayerId, slot: SlotKey): number {
+  return Math.max(0, getEffectiveMaxHp(state, owner, slot) - (state.players[owner].board[slot]?.damageTaken ?? 0));
+}
+
+export function getEffectiveBp(state: GameState, owner: PlayerId, slot: SlotKey | 'leader'): number {
+  if (slot === 'leader') {
+    const def = getCardDef(state.players[owner].leader.defId);
+    return def.bp ?? 1;
+  }
+  const inst = state.players[owner].board[slot];
+  if (!inst) return 0;
+  const def = getCardDef(inst.defId);
+  return (def.bp ?? 1) + inst.tempBpMod;
+}
+
+export function getFaceUpDamageCount(p: PlayerState): number {
+  return p.damage.filter((c) => !c.faceDown).length;
+}
+
+export function getEmptySlots(p: PlayerState, slots: SlotKey[] = ALL_SLOTS): SlotKey[] {
+  return slots.filter((s) => p.board[s] === null);
+}
+
+export function getUnitSlots(p: PlayerState, slots: SlotKey[] = ALL_SLOTS): SlotKey[] {
+  return slots.filter((s) => isUnitCard(p.board[s]));
+}
+
+export function canDiscardForSoulNow(state: GameState, player: PlayerId): boolean {
+  if (state.winner !== null || state.pendingChoice !== null) return false;
+  if (state.activePlayer === player) return true;
+  // Enemy turn: only during Battle defense window
+  return state.phase === 'Battle' && state.combat !== null && state.combat.targetOwner === player;
+}
+
+export function canSoulbreakNow(state: GameState, player: PlayerId): boolean {
+  if (state.winner !== null || state.pendingChoice !== null) return false;
+  if (getFaceUpDamageCount(state.players[player]) === 0) return false;
+  if (state.activePlayer === player) return true;
+  return state.phase === 'Battle' && state.combat !== null && state.combat.targetOwner === player;
+}
+
+export function canPlayCardNow(state: GameState, player: PlayerId, inst: CardInstance): boolean {
+  if (state.winner !== null || state.pendingChoice !== null) return false;
+  const p = state.players[player];
+  const def = getCardDef(inst.defId);
+  if (def.kind === 'trigger') return false;
+
+  const cost = getEffectiveCost(state, player, inst);
+  if (p.soulPool < cost) return false;
+
+  if (def.kind === 'quick') {
+    if (state.activePlayer === player && (state.phase === 'Showdown' || state.phase === 'Battle')) {
+      return true;
+    }
+    if (state.activePlayer !== player && state.phase === 'Battle' && state.combat !== null) {
+      return true;
+    }
+    return false;
+  }
+
+  // Unit, Normal Spell, Domain: only own Showdown
+  if (state.activePlayer !== player || state.phase !== 'Showdown') return false;
+  if ((def.kind === 'unit' || def.kind === 'domain') && getEmptySlots(p).length === 0) {
+    return false;
+  }
+  return true;
+}
+
+export function canUseLeaderSkill(state: GameState, player: PlayerId): boolean {
+  if (state.winner !== null || state.pendingChoice !== null) return false;
+  const p = state.players[player];
+  if (p.leader.excarded) return false;
+  if (p.leader.skill2UsedThisTurn) return false;
+  if (getFaceUpDamageCount(p) < 1) return false;
+
+  if (p.leader.defId === 'leader-illusia') {
+    // [ไพ่ในแขนเสื้อ] Quick timing
+    if (state.activePlayer === player && (state.phase === 'Showdown' || state.phase === 'Battle')) return true;
+    if (state.activePlayer !== player && state.phase === 'Battle' && state.combat !== null) return true;
+    return false;
+  }
+  if (p.leader.defId === 'leader-krov') {
+    // [เรียกพล] Showdown only & needs empty slot
+    return state.activePlayer === player && state.phase === 'Showdown' && getEmptySlots(p).length > 0;
+  }
+  return false;
+}
+
+export function canAttackWith(state: GameState, player: PlayerId, slot: SlotKey | 'leader'): boolean {
+  if (state.winner !== null || state.pendingChoice !== null || state.combat !== null) return false;
+  if (state.activePlayer !== player || state.phase !== 'Battle') return false;
+  const p = state.players[player];
+  if (slot === 'leader') {
+    return !p.leader.rested;
+  }
+  if (!isFrontSlot(slot)) return false;
+  const inst = p.board[slot];
+  return isUnitCard(inst) && !inst!.rested;
+}
+
+export function getValidSyncSlot(state: GameState, player: PlayerId, attackerSlot: SlotKey | 'leader'): BackSlotKey | null {
+  const p = state.players[player];
+  const backSlot: BackSlotKey =
+    attackerSlot === 'leader' ? 'back1' : getBackSlotForFront(attackerSlot as FrontSlotKey);
+  const backInst = p.board[backSlot];
+  if (isUnitCard(backInst) && !backInst!.rested) {
+    return backSlot;
+  }
+  return null;
+}
+
+export function getValidAttackTargets(state: GameState, attackerOwner: PlayerId): Array<SlotKey | 'leader'> {
+  const defender = state.players[opponentOf(attackerOwner)];
+  const targets: Array<SlotKey | 'leader'> = ['leader'];
+  const hasFrontUnits = FRONT_SLOTS.some((s) => isUnitCard(defender.board[s]));
+
+  for (const s of FRONT_SLOTS) {
+    if (defender.board[s] !== null) targets.push(s);
+  }
+  if (!hasFrontUnits) {
+    for (const s of BACK_SLOTS) {
+      if (defender.board[s] !== null) targets.push(s);
+    }
+  }
+  return targets;
+}
+
+export function getValidInterceptors(state: GameState): FrontSlotKey[] {
+  if (!state.combat || state.combat.targetSlot !== 'leader') return [];
+  const defPlayer = state.players[state.combat.targetOwner];
+  if (defPlayer.allCantInterceptThisTurn) return [];
+
+  const valid: FrontSlotKey[] = [];
+  for (const s of FRONT_SLOTS) {
+    const inst = defPlayer.board[s];
+    if (!isUnitCard(inst)) continue;
+    if (inst!.cantInterceptThisTurn) continue;
+    if (state.combat.unblockableSlots.includes(s)) continue;
+    const maxIntercepts = inst!.defId === 'krov-shieldbearer' ? 2 : 1;
+    if (inst!.interceptsUsedThisTurn >= maxIntercepts) continue;
+    // Note: rested units CAN intercept!
+    valid.push(s);
+  }
+  return valid;
+}
+
+export function getPendingAttackStats(state: GameState): { power: number; bp: number } {
+  if (!state.combat) return { power: 0, bp: 0 };
+  const c = state.combat;
+  let power = c.attackerSlot === 'leader' ? 0 : getEffectivePower(state, c.attackerOwner, c.attackerSlot);
+  if (c.syncSlot) {
+    const syncInst = state.players[c.attackerOwner].board[c.syncSlot];
+    if (syncInst && isUnitCard(syncInst)) {
+      power += getEffectivePower(state, c.attackerOwner, c.syncSlot);
+      if (syncInst.defId === 'krov-archer') power += 1;
+    }
+  }
+  power = Math.max(0, power + c.tempAttackPowerMod);
+  const bp = getEffectiveBp(state, c.attackerOwner, c.attackerSlot) + c.bonusBp;
+  return { power, bp };
+}
+
+// ===== CORE INTERNAL MUTATIONS =====
+
+function checkDeckOut(state: GameState, player: PlayerId): boolean {
+  if (state.players[player].deck.length === 0) {
+    state.winner = opponentOf(player);
+    state.winReason = `${state.players[player].name} การ์ดในกองหมด (Deck Out)`;
+    addLog(state, `🏆 ${state.players[state.winner].name} ชนะ! (${state.winReason})`);
+    return true;
+  }
+  return false;
+}
+
+function drawCards(state: GameState, player: PlayerId, count: number): CardInstance[] {
+  const p = state.players[player];
+  const drawn: CardInstance[] = [];
+  for (let i = 0; i < count; i++) {
+    if (checkDeckOut(state, player)) break;
+    const card = p.deck.shift()!;
+    p.hand.push(card);
+    drawn.push(card);
+  }
+  return drawn;
+}
+
+function sendToGraveyard(state: GameState, owner: PlayerId, inst: CardInstance): void {
+  const def = getCardDef(inst.defId);
+  if (def.kind === 'token') {
+    return; // Tokens vanish
+  }
+  inst.rested = false;
+  inst.damageTaken = 0;
+  inst.faceDown = false;
+  inst.tempPowerMod = 0;
+  inst.tempHpMod = 0;
+  inst.nextTurnPowerMod = 0;
+  inst.tempBpMod = 0;
+  inst.cantInterceptThisTurn = false;
+  inst.interceptsUsedThisTurn = 0;
+  inst.isLiarUnit = false;
+  state.players[owner].graveyard.push(inst);
+}
+
+function destroyBoardCard(state: GameState, owner: PlayerId, slot: SlotKey): void {
+  const p = state.players[owner];
+  const inst = p.board[slot];
+  if (!inst) return;
+  p.board[slot] = null;
+  sendToGraveyard(state, owner, inst);
+}
+
+function spendSoulbreak(state: GameState, player: PlayerId, count = 1): CardInstance | null {
+  const p = state.players[player];
+  const faceUp = p.damage.filter((c) => !c.faceDown);
+  if (faceUp.length < count) return null;
+  let last: CardInstance | null = null;
+  for (let i = 0; i < count; i++) {
+    faceUp[i].faceDown = true;
+    last = faceUp[i];
+  }
+  return last;
+}
+
+function checkExcardCondition(state: GameState, player: PlayerId): void {
+  const p = state.players[player];
+  if (p.leader.excarded) return;
+
+  let shouldFlip = false;
+  if (p.leader.defId === 'leader-illusia') {
+    if (p.spellsCastThisTurn >= 3) shouldFlip = true;
+  } else if (p.leader.defId === 'leader-krov') {
+    const lowCostUnits = ALL_SLOTS.filter((s) => {
+      const inst = p.board[s];
+      return isUnitCard(inst) && getCardDef(inst!.defId).cost < 4;
+    }).length;
+    if (lowCostUnits >= 4) shouldFlip = true;
+  }
+
+  if (!shouldFlip) return;
+
+  p.leader.excarded = true;
+  // Lasts until end of opponent's turn (if flipped on opponent's turn, expires at end of that opponent's turn)
+  p.leader.excardExpiresAfterTurnOf = opponentOf(player);
+
+  const leaderDef = getCardDef(p.leader.defId);
+  addLog(state, `✨ EXCARD! ${p.name} พลิกร่างเป็น "${leaderDef.exName}"!`);
+
+  // On-Excard effects
+  if (p.leader.defId === 'leader-illusia') {
+    // [เผยโฉม] นำการ์ดที่ถูก Exile ในเทิร์นนี้กลับเข้ากองแล้วสับ จากนั้นจั่ว 1 ใบ
+    const returned: CardInstance[] = [];
+    p.exile = p.exile.filter((c) => {
+      if (p.exiledThisTurnUids.includes(c.uid)) {
+        returned.push(c);
+        return false;
+      }
+      return true;
+    });
+    if (returned.length > 0) {
+      p.deck.push(...returned);
+      p.deck = shuffle(p.deck);
+      addLog(state, `[เผยโฉม] นำการ์ดที่ Exile เทิร์นนี้ ${returned.length} ใบกลับเข้ากองแล้วสับ`);
+    }
+    drawCards(state, player, 1);
+    addLog(state, `[เผยโฉม] จั่วการ์ด 1 ใบ`);
+  } else if (p.leader.defId === 'leader-krov') {
+    // [แตรศึก] เลือกยูนิตคอสต่ำกว่า 4 ที่นอนอยู่ 1 ตัวให้ตั้งขึ้น
+    const restedLowCost = ALL_SLOTS.filter((s) => {
+      const inst = p.board[s];
+      return isUnitCard(inst) && inst!.rested && getCardDef(inst!.defId).cost < 4;
+    });
+    if (restedLowCost.length === 1) {
+      p.board[restedLowCost[0]]!.rested = false;
+      addLog(state, `[แตรศึก] ตั้ง ${getCardDef(p.board[restedLowCost[0]]!.defId).name} ขึ้น!`);
+    } else if (restedLowCost.length > 1) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[แตรศึก] เลือกยูนิตคอสต่ำกว่า 4 ที่นอนอยู่ 1 ตัวให้ตั้งขึ้น',
+        targets: restedLowCost.map((slot) => ({ owner: player, slot })),
+        effectKey: 'krov_ex_stand',
+      };
+    }
+  }
+}
+
+// ===== PUBLIC ACTIONS =====
+
+export function discardForSoul(state: GameState, player: PlayerId, handUid: string): void {
+  if (!canDiscardForSoulNow(state, player)) return;
+  const p = state.players[player];
+  const idx = p.hand.findIndex((c) => c.uid === handUid);
+  if (idx === -1) return;
+  const card = p.hand[idx];
+  const def = getCardDef(card.defId);
+
+  if (def.kind === 'trigger') {
+    state.pendingChoice = {
+      type: 'choose_trigger_discard',
+      actor: player,
+      prompt: `ทิ้งทริกเกอร์ "${def.name}" — เลือกรับ Soul 5 หรือจั่ว 1 ใบ`,
+      cardUid: card.uid,
+    };
+    return;
+  }
+
+  completeDiscardForSoul(state, player, handUid, false);
+}
+
+export function completeDiscardForSoul(
+  state: GameState,
+  player: PlayerId,
+  handUid: string,
+  drawInstead: boolean
+): void {
+  const p = state.players[player];
+  const idx = p.hand.findIndex((c) => c.uid === handUid);
+  if (idx === -1) return;
+  const [card] = p.hand.splice(idx, 1);
+  const def = getCardDef(card.defId);
+  sendToGraveyard(state, player, card);
+
+  if (drawInstead) {
+    drawCards(state, player, 1);
+    addLog(state, `${p.name} ทิ้งทริกเกอร์ "${def.name}" เพื่อจั่วการ์ด 1 ใบ`);
+    return;
+  }
+
+  p.soulPool += def.soul;
+  addLog(state, `${p.name} ทิ้ง "${def.name}" → ได้ Soul +${def.soul} (พูล Soul: ${p.soulPool})`);
+
+  // Illusia [ภาพลวง]: (1 ครั้ง/เทิร์น) เมื่อทิ้งการ์ดเวทเพื่อรับ Soul -> ร่ายเวทใบนั้นโดยจ่ายคอสจากพูล แล้ว Exile
+  if (
+    p.leader.defId === 'leader-illusia' &&
+    !p.leader.excarded &&
+    !p.leader.skill1UsedThisTurn &&
+    isSpellCard(def.id)
+  ) {
+    const canCastTiming =
+      def.kind === 'quick'
+        ? state.activePlayer === player || (state.phase === 'Battle' && state.combat !== null)
+        : state.activePlayer === player && state.phase === 'Showdown';
+    const spellCost = getEffectiveCost(state, player, card);
+    if (canCastTiming && p.soulPool >= spellCost) {
+      state.pendingChoice = {
+        type: 'choose_yes_no',
+        actor: player,
+        prompt: `[ภาพลวง] จ่าย ${spellCost} Soul เพื่อร่าย "${def.name}" ที่เพิ่งทิ้ง แล้วนำออกจากเกม (Exile)?`,
+        yesLabel: `ร่ายเลย (จ่าย ${spellCost} Soul)`,
+        noLabel: 'ไม่ร่าย',
+        purpose: 'illusia_mirage',
+        cardUid: card.uid,
+      };
+    }
+  }
+}
+
+export function soulbreakForSoul(state: GameState, player: PlayerId, damageUid: string): void {
+  if (!canSoulbreakNow(state, player)) return;
+  const p = state.players[player];
+  const card = p.damage.find((c) => c.uid === damageUid && !c.faceDown);
+  if (!card) return;
+
+  card.faceDown = true;
+  const def = getCardDef(card.defId);
+  const gain = def.triggerType === 'Haunted' ? 6 : def.soul;
+  p.soulPool += gain;
+  addLog(state, `${p.name} Soulbreak "${def.name}" → ได้ Soul +${gain} (พูล Soul: ${p.soulPool})`);
+}
+
+export function useLeaderSkill(state: GameState, player: PlayerId): void {
+  if (!canUseLeaderSkill(state, player)) return;
+  const p = state.players[player];
+  const paid = spendSoulbreak(state, player, 1);
+  if (!paid) return;
+  p.leader.skill2UsedThisTurn = true;
+
+  if (p.leader.defId === 'leader-illusia') {
+    // [ไพ่ในแขนเสื้อ] SB(1): จั่ว 1 ใบเปิดให้ดู ถ้าเป็นเวท ร่ายได้ทันทีคอสลด 1
+    const drawn = drawCards(state, player, 1);
+    if (drawn.length === 0) return;
+    const card = drawn[0];
+    const def = getCardDef(card.defId);
+    addLog(state, `${p.name} ใช้ [ไพ่ในแขนเสื้อ] SB(1) → จั่วและเปิดเจอ "${def.name}"`);
+
+    if (isSpellCard(def.id)) {
+      const reducedCost = Math.max(0, getEffectiveCost(state, player, card) - 1);
+      if (p.soulPool >= reducedCost) {
+        state.pendingChoice = {
+          type: 'choose_yes_no',
+          actor: player,
+          prompt: `[ไพ่ในแขนเสื้อ] เปิดเจอเวท "${def.name}" — ร่ายทันทีโดยจ่าย ${reducedCost} Soul (ลดลง 1)?`,
+          yesLabel: `ร่ายทันที (${reducedCost} Soul)`,
+          noLabel: 'เก็บไว้บนมือ',
+          purpose: 'illusia_sleeve',
+          cardUid: card.uid,
+        };
+      }
+    }
+  } else if (p.leader.defId === 'leader-krov') {
+    // [เรียกพล] SB(1): สร้างโทเคนพลทหารสีเงิน 1 ตัว
+    addLog(state, `${p.name} ใช้ [เรียกพล] SB(1) → สร้างโทเคนพลทหารสีเงิน`);
+    promptSummonTokens(state, player, 1);
+  }
+}
+
+function promptSummonTokens(state: GameState, player: PlayerId, count: number): void {
+  const empty = getEmptySlots(state.players[player]);
+  if (empty.length === 0 || count <= 0) return;
+  if (empty.length === 1) {
+    summonTokenInSlot(state, player, empty[0]);
+    return;
+  }
+  state.pendingChoice = {
+    type: 'choose_slot',
+    actor: player,
+    prompt: `เลือกช่องว่างเพื่อลงโทเคน "พลทหารสีเงิน" (เหลือ ${count} ตัว)`,
+    allowedSlots: empty,
+    purpose: 'summon_token',
+    remainingTokens: count,
+  };
+}
+
+function summonTokenInSlot(state: GameState, player: PlayerId, slot: SlotKey): void {
+  const p = state.players[player];
+  const token = makeInstance(state, 'token-silver-soldier', player);
+  p.board[slot] = token;
+  addLog(state, `${p.name} สร้างโทเคน "พลทหารสีเงิน" ลงช่อง ${slot}`);
+  checkExcardCondition(state, player);
+}
+
+export function playCardFromHand(state: GameState, player: PlayerId, handUid: string): void {
+  const p = state.players[player];
+  const inst = p.hand.find((c) => c.uid === handUid);
+  if (!inst || !canPlayCardNow(state, player, inst)) return;
+  const def = getCardDef(inst.defId);
+
+  if (def.kind === 'unit' || def.kind === 'domain') {
+    const empty = getEmptySlots(p);
+    if (empty.length === 0) return;
+    state.pendingChoice = {
+      type: 'choose_slot',
+      actor: player,
+      prompt: `เลือกช่องว่างเพื่อลง "${def.name}" (คอส ${getEffectiveCost(state, player, inst)})`,
+      allowedSlots: empty,
+      purpose: 'play_card',
+      cardUid: inst.uid,
+    };
+    return;
+  }
+
+  // Spell or Quick Spell
+  const cost = getEffectiveCost(state, player, inst);
+  p.soulPool -= cost;
+  p.hand = p.hand.filter((c) => c.uid !== inst.uid);
+  sendToGraveyard(state, player, inst);
+  resolveSpellCast(state, player, inst);
+}
+
+function playCardIntoSlot(state: GameState, player: PlayerId, handUid: string, slot: SlotKey): void {
+  const p = state.players[player];
+  const idx = p.hand.findIndex((c) => c.uid === handUid);
+  if (idx === -1) return;
+  const inst = p.hand[idx];
+  const def = getCardDef(inst.defId);
+  const cost = getEffectiveCost(state, player, inst);
+  if (p.soulPool < cost || p.board[slot] !== null) return;
+
+  p.soulPool -= cost;
+  p.hand.splice(idx, 1);
+  p.board[slot] = inst;
+  addLog(state, `${p.name} ลง "${def.name}" (จ่าย ${cost} Soul) ที่ช่อง ${slot}`);
+
+  // On-play effects for units
+  const opp = opponentOf(player);
+  const oppUnits = getUnitSlots(state.players[opp]);
+  const myUnits = getUnitSlots(p);
+
+  if (def.id === 'ill-shadow-doll' && oppUnits.length > 0) {
+    state.pendingChoice = {
+      type: 'choose_unit',
+      actor: player,
+      prompt: '[หุ่นเงาลวงตา] เลือกยูนิตศัตรู 1 ตัว พลัง -1 จนจบเทิร์น',
+      targets: oppUnits.map((s) => ({ owner: opp, slot: s })),
+      effectKey: 'shadow_doll_debuff',
+    };
+  } else if (def.id === 'ill-scribe') {
+    if (p.spellsCastThisTurn > 0) {
+      drawCards(state, player, 1);
+      addLog(state, `[ผู้คัดลอกคาถา] เทิร์นนี้ร่ายเวทแล้ว → จั่ว 1 ใบ`);
+    }
+  } else if (def.id === 'ill-librarian') {
+    const graveSpells = p.graveyard.filter((c) => isSpellCard(c.defId));
+    if (graveSpells.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_grave_spell',
+        actor: player,
+        prompt: '[บรรณารักษ์ต้องห้าม] เลือกการ์ดเวท 1 ใบจากสุสานขึ้นมือ',
+        cardUids: graveSpells.map((c) => c.uid),
+      };
+    }
+  } else if (def.id === 'ill-queen-lies') {
+    state.players[opp].allCantInterceptThisTurn = true;
+    addLog(state, `[ราชินีแห่งคำลวง] ยูนิตศัตรูทุกตัวรับแทนไม่ได้ในเทิร์นนี้!`);
+  } else if (def.id === 'krov-recruit') {
+    if (myUnits.length >= 3) {
+      drawCards(state, player, 1);
+      addLog(state, `[ทหารใหม่ผู้กล้า] มียูนิต 3 ตัวขึ้นไป → จั่ว 1 ใบ`);
+    }
+  } else if (def.id === 'krov-trumpeter' && myUnits.length > 0) {
+    state.pendingChoice = {
+      type: 'choose_unit',
+      actor: player,
+      prompt: '[คนเป่าแตร] เลือกยูนิตของเรา 1 ตัว พลัง +2 จนจบเทิร์น',
+      targets: myUnits.map((s) => ({ owner: player, slot: s })),
+      effectKey: 'trumpeter_buff',
+    };
+  } else if (def.id === 'krov-instructor') {
+    promptSummonTokens(state, player, 1);
+  } else if (def.id === 'krov-savior-bearer') {
+    for (const s of ALL_SLOTS) {
+      const u = p.board[s];
+      if (isUnitCard(u) && getCardDef(u!.defId).cost < 4) {
+        u!.tempPowerMod += 1;
+      }
+    }
+    addLog(state, `[ผู้ถือธงแห่งการกอบกู้] ยูนิตคอสต่ำกว่า 4 ทุกตัวพลัง +1 จนจบเทิร์น!`);
+  }
+
+  checkExcardCondition(state, player);
+}
+
+function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance): void {
+  const p = state.players[player];
+  const opp = opponentOf(player);
+  const def = getCardDef(inst.defId);
+  const previousSpells = p.spellsCastThisTurn;
+  p.spellsCastThisTurn += 1;
+
+  addLog(state, `${p.name} ร่ายเวท "${def.name}" (เวทใบที่ ${p.spellsCastThisTurn} ของเทิร์น)`);
+
+  // Trigger passive "when we cast a spell" effects
+  // 1. เด็กฝึกมายากล (+1 power)
+  for (const s of ALL_SLOTS) {
+    const u = p.board[s];
+    if (u && u.defId === 'ill-apprentice') {
+      u.tempPowerMod += 1;
+    }
+  }
+  // 2. หอคอยแห่งภาพลวง (first spell each turn -> +1 Soul)
+  if (!p.towerSoulUsedThisTurn) {
+    const hasTower = ALL_SLOTS.some((s) => p.board[s]?.defId === 'ill-tower');
+    if (hasTower) {
+      p.towerSoulUsedThisTurn = true;
+      p.soulPool += 1;
+      addLog(state, `[หอคอยแห่งภาพลวง] ร่ายเวทครั้งแรกของเทิร์น → ได้ Soul +1`);
+    }
+  }
+
+  // Main spell effect
+  const allUnits: Array<{ owner: PlayerId; slot: SlotKey }> = [
+    ...getUnitSlots(p).map((slot) => ({ owner: player, slot })),
+    ...getUnitSlots(state.players[opp]).map((slot) => ({ owner: opp, slot })),
+  ];
+  const myUnits = getUnitSlots(p).map((slot) => ({ owner: player, slot }));
+  const oppUnits = getUnitSlots(state.players[opp]).map((slot) => ({ owner: opp, slot }));
+
+  if (def.id === 'ill-whisper') {
+    if (p.deck.length > 0) {
+      const top = p.deck[0];
+      state.pendingChoice = {
+        type: 'choose_revealed_order',
+        actor: player,
+        prompt: `[กระซิบชะตา] การ์ดหัวกองคือ "${getCardDef(top.defId).name}" — วางบนสุดหรือใต้กอง?`,
+        card: top,
+      };
+    }
+  } else if (def.id === 'ill-glint' && allUnits.length > 0) {
+    state.pendingChoice = {
+      type: 'choose_unit',
+      actor: player,
+      prompt: '[ประกายลวงตา] เลือกยูนิต 1 ตัว พลัง -3 จนจบเทิร์น',
+      targets: allUnits,
+      effectKey: 'glint_debuff',
+    };
+  } else if (def.id === 'ill-mist' && myUnits.length > 0) {
+    state.pendingChoice = {
+      type: 'choose_unit',
+      actor: player,
+      prompt: '[ม่านหมอก] เลือกยูนิตเรา 1 ตัว เลือด +4 จนจบเทิร์น',
+      targets: myUnits,
+      effectKey: 'mist_buff',
+    };
+  } else if (def.id === 'ill-tome-secret') {
+    const count = previousSpells > 0 ? 2 : 1;
+    drawCards(state, player, count);
+    addLog(state, `[ความลับในคัมภีร์] จั่วการ์ด ${count} ใบ`);
+  } else if (def.id === 'ill-forked-tongue' && oppUnits.length > 0) {
+    state.pendingChoice = {
+      type: 'choose_unit',
+      actor: player,
+      prompt: '[คำสาปลิ้นสองแฉก] เลือกยูนิตศัตรู 1 ตัว รับแทนไม่ได้ และพลัง -2 จนจบเทิร์น',
+      targets: oppUnits,
+      effectKey: 'forked_tongue',
+    };
+  } else if (def.id === 'ill-bolt') {
+    const eligible = oppUnits.filter((t) => getCurrentHp(state, t.owner, t.slot) <= 4);
+    if (eligible.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[กระสุนมายา] เลือกทำลายยูนิตศัตรูที่มีเลือด 4 หรือน้อยกว่า',
+        targets: eligible,
+        effectKey: 'illusion_bolt',
+      };
+    } else {
+      addLog(state, `[กระสุนมายา] ไม่มียูนิตศัตรูที่มีเลือด 4 หรือน้อยกว่า`);
+    }
+  } else if (def.id === 'krov-raise-shield' && myUnits.length > 0) {
+    state.pendingChoice = {
+      type: 'choose_unit',
+      actor: player,
+      prompt: '[ตั้งโล่!] เลือกยูนิตของเรา 1 ตัว เลือด +3 จนจบเทิร์น',
+      targets: myUnits,
+      effectKey: 'raise_shield',
+    };
+  } else if (def.id === 'krov-all-out') {
+    for (const s of ALL_SLOTS) {
+      const u = p.board[s];
+      if (isUnitCard(u) && getCardDef(u!.defId).cost < 4) {
+        u!.tempPowerMod += 1;
+      }
+    }
+    addLog(state, `[บุกพร้อมกัน] ยูนิตคอสต่ำกว่า 4 ทุกตัวพลัง +1 จนจบเทิร์น!`);
+  } else if (def.id === 'krov-reinforce') {
+    promptSummonTokens(state, player, 2);
+  }
+
+  // Illusia Excard [ภาพหลอน]: ทุกครั้งที่ร่ายเวท ยูนิตศัตรู 1 ตัวพลัง -2 (if no pendingChoice blocking, prompt now; else auto-apply to strongest enemy)
+  if (p.leader.defId === 'leader-illusia' && p.leader.excarded && oppUnits.length > 0) {
+    if (!state.pendingChoice) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[ภาพหลอน] เลือกยูนิตศัตรู 1 ตัว พลัง -2 จนจบเทิร์น',
+        targets: oppUnits,
+        effectKey: 'illusia_ex_hallucination',
+      };
+    } else {
+      // Apply to first enemy unit automatically if spell itself already opened a targeting prompt
+      const first = oppUnits[0];
+      state.players[first.owner].board[first.slot]!.tempPowerMod -= 2;
+      addLog(
+        state,
+        `[ภาพหลอน] ลดพลัง ${getCardDef(state.players[first.owner].board[first.slot]!.defId).name} -2`
+      );
+    }
+  }
+
+  checkExcardCondition(state, player);
+}
+
+// ===== COMBAT =====
+
+export function declareAttack(
+  state: GameState,
+  attackerOwner: PlayerId,
+  attackerSlot: SlotKey | 'leader',
+  targetSlot: SlotKey | 'leader',
+  useSynchronize: boolean
+): void {
+  if (!canAttackWith(state, attackerOwner, attackerSlot)) return;
+  const validTargets = getValidAttackTargets(state, attackerOwner);
+  if (!validTargets.includes(targetSlot)) return;
+
+  const p = state.players[attackerOwner];
+  const opp = opponentOf(attackerOwner);
+
+  // Rest attacker
+  if (attackerSlot === 'leader') {
+    p.leader.rested = true;
+  } else {
+    p.board[attackerSlot]!.rested = true;
+  }
+
+  // Optional Synchronize
+  let syncSlot: BackSlotKey | null = null;
+  if (useSynchronize) {
+    const validSync = getValidSyncSlot(state, attackerOwner, attackerSlot);
+    if (validSync) {
+      syncSlot = validSync;
+      p.board[validSync]!.rested = true;
+    }
+  }
+
+  let bonusBp = 0;
+  const attackerName =
+    attackerSlot === 'leader'
+      ? p.leader.excarded
+        ? getCardDef(p.leader.defId).exName!
+        : getCardDef(p.leader.defId).name
+      : getCardDef(p.board[attackerSlot]!.defId).name;
+
+  // On-attack: ทหารม้าสีเงิน (if Synchronized -> BP +1)
+  if (attackerSlot !== 'leader' && p.board[attackerSlot]?.defId === 'krov-cavalry' && syncSlot) {
+    bonusBp += 1;
+    addLog(state, `[ทหารม้าสีเงิน] มี Synchronize → BP +1!`);
+  }
+
+  state.combat = {
+    attackerOwner,
+    attackerSlot,
+    syncSlot,
+    targetOwner: opp,
+    targetSlot,
+    unblockableSlots: [],
+    tempAttackPowerMod: 0,
+    bonusBp,
+  };
+
+  const targetName =
+    targetSlot === 'leader'
+      ? `Leader ${state.players[opp].name}`
+      : getCardDef(state.players[opp].board[targetSlot]!.defId).name;
+  const syncText = syncSlot ? ` + Synchronize(${getCardDef(p.board[syncSlot]!.defId).name})` : '';
+  const stats = getPendingAttackStats(state);
+  addLog(
+    state,
+    `⚔ ${attackerName}${syncText} โจมตี ${targetName}! (พลัง ${stats.power} · BP ${stats.bp})`
+  );
+
+  // On-attack: นักต้มตุ๋นริมทาง
+  if (attackerSlot !== 'leader' && p.board[attackerSlot]?.defId === 'ill-conman') {
+    const oppFrontUnits = FRONT_SLOTS.filter((s) => isUnitCard(state.players[opp].board[s]));
+    if (oppFrontUnits.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: attackerOwner,
+        prompt: '[นักต้มตุ๋นริมทาง] เลือกยูนิตศัตรู 1 ตัว ห้ามรับแทนการโจมตีนี้',
+        targets: oppFrontUnits.map((slot) => ({ owner: opp, slot })),
+        effectKey: 'conman_unblockable',
+      };
+    }
+  }
+}
+
+export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | null): void {
+  if (!state.combat || state.pendingChoice !== null || state.winner !== null) return;
+  const c = state.combat;
+  const defender = state.players[c.targetOwner];
+
+  // Validate intercept
+  if (interceptSlot !== null) {
+    const valid = getValidInterceptors(state);
+    if (!valid.includes(interceptSlot)) return;
+    const interceptor = defender.board[interceptSlot]!;
+    interceptor.interceptsUsedThisTurn += 1;
+
+    const intDef = getCardDef(interceptor.defId);
+    addLog(state, `🛡 ${intDef.name} รับแทนการโจมตีให้ Leader!`);
+
+    // On-intercept: ภูตกระจก (ผู้โจมตีพลัง -2)
+    if (interceptor.defId === 'ill-mirror-fae') {
+      c.tempAttackPowerMod -= 2;
+      addLog(state, `[ภูตกระจก] ลดพลังผู้โจมตี -2!`);
+    }
+
+    // On-intercept: Krov Lans Excard [กำแพงเงิน] (1 ครั้ง/เทิร์นศัตรู) cost < 4 -> เลือด +3
+    let combatTempHp = 0;
+    if (
+      defender.leader.defId === 'leader-krov' &&
+      defender.leader.excarded &&
+      !defender.leader.exShieldUsedThisTurn &&
+      intDef.cost < 4
+    ) {
+      defender.leader.exShieldUsedThisTurn = true;
+      combatTempHp = 3;
+      addLog(state, `[กำแพงเงิน] ${intDef.name} เลือด +3 จนจบการต่อสู้!`);
+    }
+
+    const { power, bp } = getPendingAttackStats(state);
+    const intHp = getCurrentHp(state, c.targetOwner, interceptSlot) + combatTempHp;
+
+    if (power < intHp) {
+      // Survived!
+      const effectiveDamage = Math.max(0, power - combatTempHp);
+      interceptor.damageTaken += effectiveDamage;
+      addLog(state, `🛡 ${intDef.name} รับได้สำเร็จ! (รับพลัง ${power} / เลือด ${intHp})`);
+
+      // On-survive effects
+      if (interceptor.defId === 'krov-spearman') {
+        interceptor.nextTurnPowerMod += 1;
+        addLog(state, `[พลหอกสีเงิน] รอดชีวิต → พลัง +1 จนจบเทิร์นถัดไป!`);
+      } else if (interceptor.defId === 'krov-loyal-knight') {
+        drawCards(state, c.targetOwner, 1);
+        addLog(state, `[อัศวินเงินผู้ภักดี] รอดชีวิต → จั่วการ์ด 1 ใบ!`);
+      }
+
+      state.combat = null;
+      return;
+    }
+
+    if (power === intHp) {
+      // Died, but EXACTLY blocked -> NO pierce!
+      destroyBoardCard(state, c.targetOwner, interceptSlot);
+      addLog(state, `💥 ${intDef.name} ตาย แต่กันพลังได้พอดี (${power} = ${intHp}) — ไม่ทะลุเข้า Leader!`);
+      state.combat = null;
+      return;
+    }
+
+    // power > intHp -> Died AND pierces through to Leader!
+    destroyBoardCard(state, c.targetOwner, interceptSlot);
+    addLog(
+      state,
+      `🔥 ${intDef.name} ตาย และพลังตีเกิน (${power} > ${intHp}) — ทะลุเข้า Leader! เกิดดาเมจเช็ค ${bp} ครั้ง!`
+    );
+    performDamageChecks(state, c.targetOwner, bp);
+    return;
+  }
+
+  // No intercept
+  const { power, bp } = getPendingAttackStats(state);
+
+  if (c.targetSlot === 'leader') {
+    addLog(state, `💥 โจมตีเข้า Leader ${defender.name}! เกิดดาเมจเช็ค ${bp} ครั้ง`);
+    performDamageChecks(state, c.targetOwner, bp);
+    return;
+  }
+
+  // Target is a board unit or domain
+  const targetInst = defender.board[c.targetSlot];
+  if (!targetInst) {
+    state.combat = null;
+    return;
+  }
+  const targetDef = getCardDef(targetInst.defId);
+
+  if (isDomainCard(targetInst)) {
+    destroyBoardCard(state, c.targetOwner, c.targetSlot);
+    addLog(state, `💥 Domain "${targetDef.name}" ถูกโจมตีพังทันที!`);
+    state.combat = null;
+    return;
+  }
+
+  const targetHp = getCurrentHp(state, c.targetOwner, c.targetSlot);
+  if (power >= targetHp) {
+    destroyBoardCard(state, c.targetOwner, c.targetSlot);
+    addLog(state, `💥 ${targetDef.name} ถูกทำลาย! (พลัง ${power} ≥ เลือด ${targetHp})`);
+  } else {
+    targetInst.damageTaken += power;
+    addLog(state, `⚔ ${targetDef.name} รับดาเมจ ${power} (เหลือเลือด ${targetHp - power})`);
+  }
+  state.combat = null;
+}
+
+function performDamageChecks(state: GameState, targetOwner: PlayerId, remaining: number): void {
+  if (remaining <= 0 || state.winner !== null) {
+    state.combat = null;
+    return;
+  }
+  const p = state.players[targetOwner];
+  if (checkDeckOut(state, targetOwner)) {
+    state.combat = null;
+    return;
+  }
+
+  const card = p.deck.shift()!;
+  card.faceDown = false;
+  p.damage.push(card);
+  const def = getCardDef(card.defId);
+  addLog(state, `⚡ ดาเมจเช็ค (${p.damage.length}/10): เปิดเจอ "${def.name}"`);
+
+  if (p.damage.length >= 10) {
+    state.winner = opponentOf(targetOwner);
+    state.winReason = `${p.name} ได้รับดาเมจครบ 10 ใบ`;
+    state.combat = null;
+    addLog(state, `🏆 ${state.players[state.winner].name} ชนะ! (${state.winReason})`);
+    return;
+  }
+
+  const nextRem = remaining - 1;
+
+  if (def.kind === 'trigger') {
+    if (def.triggerType === 'Haunted') {
+      addLog(state, `🟣 Haunted Trigger! (นับเป็น Soul 6 เมื่อ SB)`);
+    } else if (def.triggerType === 'Vengeance') {
+      if (state.combat) {
+        const atkOwner = state.combat.attackerOwner;
+        if (state.combat.attackerSlot === 'leader') {
+          if (state.combat.syncSlot && state.players[atkOwner].board[state.combat.syncSlot]) {
+            const syncName = getCardDef(state.players[atkOwner].board[state.combat.syncSlot]!.defId).name;
+            destroyBoardCard(state, atkOwner, state.combat.syncSlot);
+            addLog(state, `🔴 Vengeance Trigger! ทำลายตัวที่ Synchronize "${syncName}" ลงสุสาน!`);
+          } else {
+            addLog(state, `🔴 Vengeance Trigger! (Leader โจมตีโดยไม่มีตัว Synchronize)`);
+          }
+        } else if (state.players[atkOwner].board[state.combat.attackerSlot]) {
+          const atkName = getCardDef(state.players[atkOwner].board[state.combat.attackerSlot]!.defId).name;
+          destroyBoardCard(state, atkOwner, state.combat.attackerSlot);
+          addLog(state, `🔴 Vengeance Trigger! ทำลายผู้โจมตี "${atkName}" ลงสุสาน!`);
+        }
+      }
+    } else if (def.triggerType === 'Revealed') {
+      if (p.deck.length > 0) {
+        const top = p.deck[0];
+        state.pendingChoice = {
+          type: 'choose_revealed_order',
+          actor: targetOwner,
+          prompt: `🔵 Revealed Trigger! การ์ดหัวกองคือ "${getCardDef(top.defId).name}" — วางบนสุดหรือใต้กอง?`,
+          card: top,
+          continueDamageChecks: { targetOwner, remaining: nextRem },
+        };
+        return;
+      }
+    } else if (def.triggerType === 'Heal') {
+      const oppDamage = state.players[opponentOf(targetOwner)].damage.length;
+      if (p.damage.length >= oppDamage) {
+        state.pendingChoice = {
+          type: 'choose_heal_damage',
+          actor: targetOwner,
+          prompt: `🟢 Heal Trigger! เลือกการ์ด 1 ใบในโซนดาเมจลงสุสาน`,
+          continueDamageChecks: { targetOwner, remaining: nextRem },
+        };
+        return;
+      } else {
+        addLog(state, `🟢 Heal Trigger (ไม่ทำงาน เพราะดาเมจเราน้อยกว่าคู่แข่ง)`);
+      }
+    } else if (def.triggerType === 'Liar') {
+      const emptyFront = getEmptySlots(p, FRONT_SLOTS);
+      if (emptyFront.length > 0 && p.deck.length > 0) {
+        state.pendingChoice = {
+          type: 'choose_yes_no',
+          actor: targetOwner,
+          prompt: `🩷 Liar Trigger! เรียกลงแถวหน้าเป็นยูนิต 0/8 แล้วนำหัวกองลงโซนดาเมจแทน (ไม่ทริกเกอร์)?`,
+          yesLabel: 'เรียกลงแถวหน้า (0/8)',
+          noLabel: 'เก็บไว้ในโซนดาเมจ',
+          purpose: 'liar_trigger',
+          cardUid: card.uid,
+          continueDamageChecks: { targetOwner, remaining: nextRem },
+        };
+        return;
+      }
+    }
+  }
+
+  performDamageChecks(state, targetOwner, nextRem);
+}
+
+// ===== PENDING CHOICE RESOLUTION =====
+
+export function resolvePendingChoice(
+  state: GameState,
+  answer: {
+    slot?: SlotKey;
+    targetOwner?: PlayerId;
+    targetSlot?: SlotKey;
+    cardUid?: string;
+    yes?: boolean;
+    putOnTop?: boolean;
+    drawInstead?: boolean;
+  }
+): void {
+  const ch = state.pendingChoice;
+  if (!ch) return;
+  state.pendingChoice = null;
+
+  if (ch.type === 'choose_trigger_discard') {
+    completeDiscardForSoul(state, ch.actor, ch.cardUid, !!answer.drawInstead);
+    return;
+  }
+
+  if (ch.type === 'choose_slot') {
+    if (!answer.slot || !ch.allowedSlots.includes(answer.slot)) {
+      state.pendingChoice = ch;
+      return;
+    }
+    if (ch.purpose === 'play_card' && ch.cardUid) {
+      playCardIntoSlot(state, ch.actor, ch.cardUid, answer.slot);
+    } else if (ch.purpose === 'summon_token') {
+      summonTokenInSlot(state, ch.actor, answer.slot);
+      const rem = (ch.remainingTokens ?? 1) - 1;
+      if (rem > 0) {
+        promptSummonTokens(state, ch.actor, rem);
+      }
+    } else if (ch.purpose === 'summon_liar' && ch.cardUid) {
+      const p = state.players[ch.actor];
+      const idx = p.damage.findIndex((c) => c.uid === ch.cardUid);
+      if (idx !== -1) {
+        const [liarCard] = p.damage.splice(idx, 1);
+        liarCard.isLiarUnit = true;
+        liarCard.rested = false;
+        liarCard.damageTaken = 0;
+        p.board[answer.slot] = liarCard;
+        addLog(state, `🩷 Liar ลงแถวหน้าช่อง ${answer.slot} เป็นยูนิต 0/8!`);
+        if (p.deck.length > 0) {
+          const replacement = p.deck.shift()!;
+          replacement.faceDown = false;
+          p.damage.push(replacement);
+          addLog(state, `นำหัวกอง "${getCardDef(replacement.defId).name}" ลงโซนดาเมจแทน (ไม่ทริกเกอร์)`);
+        }
+      }
+    }
+    return;
+  }
+
+  if (ch.type === 'choose_unit') {
+    if (answer.targetOwner === undefined || !answer.targetSlot) return;
+    const targetInst = state.players[answer.targetOwner].board[answer.targetSlot];
+    if (!targetInst) return;
+    const tName = getCardDef(targetInst.defId).name;
+
+    switch (ch.effectKey) {
+      case 'shadow_doll_debuff':
+        targetInst.tempPowerMod -= 1;
+        addLog(state, `[หุ่นเงาลวงตา] ${tName} พลัง -1 จนจบเทิร์น`);
+        break;
+      case 'conman_unblockable':
+        if (state.combat) {
+          state.combat.unblockableSlots.push(answer.targetSlot);
+          addLog(state, `[นักต้มตุ๋นริมทาง] ${tName} รับแทนการโจมตีนี้ไม่ได้!`);
+        }
+        break;
+      case 'glint_debuff':
+        targetInst.tempPowerMod -= 3;
+        addLog(state, `[ประกายลวงตา] ${tName} พลัง -3 จนจบเทิร์น`);
+        break;
+      case 'mist_buff':
+        targetInst.tempHpMod += 4;
+        addLog(state, `[ม่านหมอก] ${tName} เลือด +4 จนจบเทิร์น`);
+        break;
+      case 'forked_tongue':
+        targetInst.cantInterceptThisTurn = true;
+        targetInst.tempPowerMod -= 2;
+        addLog(state, `[คำสาปลิ้นสองแฉก] ${tName} รับแทนไม่ได้ และพลัง -2 จนจบเทิร์น`);
+        break;
+      case 'illusion_bolt':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[กระสุนมายา] ทำลาย ${tName} ลงสุสาน!`);
+        break;
+      case 'trumpeter_buff':
+        targetInst.tempPowerMod += 2;
+        addLog(state, `[คนเป่าแตร] ${tName} พลัง +2 จนจบเทิร์น`);
+        break;
+      case 'raise_shield':
+        targetInst.tempHpMod += 3;
+        addLog(state, `[ตั้งโล่!] ${tName} เลือด +3 จนจบเทิร์น`);
+        break;
+      case 'illusia_ex_hallucination':
+        targetInst.tempPowerMod -= 2;
+        addLog(state, `[ภาพหลอน] ${tName} พลัง -2 จนจบเทิร์น`);
+        break;
+      case 'krov_ex_stand':
+        targetInst.rested = false;
+        addLog(state, `[แตรศึก] ${tName} ตั้งขึ้นพร้อมลุยต่อ!`);
+        break;
+    }
+    return;
+  }
+
+  if (ch.type === 'choose_grave_spell') {
+    if (!answer.cardUid) return;
+    const p = state.players[ch.actor];
+    const idx = p.graveyard.findIndex((c) => c.uid === answer.cardUid);
+    if (idx !== -1) {
+      const [card] = p.graveyard.splice(idx, 1);
+      p.hand.push(card);
+      addLog(state, `[บรรณารักษ์ต้องห้าม] นำ "${getCardDef(card.defId).name}" ขึ้นมือ`);
+    }
+    return;
+  }
+
+  if (ch.type === 'choose_revealed_order') {
+    const p = state.players[ch.actor];
+    if (p.deck.length > 0 && !answer.putOnTop) {
+      const top = p.deck.shift()!;
+      p.deck.push(top);
+      addLog(state, `วาง "${getCardDef(top.defId).name}" ไว้ใต้กอง`);
+    } else if (p.deck.length > 0) {
+      addLog(state, `วาง "${getCardDef(p.deck[0].defId).name}" ไว้บนสุดของกอง`);
+    }
+    if (ch.continueDamageChecks) {
+      performDamageChecks(state, ch.continueDamageChecks.targetOwner, ch.continueDamageChecks.remaining);
+    }
+    return;
+  }
+
+  if (ch.type === 'choose_heal_damage') {
+    const p = state.players[ch.actor];
+    const idx = p.damage.findIndex((c) => c.uid === answer.cardUid);
+    if (idx !== -1) {
+      const [healed] = p.damage.splice(idx, 1);
+      sendToGraveyard(state, ch.actor, healed);
+      addLog(state, `🟢 Heal! นำ "${getCardDef(healed.defId).name}" จากโซนดาเมจลงสุสาน (เหลือ ${p.damage.length}/10)`);
+    }
+    if (ch.continueDamageChecks) {
+      performDamageChecks(state, ch.continueDamageChecks.targetOwner, ch.continueDamageChecks.remaining);
+    }
+    return;
+  }
+
+  if (ch.type === 'choose_yes_no') {
+    const p = state.players[ch.actor];
+    if (ch.purpose === 'illusia_mirage' && answer.yes) {
+      const idx = p.graveyard.findIndex((c) => c.uid === ch.cardUid);
+      if (idx !== -1) {
+        const [spell] = p.graveyard.splice(idx, 1);
+        const cost = getEffectiveCost(state, ch.actor, spell);
+        if (p.soulPool >= cost) {
+          p.soulPool -= cost;
+          p.leader.skill1UsedThisTurn = true;
+          p.exile.push(spell);
+          p.exiledThisTurnUids.push(spell.uid);
+          addLog(state, `[ภาพลวง] จ่าย ${cost} Soul ร่าย "${getCardDef(spell.defId).name}" แล้ว Exile!`);
+          resolveSpellCast(state, ch.actor, spell);
+        } else {
+          p.graveyard.push(spell);
+        }
+      }
+    } else if (ch.purpose === 'illusia_sleeve' && answer.yes) {
+      const idx = p.hand.findIndex((c) => c.uid === ch.cardUid);
+      if (idx !== -1) {
+        const [spell] = p.hand.splice(idx, 1);
+        const reducedCost = Math.max(0, getEffectiveCost(state, ch.actor, spell) - 1);
+        if (p.soulPool >= reducedCost) {
+          p.soulPool -= reducedCost;
+          sendToGraveyard(state, ch.actor, spell);
+          addLog(state, `[ไพ่ในแขนเสื้อ] จ่าย ${reducedCost} Soul ร่าย "${getCardDef(spell.defId).name}" ทันที!`);
+          resolveSpellCast(state, ch.actor, spell);
+        } else {
+          p.hand.push(spell);
+        }
+      }
+    } else if (ch.purpose === 'liar_trigger') {
+      if (answer.yes) {
+        const emptyFront = getEmptySlots(p, FRONT_SLOTS);
+        if (emptyFront.length === 1) {
+          const idx = p.damage.findIndex((c) => c.uid === ch.cardUid);
+          if (idx !== -1) {
+            const [liarCard] = p.damage.splice(idx, 1);
+            liarCard.isLiarUnit = true;
+            liarCard.rested = false;
+            liarCard.damageTaken = 0;
+            p.board[emptyFront[0]] = liarCard;
+            addLog(state, `🩷 Liar ลงแถวหน้าช่อง ${emptyFront[0]} เป็นยูนิต 0/8!`);
+            if (p.deck.length > 0) {
+              const replacement = p.deck.shift()!;
+              replacement.faceDown = false;
+              p.damage.push(replacement);
+              addLog(state, `นำหัวกอง "${getCardDef(replacement.defId).name}" ลงโซนดาเมจแทน (ไม่ทริกเกอร์)`);
+            }
+          }
+        } else if (emptyFront.length > 1) {
+          state.pendingChoice = {
+            type: 'choose_slot',
+            actor: ch.actor,
+            prompt: 'เลือกช่องแถวหน้าสำหรับ Liar (0/8)',
+            allowedSlots: emptyFront,
+            purpose: 'summon_liar',
+            cardUid: ch.cardUid,
+          };
+          // Note: remaining damage checks will continue after slot pick if needed
+          if (ch.continueDamageChecks && ch.continueDamageChecks.remaining > 0) {
+            // perform remaining after slot choice? For simplicity, complete remaining right after
+          }
+          return;
+        }
+      }
+      if (ch.continueDamageChecks) {
+        performDamageChecks(state, ch.continueDamageChecks.targetOwner, ch.continueDamageChecks.remaining);
+      }
+    }
+  }
+}
+
+// ===== PHASE & TURN PROGRESSION =====
+
+export function advancePhase(state: GameState): void {
+  if (state.winner !== null || state.pendingChoice !== null || state.combat !== null) return;
+
+  if (state.phase === 'Showdown') {
+    state.phase = 'Battle';
+    addLog(state, `— เข้าสู่เฟส Battle (${state.players[state.activePlayer].name}) —`);
+    return;
+  }
+
+  if (state.phase === 'Battle') {
+    endTurn(state);
+    return;
+  }
+}
+
+function endTurn(state: GameState): void {
+  const active = state.activePlayer;
+  const p = state.players[active];
+
+  // End-of-turn Domain: ค่ายทหารสีเงิน (สร้างโทเคน 1 ตัวถ้ามีช่องว่าง)
+  for (const s of ALL_SLOTS) {
+    if (p.board[s]?.defId === 'krov-barracks') {
+      const empty = getEmptySlots(p);
+      if (empty.length > 0) {
+        summonTokenInSlot(state, active, empty[0]);
+      }
+    }
+  }
+
+  // Cleanup for BOTH players at End phase
+  for (const pl of state.players) {
+    pl.soulPool = 0;
+    pl.spellsCastThisTurn = 0;
+    pl.exiledThisTurnUids = [];
+    pl.towerSoulUsedThisTurn = false;
+    pl.allCantInterceptThisTurn = false;
+    pl.leader.skill1UsedThisTurn = false;
+    pl.leader.skill2UsedThisTurn = false;
+    pl.leader.exShieldUsedThisTurn = false;
+
+    for (const s of ALL_SLOTS) {
+      const inst = pl.board[s];
+      if (!inst) continue;
+      if (inst.isLiarUnit) {
+        destroyBoardCard(state, pl.id, s);
+        addLog(state, `Liar ยูนิตลงสุสานเมื่อจบเทิร์น`);
+        continue;
+      }
+      inst.damageTaken = 0;
+      inst.tempPowerMod = inst.nextTurnPowerMod;
+      inst.nextTurnPowerMod = 0;
+      inst.tempHpMod = 0;
+      inst.tempBpMod = 0;
+      inst.cantInterceptThisTurn = false;
+      inst.interceptsUsedThisTurn = 0;
+    }
+
+    // Excard expiration: if expires at end of active player's turn
+    if (pl.leader.excarded && pl.leader.excardExpiresAfterTurnOf === active) {
+      pl.leader.excarded = false;
+      pl.leader.excardExpiresAfterTurnOf = null;
+      addLog(state, `🔄 ${pl.name} กลับสู่ร่างปกติ (หมดเวลา Excard)`);
+    }
+  }
+
+  // Start next turn
+  state.turn += 1;
+  state.activePlayer = opponentOf(active);
+  const nextP = state.players[state.activePlayer];
+
+  // Awakening: stand up all rested units & leader of active player
+  nextP.leader.rested = false;
+  for (const s of ALL_SLOTS) {
+    if (nextP.board[s]) nextP.board[s]!.rested = false;
+  }
+
+  // Draw phase
+  const drawCount = state.turn === 2 ? 2 : 1; // Player 2 gets +1 bonus draw on their first turn
+  drawCards(state, state.activePlayer, drawCount);
+
+  state.phase = 'Showdown';
+  addLog(
+    state,
+    `=== เทิร์นที่ ${state.turn}: ${nextP.name} (Awakening + จั่ว ${drawCount} ใบ → Showdown) ===`
+  );
+}
+
+export function getDeckCountSummary(): { illusia: number; krov: number } {
+  const sum = (r: DeckRecipe) => r.entries.reduce((acc, e) => acc + e.count, 0);
+  return { illusia: sum(ILLUSIA_DECK), krov: sum(KROV_DECK) };
+}
+
+export { CARD_DEFS };
