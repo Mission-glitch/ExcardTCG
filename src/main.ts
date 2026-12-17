@@ -479,11 +479,40 @@ function renderWithVfx(prev: GameState): void {
       });
     };
 
+    const setDisplayedPhase = (phaseName: string, turnNum?: number, pName?: string) => {
+      const phEl = document.querySelector<HTMLElement>('.turn-status .phase-name');
+      if (phEl) {
+        phEl.textContent = phaseName;
+        phEl.classList.remove('phase-tick-flash');
+        void phEl.offsetWidth;
+        phEl.classList.add('phase-tick-flash');
+      }
+      const pillText = document.querySelector<HTMLElement>('.phase-pill-text');
+      if (pillText) {
+        pillText.textContent = `EXCARD · ${phaseName}`;
+      }
+      if (turnNum !== undefined) {
+        const tnEl = document.querySelector<HTMLElement>('.turn-status .turn-num');
+        if (tnEl) tnEl.textContent = String(turnNum);
+      }
+      if (pName !== undefined) {
+        const tpEl = document.querySelector<HTMLElement>('.turn-status .turn-player');
+        if (tpEl) tpEl.textContent = pName;
+      }
+    };
+
+    const restoreDisplayedPhase = () => {
+      const activeName = state.players[state.activePlayer].name.split(' ')[0];
+      setDisplayedPhase(state.phase.toUpperCase(), state.turn, activeName);
+    };
+
     if (turnChanged) {
       const prevOwner = prev.activePlayer;
       const nextOwner = next.activePlayer;
-      const prevName = escapeHtml(prev.players[prevOwner].name.split(' ')[0]);
-      const nextName = escapeHtml(next.players[nextOwner].name.split(' ')[0]);
+      const prevRawName = prev.players[prevOwner].name.split(' ')[0];
+      const nextRawName = next.players[nextOwner].name.split(' ')[0];
+      const prevName = escapeHtml(prevRawName);
+      const nextName = escapeHtml(nextRawName);
       const prevSoulLost = prev.players[prevOwner].soulPool;
       const falsionNow = isFalsion(next.players[nextOwner]);
 
@@ -518,6 +547,7 @@ function renderWithVfx(prev: GameState): void {
           durationMs: 1350,
           sfx: 'phase',
           onStart: () => {
+            setDisplayedPhase('END', prev.turn, prevRawName);
             if (prevSoulLost > 0) {
               const sSel = `[data-soul-zone="${prevOwner}"]`;
               pulseZone(sSel, '#a78bfa');
@@ -531,7 +561,11 @@ function renderWithVfx(prev: GameState): void {
           detail: 'ความสามารถ "เมื่อเริ่มเทิร์น" ทำงาน (ไม่มีเอฟเฟค → ข้าม)',
           icon: '✨',
           color: '#818cf8',
-          durationMs: 950,
+          durationMs: 1100,
+          sfx: 'phase',
+          onStart: () => {
+            setDisplayedPhase('BEGINNING', next.turn, nextRawName);
+          },
         },
         {
           kicker: `TURN ${next.turn} · ${nextName}`,
@@ -545,6 +579,7 @@ function renderWithVfx(prev: GameState): void {
           durationMs: 1400,
           sfx: awakenedSlots.length > 0 ? 'awaken' : 'phase',
           onStart: () => {
+            setDisplayedPhase('AWAKENING', next.turn, nextRawName);
             for (const s of awakenedSlots) {
               animateUnitAwaken(`[data-slot-id="${nextOwner}:${s}"]`);
             }
@@ -559,6 +594,7 @@ function renderWithVfx(prev: GameState): void {
           durationMs: 1550,
           sfx: 'phase',
           onStart: () => {
+            setDisplayedPhase('DRAW', next.turn, nextRawName);
             playDrawAnims(turnDraws);
           },
         },
@@ -570,6 +606,9 @@ function renderWithVfx(prev: GameState): void {
           color: '#34d399',
           durationMs: 1350,
           sfx: 'phase',
+          onStart: () => {
+            setDisplayedPhase('SHOWDOWN', next.turn, nextRawName);
+          },
         },
       ];
 
@@ -578,37 +617,77 @@ function renderWithVfx(prev: GameState): void {
           el.style.opacity = '';
           el.style.pointerEvents = '';
         }
+        restoreDisplayedPhase();
       });
     } else {
       // Normal non-turn-change draws (e.g., Mulligan, Spell draw, Leader skill draw)
       playDrawAnims(drawnCards);
 
       if (phaseChanged) {
-        const curName = escapeHtml(next.players[next.activePlayer].name.split(' ')[0]);
+        const curRawName = next.players[next.activePlayer].name.split(' ')[0];
+        const curName = escapeHtml(curRawName);
         if (next.phase === 'Battle') {
-          playPhaseSequence([
-            {
-              kicker: `TURN ${next.turn} · ${curName}`,
-              title: 'BATTLE PHASE',
-              detail: 'โจมตีและตั้งรับ · เล่นการ์ดไม่ได้ ยกเว้นเวท Quick หรือการ์ดที่ระบุ',
-              icon: '⚔',
-              color: '#f43f5e',
-              durationMs: 1450,
-              sfx: 'phase',
-            },
-          ]);
+          playPhaseSequence(
+            [
+              {
+                kicker: `TURN ${next.turn} · ${curName}`,
+                title: 'BATTLE PHASE',
+                detail: 'โจมตีและตั้งรับ · เล่นการ์ดไม่ได้ ยกเว้นเวท Quick หรือการ์ดที่ระบุ',
+                icon: '⚔',
+                color: '#f43f5e',
+                durationMs: 1450,
+                sfx: 'phase',
+                onStart: () => setDisplayedPhase('BATTLE', next.turn, curRawName),
+              },
+            ],
+            restoreDisplayedPhase
+          );
         } else if (next.phase === 'Showdown') {
-          playPhaseSequence([
-            {
-              kicker: `TURN ${next.turn} · ${curName}`,
-              title: 'SHOWDOWN PHASE',
-              detail: 'เริ่มเกม! เล่นการ์ดได้ (ยูนิต, เวทปกติ, เวท Quick, Domain)',
-              icon: '✦',
-              color: '#34d399',
-              durationMs: 1450,
-              sfx: 'phase',
-            },
-          ]);
+          playPhaseSequence(
+            [
+              {
+                kicker: `TURN ${next.turn} · ${curName}`,
+                title: 'BEGINNING PHASE',
+                detail: 'ความสามารถ "เมื่อเริ่มเทิร์น" ทำงาน (ไม่มีเอฟเฟค → ข้าม)',
+                icon: '✨',
+                color: '#818cf8',
+                durationMs: 1050,
+                sfx: 'phase',
+                onStart: () => setDisplayedPhase('BEGINNING', next.turn, curRawName),
+              },
+              {
+                kicker: `TURN ${next.turn} · ${curName}`,
+                title: 'AWAKENING PHASE',
+                detail: 'ยูนิตทุกตัวตั้งพร้อมสู้อยู่แล้ว',
+                icon: '🌅',
+                color: '#38bdf8',
+                durationMs: 1100,
+                sfx: 'phase',
+                onStart: () => setDisplayedPhase('AWAKENING', next.turn, curRawName),
+              },
+              {
+                kicker: `TURN ${next.turn} · ${curName}`,
+                title: 'DRAW PHASE',
+                detail: 'ผู้เล่นเริ่มก่อนไม่จั่วการ์ดในเทิร์นแรก',
+                icon: '🃏',
+                color: '#fbbf24',
+                durationMs: 1250,
+                sfx: 'phase',
+                onStart: () => setDisplayedPhase('DRAW', next.turn, curRawName),
+              },
+              {
+                kicker: `TURN ${next.turn} · ${curName}`,
+                title: 'SHOWDOWN PHASE',
+                detail: 'เริ่มเกม! เล่นการ์ดได้ (ยูนิต, เวทปกติ, เวท Quick, Domain)',
+                icon: '✦',
+                color: '#34d399',
+                durationMs: 1350,
+                sfx: 'phase',
+                onStart: () => setDisplayedPhase('SHOWDOWN', next.turn, curRawName),
+              },
+            ],
+            restoreDisplayedPhase
+          );
         }
       }
     }
@@ -1659,7 +1738,7 @@ function render(): void {
         <div class="mat-divider">
           <div class="phase-pill-center">
             <span class="phase-pill-gem">◆</span>
-            <span>EXCARD · ${state.phase.toUpperCase()}</span>
+            <span class="phase-pill-text">EXCARD · ${state.phase.toUpperCase()}</span>
             <span class="phase-pill-gem">◆</span>
           </div>
         </div>

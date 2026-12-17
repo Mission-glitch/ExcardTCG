@@ -3077,4 +3077,18 @@ body {
   }
 }
 
+.phase-tick-flash {
+  animation: vfxPhaseTickFlash 0.42s ease-out;
+}
+
+@keyframes vfxPhaseTickFlash {
+  0% {
+    transform: scale(1.18);
+    color: #fde047;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 
