@@ -959,6 +959,139 @@ export function animateUnitAttackLunge(opts: {
   anim.oncancel = cleanup;
 }
 
+// ===== SPELL / QUICK SPELL CAST ARCANE ANIMATION =====
+
+export function animateSpellCast(opts: {
+  fromRect?: DOMRect | null;
+  graveSelector: string;
+  accentColor: string;
+  icon: string;
+  name: string;
+  isQuick: boolean;
+  art?: string;
+}): void {
+  const layer = getVfxLayer();
+  const s = speedScale();
+
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight * 0.44;
+  const fromX = opts.fromRect ? opts.fromRect.left + opts.fromRect.width / 2 : cx;
+  const fromY = opts.fromRect ? opts.fromRect.top + opts.fromRect.height / 2 : cy + 160;
+
+  const flyDur = Math.round(280 * s);
+  const holdDur = Math.round(760 * s);
+
+  // 1. Flying spell card soaring from hand -> arena center
+  const card = document.createElement('div');
+  card.className = `vfx-spell-card ${opts.isQuick ? 'is-quick' : ''}`;
+  card.style.left = `${fromX}px`;
+  card.style.top = `${fromY}px`;
+  card.style.setProperty('--sp-color', opts.accentColor);
+  if (opts.art) {
+    const img = document.createElement('img');
+    img.className = 'vfx-lunge-art';
+    img.src = opts.art;
+    img.alt = '';
+    card.appendChild(img);
+  } else {
+    card.style.background = `radial-gradient(circle at 50% 38%, ${opts.accentColor}88, #0f172a 76%)`;
+    const iconEl = document.createElement('div');
+    iconEl.className = 'vfx-fly-icon';
+    iconEl.innerHTML = opts.icon;
+    card.appendChild(iconEl);
+  }
+  const tagEl = document.createElement('div');
+  tagEl.className = 'vfx-spell-tag';
+  tagEl.textContent = opts.isQuick ? 'QUICK SPELL' : 'SPELL CAST';
+  const nameEl = document.createElement('div');
+  nameEl.className = 'vfx-lunge-name';
+  nameEl.textContent = opts.name;
+  card.appendChild(tagEl);
+  card.appendChild(nameEl);
+  layer.appendChild(card);
+
+  const flyAnim = card.animate(
+    [
+      {
+        transform: 'translate(-50%, -50%) scale(0.75) rotate(-10deg)',
+        opacity: 0.85,
+      },
+      {
+        transform: `translate(calc(${cx - fromX}px - 50%), calc(${cy - fromY}px - 50%)) scale(1.22) rotate(0deg)`,
+        opacity: 1,
+        filter: 'brightness(1.45)',
+        offset: 0.36,
+      },
+      {
+        transform: `translate(calc(${cx - fromX}px - 50%), calc(${cy - fromY}px - 50%)) scale(1.14) rotate(0deg)`,
+        opacity: 1,
+        filter: 'brightness(1.2)',
+        offset: 0.78,
+      },
+      {
+        transform: `translate(calc(${cx - fromX}px - 50%), calc(${cy - fromY - 26}px - 50%)) scale(1.45) rotate(0deg)`,
+        opacity: 0,
+        filter: 'brightness(2.4) blur(3px)',
+      },
+    ],
+    {
+      duration: flyDur + holdDur,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      fill: 'forwards',
+    }
+  );
+  flyAnim.onfinish = () => card.remove();
+  flyAnim.oncancel = () => card.remove();
+
+  // 2. Twin rotating Arcane Magic Circle blossoms behind the card at center!
+  setTimeout(() => {
+    const sigil = document.createElement('div');
+    sigil.className = 'vfx-spell-sigil';
+    sigil.style.left = `${cx}px`;
+    sigil.style.top = `${cy}px`;
+    sigil.style.setProperty('--sp-color', opts.accentColor);
+    sigil.style.setProperty('--sp-dur', `${Math.round(860 * s)}ms`);
+    sigil.innerHTML = `
+      <svg viewBox="0 0 180 180" width="180" height="180" aria-hidden="true">
+        <circle cx="90" cy="90" r="82" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="14 7" />
+        <circle cx="90" cy="90" r="64" fill="none" stroke="#ffffff" stroke-width="1.4" opacity="0.85" />
+        <circle cx="90" cy="90" r="46" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="6 6" />
+        <polygon points="90,12 158,128 22,128" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.9" />
+        <polygon points="90,168 158,52 22,52" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.9" />
+      </svg>
+    `;
+    layer.appendChild(sigil);
+    setTimeout(() => sigil.remove(), Math.round(920 * s));
+
+    // Radial arcane starlight burst
+    spawnBurstAtPoint(cx, cy, opts.accentColor, 18, 2.25);
+    if (opts.isQuick) {
+      setTimeout(() => spawnBurstAtPoint(cx, cy, '#38bdf8', 10, 1.8), 60);
+    }
+
+    // Dissolving spell energy orbs streaming into Graveyard
+    const gravePt = getElementCenter(opts.graveSelector);
+    if (gravePt) {
+      for (let i = 0; i < 3; i++) {
+        spawnSoulOrb(
+          cx + (Math.random() - 0.5) * 44,
+          cy + (Math.random() - 0.5) * 32,
+          gravePt.x,
+          gravePt.y,
+          opts.accentColor,
+          Math.round((260 + i * 75) * s),
+          i === 2
+            ? () => {
+                pulseZone(opts.graveSelector, opts.accentColor);
+                spawnBurstAtPoint(gravePt.x, gravePt.y, opts.accentColor, 8, 1.1);
+              }
+            : undefined
+        );
+      }
+    }
+  }, flyDur);
+}
+
 export function shakeArena(): void {
   const mat = document.querySelector<HTMLElement>('.tabletop-mat');
   if (!mat) return;

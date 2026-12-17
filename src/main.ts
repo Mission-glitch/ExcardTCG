@@ -4,6 +4,7 @@ import { factorIcon, IconName, statusDot, stripLogEmojis, uiIcon } from './icons
 import {
   animateCardDiscard,
   animateCardDraw,
+  animateSpellCast,
   animateUnitAttackLunge,
   animateUnitAwaken,
   animateUnitDestroy,
@@ -443,12 +444,39 @@ function renderWithVfx(prev: GameState): void {
         }
       }
 
-      // 3. Spell cast
+      // 3. Spell cast (arcane flight to center + rotating magic circle + starlight burst!)
       const castSpell = pNext.spellsCastThisTurn > pPrev.spellsCastThisTurn;
       if (castSpell) {
+        const prevGraveSet = new Set(pPrev.graveyard.map((c) => c.uid));
+        const prevExileSet = new Set(pPrev.exile.map((c) => c.uid));
+        const castCard =
+          pNext.graveyard.find((c) => {
+            if (prevGraveSet.has(c.uid)) return false;
+            const k = getCardDef(c.defId).kind;
+            return k === 'spell' || k === 'quick';
+          }) ??
+          pNext.exile.find((c) => {
+            if (prevExileSet.has(c.uid)) return false;
+            const k = getCardDef(c.defId).kind;
+            return k === 'spell' || k === 'quick';
+          });
+
         playSfx('spell');
-        spawnBurstAt(`[data-slot-id="${pid}:leader"]`, '#38bdf8', 16, 1.7);
-        spawnFloatingTextAt(`[data-slot-id="${pid}:leader"]`, 'ร่ายเวท!', '#7dd3fc', uiIcon('spark', 16));
+        if (castCard) {
+          const def = getCardDef(castCard.defId);
+          animateSpellCast({
+            fromRect: handRects.get(castCard.uid) ?? slotRects.get(`${pid}:leader`) ?? null,
+            graveSelector: graveSel,
+            accentColor: def.accentColor,
+            icon: factorIcon(def.factor, 32),
+            name: def.name,
+            isQuick: def.kind === 'quick',
+            art: def.art,
+          });
+        } else {
+          spawnBurstAt(`[data-slot-id="${pid}:leader"]`, '#38bdf8', 16, 1.7);
+          spawnFloatingTextAt(`[data-slot-id="${pid}:leader"]`, 'ร่ายเวท!', '#7dd3fc', uiIcon('spark', 16));
+        }
       }
 
       // 4. Discard card animation (hand -> graveyard) & Soul gain
