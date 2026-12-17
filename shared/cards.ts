@@ -4,15 +4,15 @@ export const FACTOR_META: Record<
   Factor,
   { th: string; color: string; bg: string; icon: string }
 > = {
-  Hex: { th: 'คำสาป', color: '#c048ff', bg: '#4b166d', icon: '👁' },
-  Lore: { th: 'ตำนาน', color: '#4d8dff', bg: '#152d6e', icon: '📖' },
-  Resonance: { th: 'สอดประสาน', color: '#38d9a9', bg: '#0f4c45', icon: '✦' },
-  Aegis: { th: 'โล่ศักดิ์สิทธิ์', color: '#f5b942', bg: '#5e4312', icon: '🛡' },
-  Havoc: { th: 'หายนะ', color: '#ff5252', bg: '#5c1414', icon: '🔥' },
-  Venator: { th: 'นักล่า', color: '#ff8a3d', bg: '#5c2a0c', icon: '⚔' },
-  Cascade: { th: 'ระลอก', color: '#38bdf8', bg: '#0e3c5c', icon: '〰' },
-  Solace: { th: 'ปลอบประโลม', color: '#86efac', bg: '#144c2e', icon: '✚' },
-  Requiem: { th: 'บทอาลัย', color: '#a78bfa', bg: '#2e1d5c', icon: '☠' },
+  Hex: { th: 'คำสาป', color: '#d946ef', bg: '#4b166d', icon: '👁' },
+  Lore: { th: 'ตำนาน', color: '#3b82f6', bg: '#152d6e', icon: '📖' },
+  Resonance: { th: 'สอดประสาน', color: '#e8c373', bg: '#5a4318', icon: '✦' },
+  Aegis: { th: 'โล่ศักดิ์สิทธิ์', color: '#e2e8f0', bg: '#334155', icon: '🛡' },
+  Havoc: { th: 'หายนะ', color: '#ef4444', bg: '#5c1414', icon: '🔥' },
+  Venator: { th: 'นักล่า', color: '#f97316', bg: '#5c2a0c', icon: '⚔' },
+  Cascade: { th: 'ระลอก', color: '#0ea5e9', bg: '#0e3c5c', icon: '〰' },
+  Solace: { th: 'ปลอบประโลม', color: '#f497a9', bg: '#5b2135', icon: '✚' },
+  Requiem: { th: 'บทอาลัย', color: '#38c9b8', bg: '#134e4a', icon: '☠' },
   None: { th: 'กลาง', color: '#cbd5e1', bg: '#334155', icon: '◆' },
 };
 

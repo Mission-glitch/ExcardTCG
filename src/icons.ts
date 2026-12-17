@@ -115,7 +115,25 @@ const FACTOR_PATHS: Record<Factor, string> = {
   `,
 };
 
+const FACTOR_ART_ASSETS: Partial<Record<Factor, string>> = {
+  Hex: '/assets/factors/hex.png',
+  Lore: '/assets/factors/lore.png',
+  Resonance: '/assets/factors/resonance.png',
+  Aegis: '/assets/factors/aegis.png',
+  Havoc: '/assets/factors/havoc.png',
+  Venator: '/assets/factors/venator.png',
+  Cascade: '/assets/factors/cascade.png',
+  Solace: '/assets/factors/solace.png',
+  Requiem: '/assets/factors/requiem.png',
+};
+
 export function factorIcon(factor: Factor, size = 18): string {
+  const src = FACTOR_ART_ASSETS[factor];
+  if (src) {
+    // Slightly scale up artwork emblems so intricate crests stay super crisp and readable
+    const renderSize = size <= 16 ? Math.round(size * 1.25) : Math.round(size * 1.18);
+    return `<span class="factor-crest factor-${factor.toLowerCase()} factor-crest-img" style="--icon-size:${renderSize}px" aria-hidden="true"><img src="${src}" width="${renderSize}" height="${renderSize}" alt="" decoding="async" /></span>`;
+  }
   const path = FACTOR_PATHS[factor] ?? FACTOR_PATHS.None;
   return svgWrap(`factor-crest factor-${factor.toLowerCase()}`, size, path);
 }
