@@ -8,6 +8,7 @@ import {
   spawnBurstAt,
   spawnCenterToast,
   spawnExcardCinematic,
+  spawnExcardRevert,
   spawnFloatingTextAt,
   toggleSound,
 } from './vfx';
@@ -108,7 +109,7 @@ function renderWithVfx(prev: GameState): void {
       const pPrev = prev.players[pid];
       const pNext = next.players[pid];
 
-      // 1. Excard flip (grand ~2.5s cinematic)
+      // 1. Excard flip (grand ~2.5s cinematic) & Revert (~1.85s power-down)
       if (!pPrev.leader.excarded && pNext.leader.excarded) {
         const lDef = getCardDef(pNext.leader.defId);
         const exColor = pNext.leader.defId === 'leader-krov' ? '#f59e0b' : '#d946ef';
@@ -120,6 +121,11 @@ function renderWithVfx(prev: GameState): void {
           lDef.exArt
         );
         shakeArena();
+      } else if (pPrev.leader.excarded && !pNext.leader.excarded) {
+        const lDef = getCardDef(pNext.leader.defId);
+        const revColor = pNext.leader.defId === 'leader-krov' ? '#fbbf24' : '#c084fc';
+        playSfx('excard_revert');
+        spawnExcardRevert(`[data-slot-id="${pid}:leader"]`, lDef.name, revColor);
       }
 
       // 2. Board summon & destroy

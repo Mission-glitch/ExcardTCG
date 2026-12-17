@@ -10,7 +10,8 @@ export type SfxKind =
   | 'draw'
   | 'discard'
   | 'intercept'
-  | 'excard';
+  | 'excard'
+  | 'excard_revert';
 
 let audioCtx: AudioContext | null = null;
 let soundEnabled = true;
@@ -127,6 +128,12 @@ export function playSfx(kind: SfxKind): void {
       tone('triangle', 329.6, 659.2, 1.05, 0.08, 0.16);
       tone('sine', 392, 784, 1.15, 0.09, 0.24);
       tone('sine', 523.2, 1046.5, 1.25, 0.08, 0.34);
+      break;
+    case 'excard_revert':
+      // Cool descending crystalline power-down chime
+      tone('sine', 784, 392, 0.55, 0.08, 0);
+      tone('triangle', 659.2, 329.6, 0.65, 0.07, 0.1);
+      tone('sine', 523.2, 220, 0.85, 0.08, 0.2);
       break;
   }
 }
@@ -332,4 +339,55 @@ export function spawnExcardCinematic(
   `;
   layer.appendChild(banner);
   setTimeout(() => banner.remove(), 2550);
+}
+
+export function spawnExcardRevert(
+  leaderSelector: string,
+  normalName: string,
+  color = '#94a3b8'
+): void {
+  const layer = getVfxLayer();
+  const pt = getElementCenter(leaderSelector);
+
+  if (pt) {
+    // Imploding dissipating ring
+    const ring = document.createElement('div');
+    ring.className = 'vfx-revert-ring';
+    ring.style.left = `${pt.x}px`;
+    ring.style.top = `${pt.y}px`;
+    ring.style.borderColor = color;
+    ring.style.boxShadow = `0 0 22px ${color}`;
+    layer.appendChild(ring);
+    setTimeout(() => ring.remove(), 1150);
+
+    // 18 embers drifting upward and dissolving
+    for (let i = 0; i < 18; i++) {
+      const p = document.createElement('div');
+      p.className = 'vfx-revert-mote';
+      const offsetX = (Math.random() - 0.5) * 140;
+      const offsetY = (Math.random() - 0.5) * 60;
+      const driftX = (Math.random() - 0.5) * 50;
+      const driftY = -(55 + Math.random() * 75);
+      p.style.left = `${pt.x + offsetX}px`;
+      p.style.top = `${pt.y + offsetY}px`;
+      p.style.background = i % 2 === 0 ? color : '#e2e8f0';
+      p.style.boxShadow = `0 0 10px ${color}`;
+      p.style.setProperty('--dx', `${driftX}px`);
+      p.style.setProperty('--dy', `${driftY}px`);
+      p.style.animationDelay = `${Math.random() * 0.25}s`;
+      layer.appendChild(p);
+      setTimeout(() => p.remove(), 1450);
+    }
+  }
+
+  // Sleek revert banner (~1.85s)
+  const banner = document.createElement('div');
+  banner.className = 'vfx-revert-banner';
+  banner.style.setProperty('--rev-color', color);
+  banner.innerHTML = `
+    <div class="vfx-revert-kicker">◇ EXCARD ENDED ◇</div>
+    <div class="vfx-revert-name">${normalName} กลับสู่ร่างปกติ</div>
+  `;
+  layer.appendChild(banner);
+  setTimeout(() => banner.remove(), 1900);
 }

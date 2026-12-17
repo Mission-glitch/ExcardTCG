@@ -1366,4 +1366,99 @@ body {
   }
 }
 
+/* ===== EXCARD REVERT / POWER-DOWN VFX ===== */
+.vfx-revert-ring {
+  position: fixed;
+  width: 90px;
+  height: 90px;
+  margin-left: -45px;
+  margin-top: -45px;
+  border-radius: 50%;
+  border: 3px solid #94a3b8;
+  animation: vfxRevertRing 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes vfxRevertRing {
+  0% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(0.25);
+    opacity: 0;
+  }
+}
+
+.vfx-revert-mote {
+  position: fixed;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: vfxRevertMote 1.15s ease-out forwards;
+}
+
+@keyframes vfxRevertMote {
+  0% {
+    transform: translate(0, 0) scale(1.1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(0.15);
+    opacity: 0;
+  }
+}
+
+.vfx-revert-banner {
+  position: fixed;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 12px 28px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(30, 41, 59, 0.92));
+  border: 2px solid var(--rev-color);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--rev-color) 65%, transparent), 0 14px 36px rgba(0, 0, 0, 0.8);
+  text-align: center;
+  animation: vfxRevertBanner 1.85s ease-out forwards;
+}
+
+.vfx-revert-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: var(--rev-color);
+}
+
+.vfx-revert-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-top: 3px;
+}
+
+@keyframes vfxRevertBanner {
+  0% {
+    transform: translate(-50%, -44%) scale(1.06);
+    opacity: 0;
+  }
+  18% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  75% {
+    transform: translate(-50%, -50%) scale(0.98);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -56%) scale(0.92);
+    opacity: 0;
+  }
+}
+
 
