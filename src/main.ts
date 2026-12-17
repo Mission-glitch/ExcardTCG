@@ -583,6 +583,9 @@ function renderWithVfx(prev: GameState): void {
       const prevSoulLost = prev.players[prevOwner].soulPool;
       const falsionNow = isFalsion(next.players[nextOwner]);
 
+      const healedSlots = ALL_SLOTS.filter(
+        (s) => (prev.players[nextOwner].board[s]?.damageTaken ?? 0) > 0 && next.players[nextOwner].board[s]?.damageTaken === 0
+      );
       const awakenedSlots = ALL_SLOTS.filter(
         (s) => prev.players[nextOwner].board[s]?.rested && !next.players[nextOwner].board[s]?.rested
       );
@@ -625,13 +628,19 @@ function renderWithVfx(prev: GameState): void {
         {
           kicker: `TURN ${next.turn} · ${nextName}`,
           title: 'BEGINNING PHASE',
-          detail: 'ความสามารถ "เมื่อเริ่มเทิร์น" ทำงาน (ไม่มีเอฟเฟค → ข้าม)',
-          icon: '✨',
-          color: '#818cf8',
-          durationMs: 1100,
+          detail:
+            healedSlots.length > 0
+              ? `💚 ฟื้นฟูเลือดยูนิตฝั่งเรา ${healedSlots.length} ตัวเต็มแล้ว!`
+              : 'ความสามารถ "เมื่อเริ่มเทิร์น" ทำงาน (ไม่มีเอฟเฟค → ข้าม)',
+          icon: healedSlots.length > 0 ? '💚' : '✨',
+          color: healedSlots.length > 0 ? '#22c55e' : '#818cf8',
+          durationMs: 1150,
           sfx: 'phase',
           onStart: () => {
             setDisplayedPhase('BEGINNING', next.turn, nextRawName);
+            for (const s of healedSlots) {
+              spawnBurstAt(`[data-slot-id="${nextOwner}:${s}"]`, '#22c55e', 10, 1.3);
+            }
           },
         },
         {

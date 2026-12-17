@@ -415,4 +415,57 @@ describe('Excard automated rules engine', () => {
     expect(state.activePlayer).toBe(1);
     expect(state.players[1].hand.length).toBe(6); // 5 starting + 1 normal draw
   });
+
+  it('allows intercepting repeatedly until dead and heals unit HP only on owner next Beginning phase', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 55);
+    const mk = (uid: string, defId: string, owner: 0 | 1) => ({
+      uid,
+      defId,
+      owner,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    // P0 has two 2-power attackers (ill-apprentice 2/2) + one unit with self-damage (2 damageTaken)
+    state.players[0].board.front0 = mk('a1', 'ill-apprentice', 0);
+    state.players[0].board.front1 = mk('a2', 'ill-apprentice', 0);
+    state.players[0].board.back0 = mk('self_dmg', 'ill-conman', 0); // 3 HP
+    state.players[0].board.back0.damageTaken = 1;
+
+    // P1 has one 5-HP interceptor (krov-knight-guard or krov-loyal-knight 3/5)
+    state.players[1].board.front0 = mk('tank', 'krov-loyal-knight', 1); // 5 HP
+
+    advancePhase(state); // P0 Battle
+
+    // Attack #1: 2 power vs 5 HP -> survives at 3 HP
+    declareAttack(state, 0, 'front0', 'leader', false);
+    expect(getValidInterceptors(state)).toContain('front0');
+    resolveCombat(state, 'front0');
+    expect(getCurrentHp(state, 1, 'front0')).toBe(3);
+
+    // Attack #2 SAME TURN: 2 power vs 3 HP -> STILL allowed to intercept again! Survives at 1 HP
+    declareAttack(state, 0, 'front1', 'leader', false);
+    expect(getValidInterceptors(state)).toContain('front0');
+    resolveCombat(state, 'front0');
+    expect(getCurrentHp(state, 1, 'front0')).toBe(1);
+
+    // End P0's turn -> Enter P1's Beginning Phase:
+    // P1's tank heals to full (5 HP), while P0's self_dmg unit STILL keeps its 1 damageTaken!
+    advancePhase(state); // -> Turn 2 P1 Showdown
+    expect(getCurrentHp(state, 1, 'front0')).toBe(5);
+    expect(state.players[0].board.back0?.damageTaken).toBe(1);
+
+    // End P1's turn -> Enter P0's Beginning Phase:
+    // NOW P0's self_dmg unit heals to full (0 damageTaken)!
+    advancePhase(state); // P1 Battle
+    advancePhase(state); // -> Turn 3 P0 Showdown
+    expect(state.players[0].board.back0?.damageTaken).toBe(0);
+  });
 });

@@ -418,9 +418,7 @@ export function getValidInterceptors(state: GameState): FrontSlotKey[] {
     if (!isUnitCard(inst)) continue;
     if (inst!.cantInterceptThisTurn) continue;
     if (state.combat.unblockableSlots.includes(s)) continue;
-    const maxIntercepts = inst!.defId === 'krov-shieldbearer' ? 2 : 1;
-    if (inst!.interceptsUsedThisTurn >= maxIntercepts) continue;
-    // Note: rested units CAN intercept!
+    // Rule: Front units can intercept repeatedly until destroyed (including rested units)
     valid.push(s);
   }
   return valid;
@@ -1561,7 +1559,6 @@ function endTurn(state: GameState): void {
         addLog(state, `Liar ยูนิตลงสุสานเมื่อจบเทิร์น`);
         continue;
       }
-      inst.damageTaken = 0;
       inst.tempPowerMod = inst.nextTurnPowerMod;
       inst.nextTurnPowerMod = 0;
       inst.tempHpMod = 0;
@@ -1583,6 +1580,19 @@ function endTurn(state: GameState): void {
   state.activePlayer = opponentOf(active);
   const nextP = state.players[state.activePlayer];
   const falsion = isFalsion(nextP);
+
+  // Beginning phase: heal all units of the active player back to full HP
+  let healedUnits = 0;
+  for (const s of ALL_SLOTS) {
+    const inst = nextP.board[s];
+    if (inst && inst.damageTaken > 0) {
+      inst.damageTaken = 0;
+      healedUnits += 1;
+    }
+  }
+  if (healedUnits > 0) {
+    addLog(state, `💚 [Beginning] ฟื้นฟูเลือดยูนิตของ ${nextP.name} ครบเต็ม (${healedUnits} ตัว)`);
+  }
 
   // Awakening: stand up all rested units & leader of active player
   nextP.leader.rested = false;
