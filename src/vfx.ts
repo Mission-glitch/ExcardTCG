@@ -15,6 +15,7 @@ export type SfxKind =
 
 let audioCtx: AudioContext | null = null;
 let soundEnabled = true;
+let fastMode = false;
 
 export function isSoundEnabled(): boolean {
   return soundEnabled;
@@ -23,6 +24,15 @@ export function isSoundEnabled(): boolean {
 export function toggleSound(): boolean {
   soundEnabled = !soundEnabled;
   return soundEnabled;
+}
+
+export function isFastMode(): boolean {
+  return fastMode;
+}
+
+export function toggleFastMode(): boolean {
+  fastMode = !fastMode;
+  return fastMode;
 }
 
 function getAudioCtx(): AudioContext | null {
@@ -390,4 +400,95 @@ export function spawnExcardRevert(
   `;
   layer.appendChild(banner);
   setTimeout(() => banner.remove(), 1900);
+}
+
+// ===== VANGUARD DEAR DAYS-STYLE SEQUENTIAL EFFECT CUT-IN QUEUE =====
+
+export interface CutInEvent {
+  tag: string;
+  icon: string;
+  title: string;
+  detail: string;
+  color: string;
+  sfx?: SfxKind;
+  highlightSelector?: string;
+}
+
+const cutInQueue: CutInEvent[] = [];
+let activeCutInEl: HTMLElement | null = null;
+let activeCutInTimer: number | null = null;
+let activeHighlightEl: HTMLElement | null = null;
+
+export function enqueueCutIn(ev: CutInEvent): void {
+  cutInQueue.push(ev);
+  if (!activeCutInEl) {
+    playNextCutIn();
+  }
+}
+
+export function skipCurrentCutIn(): void {
+  if (!activeCutInEl) return;
+  if (activeCutInTimer !== null) {
+    clearTimeout(activeCutInTimer);
+    activeCutInTimer = null;
+  }
+  activeCutInEl.remove();
+  activeCutInEl = null;
+  if (activeHighlightEl) {
+    activeHighlightEl.classList.remove('vfx-spotlight-card');
+    activeHighlightEl = null;
+  }
+  playNextCutIn();
+}
+
+export function clearCutInQueue(): void {
+  cutInQueue.length = 0;
+  skipCurrentCutIn();
+}
+
+function playNextCutIn(): void {
+  const ev = cutInQueue.shift();
+  if (!ev) return;
+
+  const layer = getVfxLayer();
+  const duration = fastMode ? 550 : 1200;
+
+  if (ev.sfx) {
+    playSfx(ev.sfx);
+  }
+
+  if (ev.highlightSelector) {
+    const el = document.querySelector<HTMLElement>(ev.highlightSelector);
+    if (el) {
+      el.classList.add('vfx-spotlight-card');
+      activeHighlightEl = el;
+    }
+  }
+
+  const strip = document.createElement('div');
+  strip.className = 'vfx-cutin';
+  strip.style.setProperty('--ci-color', ev.color);
+  strip.style.setProperty('--ci-dur', `${duration}ms`);
+  strip.innerHTML = `
+    <div class="vfx-cutin-icon">${ev.icon}</div>
+    <div class="vfx-cutin-body">
+      <div class="vfx-cutin-tag">${ev.tag}</div>
+      <div class="vfx-cutin-title">${ev.title}</div>
+      ${ev.detail ? `<div class="vfx-cutin-detail">${ev.detail}</div>` : ''}
+    </div>
+    <div class="vfx-cutin-bar"></div>
+  `;
+  layer.appendChild(strip);
+  activeCutInEl = strip;
+
+  activeCutInTimer = window.setTimeout(() => {
+    strip.remove();
+    activeCutInEl = null;
+    activeCutInTimer = null;
+    if (activeHighlightEl) {
+      activeHighlightEl.classList.remove('vfx-spotlight-card');
+      activeHighlightEl = null;
+    }
+    playNextCutIn();
+  }, duration);
 }

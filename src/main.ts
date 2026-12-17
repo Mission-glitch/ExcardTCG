@@ -1,15 +1,19 @@
 import './styles.css';
 import { initAmbientBackground } from './bg3d';
 import {
+  clearCutInQueue,
+  enqueueCutIn,
+  isFastMode,
   isSoundEnabled,
   playSfx,
   shakeArena,
+  skipCurrentCutIn,
   spawnAttackBeam,
   spawnBurstAt,
-  spawnCenterToast,
   spawnExcardCinematic,
   spawnExcardRevert,
   spawnFloatingTextAt,
+  toggleFastMode,
   toggleSound,
 } from './vfx';
 import { FACTOR_META, getCardDef, ILLUSIA_DECK, KROV_DECK } from '../shared/cards';
@@ -162,7 +166,7 @@ function renderWithVfx(prev: GameState): void {
         spawnFloatingTextAt(`[data-soul-zone="${pid}"]`, `+${soulDiff} Soul ◆`, '#46c8ff');
       }
 
-      // 5. Damage check & Triggers
+      // 5. Damage check & Triggers (shown via Dear Days Cut-In Queue below + zone burst)
       if (pNext.damage.length > pPrev.damage.length) {
         const added = pNext.damage[pNext.damage.length - 1];
         const def = getCardDef(added.defId);
@@ -170,11 +174,9 @@ function renderWithVfx(prev: GameState): void {
         if (def.kind === 'trigger') {
           playSfx('trigger');
           spawnBurstAt(dmgSel, def.accentColor, 18, 2.0);
-          spawnCenterToast(`⚡ TRIGGER: ${def.triggerType}!`, def.name, def.accentColor);
         } else {
           playSfx('damage');
           spawnBurstAt(dmgSel, '#ef4444', 14, 1.6);
-          spawnCenterToast(`⚡ ดาเมจเช็ค (${pNext.damage.length}/10)`, def.name, '#ef4444');
           shakeArena();
         }
       }
@@ -195,6 +197,110 @@ function renderWithVfx(prev: GameState): void {
       const toSel = `[data-slot-id="${next.combat.targetOwner}:${next.combat.targetSlot}"]`;
       playSfx('attack');
       spawnAttackBeam(fromSel, toSel, '#f59e0b');
+    }
+
+    // 8. Dear Days-style sequential Cut-In queue from new log events
+    const prevTop = prev.log[0];
+    const newLogs: string[] = [];
+    for (const entry of next.log) {
+      if (entry === prevTop) break;
+      newLogs.push(entry);
+    }
+    newLogs.reverse(); // chronological order
+
+    for (const raw of newLogs) {
+      const clean = raw.replace(/^\[T\d+\]\s*/, '');
+      // Skip Excard/Revert (already has its own grand cinematic) and plain turn/phase headers
+      if (clean.startsWith('✨ EXCARD!') || clean.startsWith('🔄') || clean.startsWith('===') || clean.startsWith('—')) {
+        continue;
+      }
+
+      // Named card skill `[ชื่อสกิล] ...`
+      const skillMatch = clean.match(/^\[([^\]]+)\]\s*(.+)$/);
+      if (skillMatch) {
+        enqueueCutIn({
+          tag: 'SKILL ACTIVATE',
+          icon: '✦',
+          title: skillMatch[1],
+          detail: skillMatch[2],
+          color: '#f59e0b',
+        });
+        continue;
+      }
+
+      // Trigger activations
+      if (clean.includes('Trigger')) {
+        const color = clean.includes('Vengeance')
+          ? '#ef4444'
+          : clean.includes('Heal')
+            ? '#22c55e'
+            : clean.includes('Haunted')
+              ? '#a855f7'
+              : clean.includes('Liar')
+                ? '#ec4899'
+                : '#38bdf8';
+        enqueueCutIn({
+          tag: 'TRIGGER ACTIVATE',
+          icon: '⚡',
+          title: clean,
+          detail: '',
+          color,
+        });
+        continue;
+      }
+
+      // Damage Check
+      if (clean.startsWith('⚡ ดาเมจเช็ค')) {
+        enqueueCutIn({
+          tag: 'DAMAGE CHECK',
+          icon: '⚡',
+          title: clean.replace('⚡ ', ''),
+          detail: '',
+          color: '#ef4444',
+        });
+        continue;
+      }
+
+      // Overkill pierce / Destroy / Block
+      if (clean.startsWith('🔥')) {
+        enqueueCutIn({
+          tag: 'OVERKILL PIERCE!',
+          icon: '🔥',
+          title: clean.replace('🔥 ', ''),
+          detail: '',
+          color: '#f97316',
+        });
+        continue;
+      }
+      if (clean.startsWith('🛡')) {
+        enqueueCutIn({
+          tag: 'INTERCEPT',
+          icon: '🛡',
+          title: clean.replace('🛡 ', ''),
+          detail: '',
+          color: '#38bdf8',
+        });
+        continue;
+      }
+      if (clean.startsWith('💥')) {
+        enqueueCutIn({
+          tag: 'IMPACT',
+          icon: '💥',
+          title: clean.replace('💥 ', ''),
+          detail: '',
+          color: '#ef4444',
+        });
+        continue;
+      }
+      if (clean.includes('ร่ายเวท')) {
+        enqueueCutIn({
+          tag: 'SPELL CAST',
+          icon: '📖',
+          title: clean,
+          detail: '',
+          color: '#60a5fa',
+        });
+      }
     }
   });
 }
@@ -790,6 +896,9 @@ function render(): void {
       <button class="btn btn-toggle ${isSoundEnabled() ? 'on' : ''}" data-action="toggle-sound">
         🔊 Sound: ${isSoundEnabled() ? 'ON' : 'OFF'}
       </button>
+      <button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
+        ⚡ เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ (Dear Days)'}
+      </button>
       <button class="btn" data-action="undo" ${undoStack.length === 0 ? 'disabled' : ''}>
         ↩ ย้อนกลับ (Undo${undoStack.length > 0 ? ` ${undoStack.length}` : ''})
       </button>
@@ -923,6 +1032,9 @@ document.addEventListener('click', (e) => {
     case 'toggle-sound':
       toggleSound();
       break;
+    case 'toggle-speed':
+      toggleFastMode();
+      break;
     case 'next-phase':
       saveUndoSnapshot();
       selectedAttacker = null;
@@ -1038,6 +1150,7 @@ document.addEventListener('click', (e) => {
   }
 
   if (action === 'restart' || action === 'undo') {
+    clearCutInQueue();
     newlyDrawnUids.clear();
     newlySummonedSlots.clear();
     render();
@@ -1303,6 +1416,8 @@ document.addEventListener('keydown', (e) => {
       state.pendingChoice = null;
       render();
     }
+  } else if (e.key === ' ') {
+    skipCurrentCutIn();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     performUndo();
