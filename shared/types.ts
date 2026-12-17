@@ -21,7 +21,7 @@ export type CardKind =
 
 export type TriggerType = 'Haunted' | 'Revealed' | 'Heal' | 'Vengeance' | 'Liar';
 
-export type Phase = 'Beginning' | 'Awakening' | 'Draw' | 'Showdown' | 'Battle' | 'End';
+export type Phase = 'Mulligan' | 'Beginning' | 'Awakening' | 'Draw' | 'Showdown' | 'Battle' | 'End';
 
 export type FrontSlotKey = 'front0' | 'front1' | 'front2';
 export type BackSlotKey = 'back0' | 'back1' | 'back2';
@@ -202,4 +202,6 @@ export interface GameState {
   winReason: string | null;
   log: string[];
   nextUid: number;
+  /** Which players have finished their one-time mulligan (both true = game started). */
+  mulliganDone?: [boolean, boolean];
 }

@@ -111,17 +111,19 @@ export function addLog(state: GameState, msg: string): void {
 export function createGame(
   deck0: DeckRecipe = ILLUSIA_DECK,
   deck1: DeckRecipe = KROV_DECK,
-  seed?: number
+  seed?: number,
+  options: { mulligan?: boolean } = {}
 ): GameState {
   const rng = createRng(seed);
   const uidGen = { nextUid: 1 };
   const p0 = buildPlayer(uidGen, 0, deck0, rng);
   const p1 = buildPlayer(uidGen, 1, deck1, rng);
+  const withMulligan = options.mulligan === true;
 
   const state: GameState = {
     turn: 1,
     activePlayer: 0,
-    phase: 'Showdown',
+    phase: withMulligan ? 'Mulligan' : 'Showdown',
     players: [p0, p1],
     combat: null,
     pendingChoice: null,
@@ -129,10 +131,58 @@ export function createGame(
     winReason: null,
     log: [],
     nextUid: uidGen.nextUid,
+    mulliganDone: withMulligan ? [false, false] : [true, true],
   };
 
-  addLog(state, `เริ่มเกม! ${p0.name} เริ่มก่อน (ไม่จั่วเทิร์นแรก) vs ${p1.name}`);
+  if (withMulligan) {
+    addLog(state, `เฟส Mulligan: ทั้งสองฝ่ายเลือกการ์ดในมือที่ไม่ต้องการเพื่อเปลี่ยนได้ 1 ครั้ง`);
+  } else {
+    addLog(state, `เริ่มเกม! ${p0.name} เริ่มก่อน (ไม่จั่วเทิร์นแรก) vs ${p1.name}`);
+  }
   return state;
+}
+
+// ===== MULLIGAN =====
+
+export function canMulligan(state: GameState, player: PlayerId): boolean {
+  return state.phase === 'Mulligan' && state.winner === null && !state.mulliganDone?.[player];
+}
+
+/**
+ * Vanguard-style mulligan: return any chosen hand cards to the deck, shuffle,
+ * then draw the same number. Each player may do this exactly once.
+ * Passing an empty list = keep the hand.
+ */
+export function mulligan(
+  state: GameState,
+  player: PlayerId,
+  returnUids: string[],
+  rng: () => number = Math.random
+): void {
+  if (!canMulligan(state, player)) return;
+  const p = state.players[player];
+  const unique = [...new Set(returnUids)].filter((uid) => p.hand.some((c) => c.uid === uid));
+
+  if (unique.length > 0) {
+    const returned = p.hand.filter((c) => unique.includes(c.uid));
+    p.hand = p.hand.filter((c) => !unique.includes(c.uid));
+    p.deck = shuffle([...p.deck, ...returned], rng);
+    p.hand.push(...p.deck.splice(0, returned.length));
+    addLog(state, `${p.name} เปลี่ยนการ์ด ${returned.length} ใบ (Mulligan)`);
+  } else {
+    addLog(state, `${p.name} เก็บมือเดิมไว้ (ไม่ Mulligan)`);
+  }
+
+  if (!state.mulliganDone) state.mulliganDone = [false, false];
+  state.mulliganDone[player] = true;
+
+  if (state.mulliganDone[0] && state.mulliganDone[1]) {
+    state.phase = 'Showdown';
+    addLog(
+      state,
+      `เริ่มเกม! ${state.players[0].name} เริ่มก่อน (ไม่จั่วเทิร์นแรก) vs ${state.players[1].name}`
+    );
+  }
 }
 
 // ===== QUERY HELPERS =====
@@ -246,21 +296,21 @@ export function getUnitSlots(p: PlayerState, slots: SlotKey[] = ALL_SLOTS): Slot
 }
 
 export function canDiscardForSoulNow(state: GameState, player: PlayerId): boolean {
-  if (state.winner !== null || state.pendingChoice !== null) return false;
+  if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
   if (state.activePlayer === player) return true;
   // Enemy turn: only during Battle defense window
   return state.phase === 'Battle' && state.combat !== null && state.combat.targetOwner === player;
 }
 
 export function canSoulbreakNow(state: GameState, player: PlayerId): boolean {
-  if (state.winner !== null || state.pendingChoice !== null) return false;
+  if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
   if (getFaceUpDamageCount(state.players[player]) === 0) return false;
   if (state.activePlayer === player) return true;
   return state.phase === 'Battle' && state.combat !== null && state.combat.targetOwner === player;
 }
 
 export function canPlayCardNow(state: GameState, player: PlayerId, inst: CardInstance): boolean {
-  if (state.winner !== null || state.pendingChoice !== null) return false;
+  if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
   const p = state.players[player];
   const def = getCardDef(inst.defId);
   if (def.kind === 'trigger') return false;
@@ -287,7 +337,7 @@ export function canPlayCardNow(state: GameState, player: PlayerId, inst: CardIns
 }
 
 export function canUseLeaderSkill(state: GameState, player: PlayerId): boolean {
-  if (state.winner !== null || state.pendingChoice !== null) return false;
+  if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
   const p = state.players[player];
   if (p.leader.excarded) return false;
   if (p.leader.skill2UsedThisTurn) return false;
@@ -442,7 +492,7 @@ function spendSoulbreak(state: GameState, player: PlayerId, count = 1): CardInst
 }
 
 export function canActivateExcard(state: GameState, player: PlayerId): boolean {
-  if (state.winner !== null || state.pendingChoice !== null) return false;
+  if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
   const p = state.players[player];
   if (p.leader.excarded) return false;
 
@@ -1402,6 +1452,7 @@ export function resolvePendingChoice(
 
 export function advancePhase(state: GameState): void {
   if (state.winner !== null || state.pendingChoice !== null || state.combat !== null) return;
+  if (state.phase === 'Mulligan') return;
 
   if (state.phase === 'Showdown') {
     state.phase = 'Battle';

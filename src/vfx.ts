@@ -35,6 +35,10 @@ export function toggleFastMode(): boolean {
   return fastMode;
 }
 
+export function setFastMode(v: boolean): void {
+  fastMode = v;
+}
+
 function getAudioCtx(): AudioContext | null {
   if (!soundEnabled) return null;
   if (!audioCtx) {

@@ -1,0 +1,52 @@
+// Messages exchanged between the browser and the online game server.
+import { DeckRecipe, ILLUSIA_DECK, KROV_DECK } from './cards';
+import { GameAction } from './actions';
+import { GameState, PlayerId } from './types';
+
+export type DeckKey = 'illusia' | 'krov';
+
+export const STARTER_DECKS: Record<DeckKey, { recipe: DeckRecipe; short: string; factors: string; art?: string }> = {
+  illusia: {
+    recipe: ILLUSIA_DECK,
+    short: 'Illusia',
+    factors: 'Hex / Lore',
+    art: '/assets/cards/leader-illusia.jpg',
+  },
+  krov: {
+    recipe: KROV_DECK,
+    short: 'Krov Lans',
+    factors: 'Resonance / Aegis',
+    art: '/assets/cards/leader-krov.jpg',
+  },
+};
+
+export function isDeckKey(v: unknown): v is DeckKey {
+  return v === 'illusia' || v === 'krov';
+}
+
+export interface LobbyPlayer {
+  name: string;
+  deck: DeckKey;
+  connected: boolean;
+}
+
+export type ClientMsg =
+  | { t: 'create'; name: string; deck: DeckKey }
+  | { t: 'join'; code: string; name: string; deck: DeckKey }
+  | { t: 'rejoin'; code: string; token: string }
+  | { t: 'action'; action: GameAction }
+  | { t: 'leave' };
+
+export type ServerMsg =
+  | {
+      t: 'room';
+      code: string;
+      token: string;
+      /** Your seat once the game has started (0 = goes first). */
+      seat: PlayerId | null;
+      players: LobbyPlayer[];
+      started: boolean;
+    }
+  | { t: 'state'; state: GameState; seat: PlayerId }
+  | { t: 'opponent'; connected: boolean }
+  | { t: 'error'; msg: string; fatal?: boolean };

@@ -11,6 +11,7 @@ import {
   isSoundEnabled,
   playSfx,
   pulseZone,
+  setFastMode,
   shakeArena,
   skipCurrentCutIn,
   spawnAttackBeam,
@@ -21,20 +22,17 @@ import {
   toggleFastMode,
   toggleSound,
 } from './vfx';
+import { applyAction, GameAction, HIDDEN_DEF_ID } from '../shared/actions';
 import { FACTOR_META, getCardDef, ILLUSIA_DECK, KROV_DECK } from '../shared/cards';
 import {
-  activateExcard,
-  advancePhase,
   canActivateExcard,
   canAttackWith,
   canDiscardForSoulNow,
+  canMulligan,
   canPlayCardNow,
   canSoulbreakNow,
   canUseLeaderSkill,
-  completeDiscardForSoul,
   createGame,
-  declareAttack,
-  discardForSoul,
   getCurrentHp,
   getEffectiveBp,
   getEffectiveCost,
@@ -46,12 +44,9 @@ import {
   getValidSyncSlot,
   isUnitCard,
   opponentOf,
-  playCardFromHand,
-  resolveCombat,
-  resolvePendingChoice,
-  soulbreakForSoul,
-  useLeaderSkill,
 } from '../shared/engine';
+import { DeckKey, LobbyPlayer, ServerMsg, STARTER_DECKS } from '../shared/protocol';
+import { GameConnection, loadSession, NetStatus, saveSession } from './net';
 import {
   ALL_SLOTS,
   BACK_SLOTS,
@@ -70,21 +65,190 @@ const bgCanvas = document.getElementById('bg-canvas') as HTMLCanvasElement;
 initAmbientBackground(bgCanvas);
 
 // App UI state
-let state: GameState = createGame(ILLUSIA_DECK, KROV_DECK);
+type Screen = 'menu' | 'lobby' | 'game';
+type GameMode = 'practice' | 'online';
+
+let screen: Screen = 'menu';
+let mode: GameMode = 'practice';
+let state: GameState = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
 let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
+let mySeat: PlayerId = 0;
+let mulliganSelected = new Set<string>();
+
+// Online lobby & connection state
+let conn: GameConnection | null = null;
+let netStatus: NetStatus = 'closed';
+let playerName = localStorage.getItem('excard-player-name') || 'ผู้เล่น';
+let selectedDeck: DeckKey = (localStorage.getItem('excard-deck') as DeckKey) === 'krov' ? 'krov' : 'illusia';
+let joinCode = '';
+let roomCode: string | null = null;
+let lobbyPlayers: LobbyPlayer[] = [];
+let lobbyError: string | null = null;
+let opponentConnected = true;
+let onlineToast: string | null = null;
+let onlineToastTimer: number | null = null;
+
+function showOnlineNotice(msg: string): void {
+  onlineToast = msg;
+  if (onlineToastTimer !== null) clearTimeout(onlineToastTimer);
+  onlineToastTimer = window.setTimeout(() => {
+    onlineToast = null;
+    render();
+  }, 3200);
+  render();
+}
+
+function ensureConnection(): GameConnection {
+  if (!conn) {
+    conn = new GameConnection(handleServerMessage, (st) => {
+      netStatus = st;
+      if (screen !== 'game') render();
+      else render();
+    });
+    conn.connect();
+  }
+  return conn;
+}
+
+function handleServerMessage(msg: ServerMsg): void {
+  switch (msg.t) {
+    case 'room':
+      roomCode = msg.code;
+      lobbyPlayers = msg.players;
+      lobbyError = null;
+      saveSession({ code: msg.code, token: msg.token });
+      if (msg.seat !== null) {
+        mySeat = msg.seat;
+        viewingSide = msg.seat;
+      }
+      if (!msg.started) {
+        screen = 'lobby';
+      }
+      render();
+      break;
+
+    case 'state': {
+      const wasInGame = screen === 'game' && mode === 'online';
+      const prev = wasInGame ? state : null;
+      mode = 'online';
+      screen = 'game';
+      mySeat = msg.seat;
+      viewingSide = msg.seat;
+      setFastMode(false); // Play-only: fixed normal animation speed
+      state = msg.state;
+      // Clear local selections if no longer valid
+      if (state.phase !== 'Mulligan') mulliganSelected.clear();
+      if (state.phase !== 'Battle' || state.activePlayer !== mySeat) {
+        selectedAttacker = null;
+        selectedAttackForceSync = null;
+      }
+      contextMenu = null;
+      if (prev) {
+        renderWithVfx(prev);
+      } else {
+        clearCutInQueue();
+        render();
+      }
+      break;
+    }
+
+    case 'opponent':
+      opponentConnected = msg.connected;
+      showOnlineNotice(msg.connected ? '🟢 คู่แข่งกลับเข้ามาแล้ว' : '🔴 คู่แข่งหลุดการเชื่อมต่อ กำลังรอ...');
+      break;
+
+    case 'error':
+      if (msg.fatal) {
+        saveSession(null);
+        roomCode = null;
+        lobbyPlayers = [];
+        conn?.close();
+        conn = null;
+        if (screen === 'game' && mode === 'online') {
+          screen = 'lobby';
+          lobbyError = msg.msg;
+          render();
+        } else {
+          lobbyError = msg.msg;
+          render();
+        }
+      } else if (screen === 'lobby') {
+        lobbyError = msg.msg;
+        render();
+      } else {
+        showOnlineNotice(`⚠ ${msg.msg}`);
+      }
+      break;
+  }
+}
+
+function enterPracticeMode(): void {
+  leaveOnlineRoom(false);
+  mode = 'practice';
+  screen = 'game';
+  state = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
+  undoStack = [];
+  viewingSide = 0;
+  selectedAttacker = null;
+  selectedAttackForceSync = null;
+  mulliganSelected.clear();
+  hoveredCard = null;
+  contextMenu = null;
+  clearCutInQueue();
+  render();
+}
+
+function leaveOnlineRoom(sendLeave = true): void {
+  if (sendLeave && conn && roomCode) {
+    conn.send({ t: 'leave' });
+  }
+  saveSession(null);
+  conn?.close();
+  conn = null;
+  roomCode = null;
+  lobbyPlayers = [];
+  lobbyError = null;
+  opponentConnected = true;
+  mulliganSelected.clear();
+  selectedAttacker = null;
+  selectedAttackForceSync = null;
+  contextMenu = null;
+  clearCutInQueue();
+}
+
+function dispatchAction(action: GameAction, actor: PlayerId): void {
+  if (mode === 'online') {
+    if (!conn) return;
+    conn.send({ t: 'action', action });
+    return;
+  }
+  const prev = structuredClone(state);
+  saveUndoSnapshot();
+  const res = applyAction(state, action, actor, { trusted: true });
+  if (!res.ok) {
+    undoStack.pop();
+    return;
+  }
+  if (action.type === 'mulligan') mulliganSelected.clear();
+  syncAutoView();
+  renderWithVfx(prev);
+}
 
 function saveUndoSnapshot(): void {
+  if (mode === 'online') return;
   undoStack.push(structuredClone(state));
   if (undoStack.length > 40) undoStack.shift();
 }
 
 function performUndo(): void {
+  if (mode === 'online') return;
   const prev = undoStack.pop();
   if (!prev) return;
   state = prev;
   selectedAttacker = null;
   selectedAttackForceSync = null;
+  mulliganSelected.clear();
   contextMenu = null;
   syncAutoView();
 }
@@ -434,7 +598,16 @@ let hoveredCard: {
 } | null = null;
 
 function syncAutoView(): void {
+  if (mode === 'online') {
+    viewingSide = mySeat;
+    return;
+  }
   if (!autoSwitch) return;
+  if (state.phase === 'Mulligan') {
+    if (!state.mulliganDone?.[0]) viewingSide = 0;
+    else if (!state.mulliganDone?.[1]) viewingSide = 1;
+    return;
+  }
   if (state.pendingChoice) {
     viewingSide = state.pendingChoice.actor;
   } else if (state.combat) {
@@ -486,11 +659,23 @@ function renderHandCard(
   inst: CardInstance,
   isBottom: boolean
 ): string {
+  // Hidden opponent cards in Online Mode -> render sleek card back
+  if (inst.defId === HIDDEN_DEF_ID) {
+    return `
+      <div class="hand-card opp-card card-back" data-hand-uid="${inst.uid}">
+        <div class="card-back-sigil">◆</div>
+        <div class="card-back-brand">EXCARD</div>
+      </div>
+    `;
+  }
+
   const def = getCardDef(inst.defId);
   const meta = FACTOR_META[def.factor];
   const effCost = getEffectiveCost(state, p.id, inst);
-  const playable = isBottom && canPlayCardNow(state, p.id, inst);
-  const canDiscard = isBottom && canDiscardForSoulNow(state, p.id);
+  const inMulligan = isBottom && canMulligan(state, p.id);
+  const isMullPicked = inMulligan && mulliganSelected.has(inst.uid);
+  const playable = isBottom && !inMulligan && canPlayCardNow(state, p.id, inst);
+  const canDiscard = isBottom && !inMulligan && canDiscardForSoulNow(state, p.id);
 
   const statsHtml =
     def.kind === 'unit' || def.kind === 'token'
@@ -506,15 +691,18 @@ function renderHandCard(
     ? `<button class="hc-discard-btn" data-action="discard" data-player="${p.id}" data-uid="${inst.uid}" title="ทิ้งการ์ดนี้เพื่อรับ Soul">◆+${def.soul}</button>`
     : '';
 
+  const mullBadge = isMullPicked ? `<div class="hc-mulligan-badge">🔄 เปลี่ยน</div>` : '';
+
   return `
     <div
-      class="hand-card ${isBottom ? '' : 'opp-card'} ${playable ? 'playable' : ''}"
-      data-action="${isBottom ? 'play-hand' : 'noop'}"
+      class="hand-card ${isBottom ? '' : 'opp-card'} ${playable ? 'playable' : ''} ${inMulligan ? 'mulligan-pickable' : ''} ${isMullPicked ? 'mulligan-selected' : ''}"
+      data-action="${inMulligan ? 'toggle-mulligan' : isBottom ? 'play-hand' : 'noop'}"
       data-player="${p.id}"
       data-uid="${inst.uid}"
       data-hand-uid="${inst.uid}"
       data-hover-hand="${p.id}:${inst.uid}"
     >
+      ${mullBadge}
       <div class="hc-top">
         <div class="hc-cost">${effCost}</div>
         <div class="hc-soul-bar">${renderSoulDiamonds(def.soul)}</div>
@@ -774,9 +962,55 @@ function renderBoardHalf(p: PlayerState, isBottom: boolean): string {
 }
 
 function renderActionBanner(): string {
+  // Mulligan phase banner
+  if (state.phase === 'Mulligan') {
+    const canMe = canMulligan(state, viewingSide);
+    if (canMe) {
+      const count = mulliganSelected.size;
+      const pName = state.players[viewingSide].name;
+      return `
+        <div class="action-banner mulligan-banner">
+          <div class="action-banner-title">
+            🔄 เฟส Mulligan (${escapeHtml(pName)}) — คลิกการ์ดในมือที่อยากเปลี่ยนได้กี่ใบก็ได้ (1 ครั้ง)
+          </div>
+          <div style="font-size:11.5px;color:#cbd5e1;">
+            ${count > 0 ? `เลือกไว้แล้ว ${count} ใบ · จะใส่กลับกอง สับ แล้วจั่วใหม่ ${count} ใบ` : 'ถ้าพอใจมือนี้แล้ว กด "เก็บมือนี้" ได้เลย'}
+          </div>
+          <div class="action-banner-btns">
+            <button class="btn ${count > 0 ? 'btn-gold' : 'btn-primary'}" data-action="confirm-mulligan">
+              ${count > 0 ? `🔄 เปลี่ยน ${count} ใบที่เลือก` : '✓ เก็บมือนี้ (ไม่เปลี่ยน)'}
+            </button>
+            ${
+              count > 0
+                ? `<button class="btn" data-action="clear-mulligan">ล้างที่เลือก</button>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="action-banner mulligan-banner">
+        <div class="action-banner-title">⏳ เปลี่ยนมือเรียบร้อยแล้ว — กำลังรออีกฝั่งเลือก Mulligan...</div>
+        ${
+          mode === 'practice'
+            ? `<div class="action-banner-btns"><button class="btn btn-primary" data-action="switch-side">สลับไปเลือกให้อีกฝั่ง</button></div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
   // Pending choice banner
   if (state.pendingChoice) {
     const ch = state.pendingChoice;
+    if (mode === 'online' && ch.actor !== viewingSide) {
+      return `
+        <div class="action-banner">
+          <div class="action-banner-title">⏳ รอคู่แข่งตัดสินใจ...</div>
+        </div>
+      `;
+    }
     if (ch.type === 'choose_yes_no') {
       return `
         <div class="action-banner">
@@ -846,6 +1080,17 @@ function renderActionBanner(): string {
     const validInterceptors = getValidInterceptors(state);
     const targetingLeader = state.combat.targetSlot === 'leader';
     const defName = state.players[state.combat.targetOwner].name;
+
+    if (mode === 'online' && state.combat.targetOwner !== viewingSide) {
+      return `
+        <div class="action-banner">
+          <div class="action-banner-title">
+            ⚔ กำลังโจมตี ${targetingLeader ? `Leader (${escapeHtml(defName)})` : 'ยูนิต/Domain'} — พลังโจมตี ${stats.power} · BP ${stats.bp}
+          </div>
+          <div style="font-size:11px;color:#cbd5e1;">⏳ รอคู่แข่งตั้งรับ / รับแทน...</div>
+        </div>
+      `;
+    }
 
     const hint =
       targetingLeader && validInterceptors.length > 0
@@ -927,16 +1172,186 @@ function renderZoomPanel(): string {
   `;
 }
 
+function renderMenu(): string {
+  return `
+    <div class="menu-screen">
+      <div class="menu-card-wrap">
+        <div class="menu-logo">
+          <div class="menu-logo-kicker">✦ 2.5D AUTOMATED CARD GAME ✦</div>
+          <h1 class="menu-title">EXCARD</h1>
+          <p class="menu-subtitle">เลือกโหมดการเล่น</p>
+        </div>
+
+        <div class="menu-mode-grid">
+          <button class="mode-card mode-online" data-action="go-lobby">
+            <div class="mode-icon">⚔</div>
+            <div class="mode-name">เล่นกับเพื่อนออนไลน์</div>
+            <div class="mode-desc">
+              เลือกเด็คเริ่มต้น · สร้างห้องรับรหัส 4 ตัว หรือใส่รหัสเพื่อเข้าห้อง<br/>
+              โหมดเล่นจริง (ซ่อนมือคู่แข่ง · ไม่มีย้อนกลับ · ความเร็วเอฟเฟคมาตรฐาน)
+            </div>
+          </button>
+
+          <button class="mode-card mode-practice" data-action="go-practice">
+            <div class="mode-icon">🧪</div>
+            <div class="mode-name">โหมดทดลอง (Practice)</div>
+            <div class="mode-desc">
+              คุมเองทั้ง 2 ฝั่งสำหรับเทสต์เด็คและคอมโบ<br/>
+              หน้าต่างและปุ่มเหมือนเดิมครบ (ย้อนกลับ · ปรับความเร็วเอฟเฟค · สลับฝั่ง)
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDeckPicker(): string {
+  const keys: DeckKey[] = ['illusia', 'krov'];
+  return `
+    <div class="deck-picker-grid">
+      ${keys
+        .map((k) => {
+          const d = STARTER_DECKS[k];
+          const active = selectedDeck === k;
+          return `
+            <button class="deck-choice ${active ? 'selected' : ''}" data-action="pick-deck" data-deck="${k}" type="button">
+              <div class="deck-choice-art">
+                ${
+                  d.art
+                    ? `<img src="${d.art}" alt="${escapeHtml(d.short)}" />`
+                    : `<div class="deck-choice-fallback">${k === 'illusia' ? '🎭' : '🛡'}</div>`
+                }
+              </div>
+              <div class="deck-choice-info">
+                <div class="deck-choice-name">${escapeHtml(d.short)}</div>
+                <div class="deck-choice-factors">${escapeHtml(d.factors)}</div>
+              </div>
+              ${active ? '<div class="deck-choice-check">✓ เลือกแล้ว</div>' : ''}
+            </button>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+function renderLobby(): string {
+  const waitingHtml = roomCode
+    ? `
+      <div class="lobby-waiting-box">
+        <div class="lobby-waiting-label">ส่งรหัสห้องนี้ให้เพื่อน</div>
+        <div class="lobby-room-code">${escapeHtml(roomCode)}</div>
+        <div class="lobby-waiting-actions">
+          <button class="btn btn-primary" data-action="copy-code" style="width:auto;padding:8px 18px;">📋 คัดลอกรหัสห้อง</button>
+          <button class="btn btn-danger" data-action="cancel-room" style="width:auto;padding:8px 18px;">ยกเลิกห้อง</button>
+        </div>
+        <div class="lobby-waiting-status">
+          ⏳ กำลังรอเพื่อนเข้าห้อง... (${lobbyPlayers.length}/2 คน)
+        </div>
+        <div class="lobby-player-list">
+          ${lobbyPlayers
+            .map(
+              (lp) => `
+            <div class="lobby-player-pill">
+              <span>${lp.connected ? '🟢' : '🔴'} ${escapeHtml(lp.name)}</span>
+              <span class="lobby-player-deck">${escapeHtml(STARTER_DECKS[lp.deck].short)}</span>
+            </div>`
+            )
+            .join('')}
+        </div>
+      </div>
+    `
+    : `
+      <div class="lobby-section">
+        <label class="lobby-label" for="player-name-input">ชื่อของคุณ</label>
+        <input
+          id="player-name-input"
+          class="lobby-input"
+          type="text"
+          maxlength="16"
+          value="${escapeHtml(playerName)}"
+          placeholder="ใส่ชื่อผู้เล่น..."
+        />
+      </div>
+
+      <div class="lobby-section">
+        <div class="lobby-label">เลือกเด็คเริ่มต้น (60 ใบ)</div>
+        ${renderDeckPicker()}
+      </div>
+
+      <div class="lobby-actions-row">
+        <div class="lobby-action-col">
+          <button class="btn btn-gold lobby-big-btn" data-action="create-room">
+            ✦ สร้างห้องใหม่
+          </button>
+        </div>
+        <div class="lobby-or">หรือ</div>
+        <div class="lobby-action-col lobby-join-row">
+          <input
+            id="room-code-input"
+            class="lobby-input lobby-code-input"
+            type="text"
+            maxlength="4"
+            value="${escapeHtml(joinCode)}"
+            placeholder="รหัส 4 ตัว"
+          />
+          <button class="btn btn-primary lobby-big-btn" data-action="join-room" style="width:auto;padding:10px 20px;">
+            เข้าห้อง
+          </button>
+        </div>
+      </div>
+    `;
+
+  return `
+    <div class="menu-screen">
+      <div class="lobby-card">
+        <div class="lobby-header">
+          <button class="btn" data-action="back-menu" style="width:auto;padding:6px 14px;">← กลับหน้าหลัก</button>
+          <h2 class="lobby-title">⚔ เล่นกับเพื่อนออนไลน์</h2>
+          <div class="lobby-net-pill ${netStatus === 'open' ? 'ok' : ''}">
+            ${netStatus === 'open' ? '🟢 เชื่อมต่อแล้ว' : netStatus === 'connecting' || netStatus === 'reconnecting' ? '🟡 กำลังเชื่อมต่อ...' : '⚪ พร้อมเชื่อมต่อ'}
+          </div>
+        </div>
+
+        ${lobbyError ? `<div class="lobby-error">⚠ ${escapeHtml(lobbyError)}</div>` : ''}
+        ${waitingHtml}
+      </div>
+    </div>
+  `;
+}
+
 function render(): void {
   const app = document.getElementById('app')!;
+  if (screen === 'menu') {
+    app.className = 'screen-full';
+    app.innerHTML = renderMenu();
+    return;
+  }
+  if (screen === 'lobby') {
+    app.className = 'screen-full';
+    app.innerHTML = renderLobby();
+    return;
+  }
+
+  app.className = '';
+  const isOnline = mode === 'online';
   const bottomP = state.players[viewingSide];
   const topP = state.players[opponentOf(viewingSide)];
   const activeP = state.players[state.activePlayer];
 
   const phaseBtnLabel =
-    state.phase === 'Showdown' ? 'เข้าสู่เฟส Battle ⚔' : 'จบเทิร์น ⏭';
+    state.phase === 'Mulligan'
+      ? 'เฟส Mulligan'
+      : state.phase === 'Showdown'
+        ? 'เข้าสู่เฟส Battle ⚔'
+        : 'จบเทิร์น ⏭';
   const phaseBtnDisabled =
-    state.winner !== null || state.pendingChoice !== null || state.combat !== null;
+    state.winner !== null ||
+    state.pendingChoice !== null ||
+    state.combat !== null ||
+    state.phase === 'Mulligan' ||
+    (isOnline && state.activePlayer !== viewingSide);
 
   const leaderSkillReady = canUseLeaderSkill(state, viewingSide);
   const leaderSkillLabel =
@@ -951,10 +1366,51 @@ function render(): void {
         <div class="winner-card">
           <h2>🏆 ${escapeHtml(state.players[state.winner].name)} ชนะ!</h2>
           <p style="color:#cbd5e1;margin-bottom:18px;">${escapeHtml(state.winReason ?? '')}</p>
-          <button class="btn btn-gold" data-action="restart" style="width:auto;padding:10px 24px;">เล่นใหม่อีกครั้ง</button>
+          ${
+            isOnline
+              ? `<button class="btn btn-gold" data-action="leave-online" style="width:auto;padding:10px 24px;">กลับหน้าล็อบบี้</button>`
+              : `<button class="btn btn-gold" data-action="restart" style="width:auto;padding:10px 24px;">เล่นใหม่อีกครั้ง</button>`
+          }
         </div>
       </div>`
       : '';
+
+  const onlineStatusHtml = isOnline
+    ? `
+      <div class="online-room-bar">
+        <span>ห้อง: <strong>${escapeHtml(roomCode ?? '----')}</strong></span>
+        <span class="${opponentConnected ? 'opp-on' : 'opp-off'}">${opponentConnected ? '🟢 คู่แข่งพร้อม' : '🔴 คู่แข่งหลุด'}</span>
+      </div>
+    `
+    : '';
+
+  const leftExtraControls = isOnline
+    ? `
+      <button class="btn btn-danger" data-action="leave-online">🚪 ออกจากห้อง</button>
+    `
+    : `
+      <button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
+        ⚡ เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ (Dear Days)'}
+      </button>
+      <button class="btn" data-action="undo" ${undoStack.length === 0 ? 'disabled' : ''}>
+        ↩ ย้อนกลับ (Undo${undoStack.length > 0 ? ` ${undoStack.length}` : ''})
+      </button>
+      <button class="btn" data-action="restart">Restart Game</button>
+      <button class="btn" data-action="back-menu">🏠 เมนูหลัก</button>
+    `;
+
+  const rightTopControls = isOnline
+    ? ''
+    : `
+      <button class="btn btn-primary" data-action="switch-side">Switch Side (P${viewingSide + 1})</button>
+      <button class="btn btn-toggle ${autoSwitch ? 'on' : ''}" data-action="toggle-autoswitch">
+        Auto-Switch: ${autoSwitch ? 'ON' : 'OFF'}
+      </button>
+    `;
+
+  const onlineToastHtml = onlineToast
+    ? `<div class="online-toast">${escapeHtml(onlineToast)}</div>`
+    : '';
 
   app.innerHTML = `
     <!-- Top-left: Bottom player's portrait (like reference layout) -->
@@ -974,6 +1430,7 @@ function render(): void {
 
     <!-- Left Controls & Battle Log -->
     <div class="left-panel">
+      ${onlineStatusHtml}
       <div class="turn-status">
         <div class="turn-player">เทิร์น ${state.turn} · ${escapeHtml(activeP.name.split(' ')[0])}</div>
         <div class="phase-name">${state.phase} Phase</div>
@@ -990,13 +1447,7 @@ function render(): void {
       <button class="btn btn-toggle ${isSoundEnabled() ? 'on' : ''}" data-action="toggle-sound">
         🔊 Sound: ${isSoundEnabled() ? 'ON' : 'OFF'}
       </button>
-      <button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
-        ⚡ เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ (Dear Days)'}
-      </button>
-      <button class="btn" data-action="undo" ${undoStack.length === 0 ? 'disabled' : ''}>
-        ↩ ย้อนกลับ (Undo${undoStack.length > 0 ? ` ${undoStack.length}` : ''})
-      </button>
-      <button class="btn" data-action="restart">Restart Game</button>
+      ${leftExtraControls}
       <div class="log-box">
         ${state.log.map((l) => `<div class="log-entry">${escapeHtml(l)}</div>`).join('')}
       </div>
@@ -1015,10 +1466,7 @@ function render(): void {
 
     <!-- Right Controls & Zoom Preview -->
     <div class="right-panel">
-      <button class="btn btn-primary" data-action="switch-side">Switch Side (P${viewingSide + 1})</button>
-      <button class="btn btn-toggle ${autoSwitch ? 'on' : ''}" data-action="toggle-autoswitch">
-        Auto-Switch: ${autoSwitch ? 'ON' : 'OFF'}
-      </button>
+      ${rightTopControls}
       <div class="zoom-panel" id="zoom-panel">
         ${renderZoomPanel()}
       </div>
@@ -1031,6 +1479,7 @@ function render(): void {
 
     ${renderActionBanner()}
     ${renderContextMenu()}
+    ${onlineToastHtml}
     ${winnerHtml}
   `;
 }
@@ -1057,6 +1506,18 @@ function renderContextMenu(): string {
   `;
 }
 
+// Input syncing for lobby fields (without re-rendering while typing)
+document.addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement;
+  if (el.id === 'player-name-input') {
+    playerName = el.value;
+    localStorage.setItem('excard-player-name', playerName);
+  } else if (el.id === 'room-code-input') {
+    joinCode = el.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    el.value = joinCode;
+  }
+});
+
 // Event delegation
 document.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -1073,11 +1534,7 @@ document.addEventListener('click', (e) => {
     const item = contextMenu?.items[idx];
     contextMenu = null;
     if (item) {
-      const prev = structuredClone(state);
-      saveUndoSnapshot();
       item.run();
-      syncAutoView();
-      renderWithVfx(prev);
       return;
     }
     render();
@@ -1090,166 +1547,229 @@ document.addEventListener('click', (e) => {
     return;
   }
 
-  const prevSnapshot = structuredClone(state);
   const player = Number(target.dataset.player) as PlayerId;
   const uid = target.dataset.uid ?? '';
   const slot = target.dataset.slot as SlotKey | 'leader';
 
   switch (action) {
+    // ===== MENU & LOBBY ACTIONS =====
+    case 'go-practice':
+      enterPracticeMode();
+      return;
+    case 'go-lobby':
+      screen = 'lobby';
+      lobbyError = null;
+      render();
+      return;
+    case 'back-menu':
+      leaveOnlineRoom(true);
+      screen = 'menu';
+      render();
+      return;
+    case 'pick-deck': {
+      const dk = target.dataset.deck as DeckKey | undefined;
+      if (dk === 'illusia' || dk === 'krov') {
+        selectedDeck = dk;
+        localStorage.setItem('excard-deck', dk);
+        render();
+      }
+      return;
+    }
+    case 'create-room': {
+      lobbyError = null;
+      const c = ensureConnection();
+      c.send({ t: 'create', name: playerName.trim() || 'ผู้เล่น', deck: selectedDeck });
+      render();
+      return;
+    }
+    case 'join-room': {
+      const code = joinCode.trim().toUpperCase();
+      if (code.length !== 4) {
+        lobbyError = 'กรุณาใส่รหัสห้อง 4 ตัวอักษร';
+        render();
+        return;
+      }
+      lobbyError = null;
+      const c = ensureConnection();
+      c.send({ t: 'join', code, name: playerName.trim() || 'ผู้เล่น', deck: selectedDeck });
+      render();
+      return;
+    }
+    case 'copy-code':
+      if (roomCode && navigator.clipboard) {
+        navigator.clipboard.writeText(roomCode).catch(() => {});
+        lobbyError = null;
+        showOnlineNotice(`📋 คัดลอกรหัสห้อง ${roomCode} แล้ว`);
+      }
+      return;
+    case 'cancel-room':
+      leaveOnlineRoom(true);
+      screen = 'lobby';
+      render();
+      return;
+    case 'leave-online':
+      leaveOnlineRoom(true);
+      screen = 'lobby';
+      render();
+      return;
+
+    // ===== MULLIGAN ACTIONS =====
+    case 'toggle-mulligan':
+      if (canMulligan(state, viewingSide) && uid) {
+        if (mulliganSelected.has(uid)) mulliganSelected.delete(uid);
+        else mulliganSelected.add(uid);
+        render();
+      }
+      return;
+    case 'clear-mulligan':
+      mulliganSelected.clear();
+      render();
+      return;
+    case 'confirm-mulligan':
+      if (canMulligan(state, viewingSide)) {
+        const list = [...mulliganSelected];
+        mulliganSelected.clear();
+        dispatchAction({ type: 'mulligan', returnUids: list }, viewingSide);
+      }
+      return;
+
+    // ===== PRACTICE-ONLY & LOCAL UI CONTROLS =====
     case 'restart':
-      state = createGame(ILLUSIA_DECK, KROV_DECK);
+      if (mode === 'online') return;
+      state = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
       undoStack = [];
       viewingSide = 0;
       selectedAttacker = null;
       selectedAttackForceSync = null;
+      mulliganSelected.clear();
       hoveredCard = null;
-      break;
+      clearCutInQueue();
+      newlyDrawnUids.clear();
+      newlySummonedSlots.clear();
+      render();
+      return;
     case 'undo':
+      if (mode === 'online') return;
       performUndo();
-      break;
-    case 'cancel-choice':
-      if (isCancellableChoice()) {
-        state.pendingChoice = null;
-      }
-      break;
+      clearCutInQueue();
+      newlyDrawnUids.clear();
+      newlySummonedSlots.clear();
+      render();
+      return;
     case 'switch-side':
+      if (mode === 'online') return;
       viewingSide = opponentOf(viewingSide);
       selectedAttacker = null;
       selectedAttackForceSync = null;
-      break;
+      mulliganSelected.clear();
+      render();
+      return;
     case 'toggle-autoswitch':
+      if (mode === 'online') return;
       autoSwitch = !autoSwitch;
-      break;
+      render();
+      return;
     case 'toggle-sync':
       autoSync = !autoSync;
-      break;
+      render();
+      return;
     case 'toggle-sound':
       toggleSound();
-      break;
+      render();
+      return;
     case 'toggle-speed':
+      if (mode === 'online') return;
       toggleFastMode();
-      break;
-    case 'next-phase':
-      saveUndoSnapshot();
-      selectedAttacker = null;
-      selectedAttackForceSync = null;
-      advancePhase(state);
-      syncAutoView();
-      break;
-    case 'leader-skill':
-      saveUndoSnapshot();
-      useLeaderSkill(state, viewingSide);
-      syncAutoView();
-      break;
-    case 'activate-excard':
-      e.stopPropagation();
-      saveUndoSnapshot();
-      activateExcard(state, player);
-      syncAutoView();
-      break;
-    case 'discard':
-      e.stopPropagation();
-      saveUndoSnapshot();
-      discardForSoul(state, player, uid);
-      syncAutoView();
-      break;
-    case 'play-hand':
-      saveUndoSnapshot();
-      playCardFromHand(state, player, uid);
-      syncAutoView();
-      break;
-    case 'soulbreak':
-      saveUndoSnapshot();
-      soulbreakForSoul(state, player, uid);
-      break;
-    case 'pick-slot':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { slot: slot as SlotKey });
-      syncAutoView();
-      break;
-    case 'pick-unit':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { targetOwner: player, targetSlot: slot as SlotKey });
-      syncAutoView();
-      break;
-    case 'pick-grave-spell':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { cardUid: uid });
-      syncAutoView();
-      break;
-    case 'pick-heal-damage':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { cardUid: uid });
-      syncAutoView();
-      break;
-    case 'choice-yes':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { yes: true });
-      syncAutoView();
-      break;
-    case 'choice-no':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { yes: false });
-      syncAutoView();
-      break;
-    case 'trigger-soul':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { drawInstead: false });
-      syncAutoView();
-      break;
-    case 'trigger-draw':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { drawInstead: true });
-      syncAutoView();
-      break;
-    case 'reveal-top':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { putOnTop: true });
-      syncAutoView();
-      break;
-    case 'reveal-bottom':
-      saveUndoSnapshot();
-      resolvePendingChoice(state, { putOnTop: false });
-      syncAutoView();
-      break;
+      render();
+      return;
     case 'select-attacker':
       selectedAttacker = selectedAttacker === slot ? null : slot;
       selectedAttackForceSync = null;
-      break;
+      render();
+      return;
     case 'cancel-attack':
       selectedAttacker = null;
       selectedAttackForceSync = null;
-      break;
+      render();
+      return;
+
+    // ===== GAMEPLAY ACTIONS (SHARED BETWEEN PRACTICE & ONLINE) =====
+    case 'cancel-choice':
+      if (isCancellableChoice()) {
+        dispatchAction({ type: 'cancel-choice' }, state.pendingChoice!.actor);
+      }
+      return;
+    case 'next-phase':
+      selectedAttacker = null;
+      selectedAttackForceSync = null;
+      dispatchAction({ type: 'next-phase' }, viewingSide);
+      return;
+    case 'leader-skill':
+      dispatchAction({ type: 'leader-skill' }, viewingSide);
+      return;
+    case 'activate-excard':
+      e.stopPropagation();
+      dispatchAction({ type: 'activate-excard' }, player);
+      return;
+    case 'discard':
+      e.stopPropagation();
+      dispatchAction({ type: 'discard', uid }, player);
+      return;
+    case 'play-hand':
+      dispatchAction({ type: 'play-hand', uid }, player);
+      return;
+    case 'soulbreak':
+      dispatchAction({ type: 'soulbreak', uid }, player);
+      return;
+    case 'pick-slot':
+      dispatchAction({ type: 'answer', answer: { slot: slot as SlotKey } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'pick-unit':
+      dispatchAction(
+        { type: 'answer', answer: { targetOwner: player, targetSlot: slot as SlotKey } },
+        state.pendingChoice?.actor ?? viewingSide
+      );
+      return;
+    case 'pick-grave-spell':
+      dispatchAction({ type: 'answer', answer: { cardUid: uid } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'pick-heal-damage':
+      dispatchAction({ type: 'answer', answer: { cardUid: uid } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'choice-yes':
+      dispatchAction({ type: 'answer', answer: { yes: true } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'choice-no':
+      dispatchAction({ type: 'answer', answer: { yes: false } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'trigger-soul':
+      dispatchAction({ type: 'answer', answer: { drawInstead: false } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'trigger-draw':
+      dispatchAction({ type: 'answer', answer: { drawInstead: true } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'reveal-top':
+      dispatchAction({ type: 'answer', answer: { putOnTop: true } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'reveal-bottom':
+      dispatchAction({ type: 'answer', answer: { putOnTop: false } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
     case 'attack-target':
       if (selectedAttacker !== null) {
-        saveUndoSnapshot();
+        const atk = selectedAttacker;
         const useSync = selectedAttackForceSync ?? autoSync;
-        declareAttack(state, state.activePlayer, selectedAttacker, slot, useSync);
         selectedAttacker = null;
         selectedAttackForceSync = null;
-        syncAutoView();
+        dispatchAction({ type: 'attack', attackerSlot: atk, targetSlot: slot, useSync }, state.activePlayer);
       }
-      break;
+      return;
     case 'pick-intercept':
-      saveUndoSnapshot();
       playSfx('intercept');
-      resolveCombat(state, slot as FrontSlotKey);
-      syncAutoView();
-      break;
+      dispatchAction({ type: 'intercept', slot: slot as FrontSlotKey }, state.combat?.targetOwner ?? viewingSide);
+      return;
     case 'resolve-no-intercept':
-      saveUndoSnapshot();
-      resolveCombat(state, null);
-      syncAutoView();
-      break;
-  }
-
-  if (action === 'restart' || action === 'undo') {
-    clearCutInQueue();
-    newlyDrawnUids.clear();
-    newlySummonedSlots.clear();
-    render();
-  } else {
-    renderWithVfx(prevSnapshot);
+      dispatchAction({ type: 'intercept', slot: null }, state.combat?.targetOwner ?? viewingSide);
+      return;
   }
 });
 
@@ -1272,7 +1792,7 @@ document.addEventListener('mouseover', (e) => {
     const [pidStr, uid] = el.dataset.hoverHand.split(':');
     const pid = Number(pidStr) as PlayerId;
     const c = state.players[pid].hand.find((h) => h.uid === uid);
-    if (c) {
+    if (c && c.defId !== HIDDEN_DEF_ID) {
       hoveredCard = {
         def: getCardDef(c.defId),
         effectiveCost: getEffectiveCost(state, pid, c),
@@ -1305,10 +1825,18 @@ document.addEventListener('mouseover', (e) => {
   if (zoom) zoom.innerHTML = renderZoomPanel();
 });
 
+// Auto-rejoin if user refreshed during an active online match
+const savedSession = loadSession();
+if (savedSession) {
+  screen = 'lobby';
+  const c = ensureConnection();
+  c.send({ t: 'rejoin', code: savedSession.code, token: savedSession.token });
+}
 render();
 
 // Right-click context menu on any actionable card
 document.addEventListener('contextmenu', (e) => {
+  if (screen !== 'game') return;
   const el = (e.target as HTMLElement).closest<HTMLElement>(
     '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg]'
   );
@@ -1327,7 +1855,7 @@ document.addEventListener('contextmenu', (e) => {
     const [pidStr, uid] = el.dataset.hoverHand.split(':');
     const pid = Number(pidStr) as PlayerId;
     const c = state.players[pid].hand.find((h) => h.uid === uid);
-    if (c && pid === viewingSide) {
+    if (c && c.defId !== HIDDEN_DEF_ID && pid === viewingSide) {
       const def = getCardDef(c.defId);
       title = def.name;
       if (canPlayCardNow(state, pid, c)) {
@@ -1341,23 +1869,23 @@ document.addEventListener('contextmenu', (e) => {
         items.push({
           label: `${verb} (จ่าย ${cost} Soul)`,
           tone: 'accent',
-          run: () => playCardFromHand(state, pid, uid),
+          run: () => dispatchAction({ type: 'play-hand', uid }, pid),
         });
       }
       if (canDiscardForSoulNow(state, pid)) {
         if (def.kind === 'trigger') {
           items.push({
             label: 'ทิ้งรับ Soul (+5)',
-            run: () => completeDiscardForSoul(state, pid, uid, false),
+            run: () => dispatchAction({ type: 'discard-trigger', uid, drawInstead: false }, pid),
           });
           items.push({
             label: 'ทิ้งเพื่อจั่ว 1 ใบ',
-            run: () => completeDiscardForSoul(state, pid, uid, true),
+            run: () => dispatchAction({ type: 'discard-trigger', uid, drawInstead: true }, pid),
           });
         } else {
           items.push({
             label: `ทิ้งรับ Soul (+${def.soul})`,
-            run: () => discardForSoul(state, pid, uid),
+            run: () => dispatchAction({ type: 'discard', uid }, pid),
           });
         }
       }
@@ -1379,6 +1907,7 @@ document.addEventListener('contextmenu', (e) => {
             run: () => {
               selectedAttacker = s;
               selectedAttackForceSync = true;
+              render();
             },
           });
           items.push({
@@ -1386,6 +1915,7 @@ document.addEventListener('contextmenu', (e) => {
             run: () => {
               selectedAttacker = s;
               selectedAttackForceSync = false;
+              render();
             },
           });
         } else {
@@ -1395,6 +1925,7 @@ document.addEventListener('contextmenu', (e) => {
             run: () => {
               selectedAttacker = s;
               selectedAttackForceSync = false;
+              render();
             },
           });
         }
@@ -1408,7 +1939,10 @@ document.addEventListener('contextmenu', (e) => {
         items.push({
           label: '🛡 รับแทนให้ Leader',
           tone: 'accent',
-          run: () => resolveCombat(state, s as FrontSlotKey),
+          run: () => {
+            playSfx('intercept');
+            dispatchAction({ type: 'intercept', slot: s as FrontSlotKey }, pid);
+          },
         });
       }
     }
@@ -1422,7 +1956,7 @@ document.addEventListener('contextmenu', (e) => {
         items.push({
           label: '★ ปลุกพลัง EXCARD!',
           tone: 'accent',
-          run: () => activateExcard(state, pid),
+          run: () => dispatchAction({ type: 'activate-excard' }, pid),
         });
       }
       if (canUseLeaderSkill(state, pid)) {
@@ -1433,37 +1967,8 @@ document.addEventListener('contextmenu', (e) => {
         items.push({
           label: skillName,
           tone: 'accent',
-          run: () => useLeaderSkill(state, pid),
+          run: () => dispatchAction({ type: 'leader-skill' }, pid),
         });
-      }
-      if (canAttackWith(state, pid, 'leader')) {
-        const syncSlot = getValidSyncSlot(state, pid, 'leader');
-        if (syncSlot) {
-          items.push({
-            label: '⚔ Leader โจมตี + Synchronize',
-            tone: 'danger',
-            run: () => {
-              selectedAttacker = 'leader';
-              selectedAttackForceSync = true;
-            },
-          });
-          items.push({
-            label: '⚔ Leader โจมตีเดี่ยว',
-            run: () => {
-              selectedAttacker = 'leader';
-              selectedAttackForceSync = false;
-            },
-          });
-        } else {
-          items.push({
-            label: '⚔ Leader โจมตี (เลือกเป้าหมาย)',
-            tone: 'danger',
-            run: () => {
-              selectedAttacker = 'leader';
-              selectedAttackForceSync = false;
-            },
-          });
-        }
       }
     }
   } else if (el.dataset.hoverDmg) {
@@ -1477,14 +1982,14 @@ document.addEventListener('contextmenu', (e) => {
         items.push({
           label: '🟢 เลือก Heal ลงสุสาน',
           tone: 'accent',
-          run: () => resolvePendingChoice(state, { cardUid: uid }),
+          run: () => dispatchAction({ type: 'answer', answer: { cardUid: uid } }, pid),
         });
       } else if (!c.faceDown && canSoulbreakNow(state, pid)) {
         const gain = def.triggerType === 'Haunted' ? 6 : def.soul;
         items.push({
           label: `◆ Soulbreak รับ Soul (+${gain})`,
           tone: 'accent',
-          run: () => soulbreakForSoul(state, pid, uid),
+          run: () => dispatchAction({ type: 'soulbreak', uid }, pid),
         });
       }
     }
@@ -1498,6 +2003,7 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (screen !== 'game') return;
   if (e.key === 'Escape') {
     if (contextMenu) {
       contextMenu = null;
@@ -1507,12 +2013,11 @@ document.addEventListener('keydown', (e) => {
       selectedAttackForceSync = null;
       render();
     } else if (isCancellableChoice()) {
-      state.pendingChoice = null;
-      render();
+      dispatchAction({ type: 'cancel-choice' }, state.pendingChoice!.actor);
     }
   } else if (e.key === ' ') {
     skipCurrentCutIn();
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+  } else if (mode === 'practice' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     performUndo();
     render();

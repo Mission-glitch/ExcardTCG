@@ -558,6 +558,18 @@ export const KROV_DECK: DeckRecipe = {
   ],
 };
 
+// Placeholder used for cards the viewer is not allowed to see (opponent hand, decks) in online play.
+CARD_DEFS['hidden'] = {
+  id: 'hidden',
+  name: 'การ์ดคว่ำ',
+  factor: 'None',
+  kind: 'unit',
+  cost: 0,
+  soul: 0,
+  text: 'การ์ดที่คุณยังมองไม่เห็น',
+  accentColor: '#334155',
+};
+
 export function getCardDef(defId: string): CardDef {
   const def = CARD_DEFS[defId];
   if (!def) throw new Error(`Unknown card def: ${defId}`);
