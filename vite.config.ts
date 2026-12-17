@@ -9,8 +9,9 @@ export default defineConfig({
     proxy: {
       // Online play: the browser talks to /ws on the same address; Vite forwards it to the game server.
       '/ws': {
-        target: 'ws://localhost:8787',
+        target: 'http://127.0.0.1:8787',
         ws: true,
+        changeOrigin: true,
       },
     },
   },

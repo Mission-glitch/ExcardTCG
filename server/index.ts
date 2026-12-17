@@ -300,6 +300,6 @@ setInterval(() => {
   }
 }, 30_000);
 
-http.listen(PORT, () => {
+http.listen(PORT, '0.0.0.0', () => {
   console.log(`Excard server listening on http://localhost:${PORT} (WebSocket /ws)`);
 });

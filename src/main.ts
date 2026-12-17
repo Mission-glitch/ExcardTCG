@@ -104,8 +104,12 @@ function ensureConnection(): GameConnection {
   if (!conn) {
     conn = new GameConnection(handleServerMessage, (st) => {
       netStatus = st;
-      if (screen !== 'game') render();
-      else render();
+      if (st === 'error') {
+        conn = null;
+        lobbyError =
+          'เชื่อมต่อเซิร์ฟเวอร์ออนไลน์ไม่ได้ — กรุณาปิดหน้าต่างดำ (START_GAME) อันเก่า แล้วดับเบิลคลิก START_GAME.bat ใหม่อีกครั้งครับ';
+      }
+      render();
     });
     conn.connect();
   }
@@ -1329,7 +1333,7 @@ function renderLobby(): string {
           <button class="btn" data-action="back-menu" style="width:auto;padding:6px 14px;">← กลับหน้าหลัก</button>
           <h2 class="lobby-title">⚔ เล่นกับเพื่อนออนไลน์</h2>
           <div class="lobby-net-pill ${netStatus === 'open' ? 'ok' : ''}">
-            ${netStatus === 'open' ? '🟢 เชื่อมต่อแล้ว' : netStatus === 'connecting' || netStatus === 'reconnecting' ? '🟡 กำลังเชื่อมต่อ...' : '⚪ พร้อมเชื่อมต่อ'}
+            ${netStatus === 'open' ? '🟢 เชื่อมต่อแล้ว' : netStatus === 'connecting' || netStatus === 'reconnecting' ? '🟡 กำลังเชื่อมต่อ...' : netStatus === 'error' ? '🔴 เชื่อมต่อไม่ได้' : '⚪ พร้อมเชื่อมต่อ'}
           </div>
         </div>
 

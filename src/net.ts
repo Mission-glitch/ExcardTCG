@@ -1,7 +1,7 @@
 // Browser-side WebSocket connection to the Excard game server, with auto-reconnect.
 import type { ClientMsg, ServerMsg } from '../shared/protocol';
 
-export type NetStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
+export type NetStatus = 'connecting' | 'open' | 'reconnecting' | 'closed' | 'error';
 
 const SESSION_KEY = 'excard-online-session';
 
@@ -51,8 +51,10 @@ export class GameConnection {
     this.onStatus(isRetry ? 'reconnecting' : 'connecting');
     const ws = new WebSocket(wsUrl());
     this.ws = ws;
+    let opened = false;
 
     ws.onopen = () => {
+      opened = true;
       this.retry = 0;
       this.onStatus('open');
       // After a drop, resume our seat automatically.
@@ -78,6 +80,12 @@ export class GameConnection {
         this.onStatus('closed');
         return;
       }
+      // If we never even connected and have no active room session, report an error clearly.
+      if (!opened && !loadSession()) {
+        this.queue = [];
+        this.onStatus('error');
+        return;
+      }
       // Reconnect with backoff (max ~5s), only if we have a room to go back to.
       if (!loadSession()) {
         this.onStatus('closed');
@@ -92,8 +100,14 @@ export class GameConnection {
   }
 
   send(msg: ClientMsg): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
-    else this.queue.push(msg);
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(msg));
+    } else {
+      this.queue.push(msg);
+      if (!this.ws && !this.closedByUser) {
+        this.open(false);
+      }
+    }
   }
 
   close(): void {
