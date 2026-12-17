@@ -8,6 +8,7 @@ import {
   canPlayCardNow,
   canSoulbreakNow,
   canUseLeaderSkill,
+  completeDiscardForSoul,
   createGame,
   declareAttack,
   discardForSoul,
@@ -50,6 +51,20 @@ let viewingSide: PlayerId = 0;
 let autoSwitch = true;
 let autoSync = true;
 let selectedAttacker: SlotKey | 'leader' | null = null;
+let selectedAttackForceSync: boolean | null = null;
+
+interface ContextMenuItem {
+  label: string;
+  tone?: 'accent' | 'danger';
+  run: () => void;
+}
+
+let contextMenu: {
+  x: number;
+  y: number;
+  title: string;
+  items: ContextMenuItem[];
+} | null = null;
 let hoveredCard: {
   def: CardDef;
   isEx?: boolean;
@@ -478,8 +493,9 @@ function renderActionBanner(): string {
   // Selected attacker banner
   if (selectedAttacker !== null) {
     const syncSlot = getValidSyncSlot(state, state.activePlayer, selectedAttacker);
+    const willSync = selectedAttackForceSync ?? autoSync;
     const syncHint = syncSlot
-      ? ` · Synchronize: ${autoSync ? 'เปิด (จะบูสต์พร้อมแถวหลัง)' : 'ปิด'}`
+      ? ` · Synchronize: ${willSync ? 'เปิด (จะบูสต์พร้อมแถวหลัง)' : 'ปิด (โจมตีเดี่ยว)'}`
       : '';
     return `
       <div class="action-banner">
@@ -628,16 +644,61 @@ function render(): void {
     </div>
 
     ${renderActionBanner()}
+    ${renderContextMenu()}
     ${winnerHtml}
+  `;
+}
+
+function renderContextMenu(): string {
+  if (!contextMenu || contextMenu.items.length === 0) return '';
+  const menuWidth = 215;
+  const estHeight = 40 + contextMenu.items.length * 42;
+  const left = Math.min(contextMenu.x, window.innerWidth - menuWidth - 10);
+  const top = Math.min(contextMenu.y, window.innerHeight - estHeight - 10);
+
+  return `
+    <div class="context-menu" style="left:${Math.max(8, left)}px;top:${Math.max(8, top)}px;">
+      <div class="context-menu-header">${escapeHtml(contextMenu.title)}</div>
+      ${contextMenu.items
+        .map(
+          (item, i) => `
+        <button class="context-menu-item ${item.tone ?? ''}" data-action="ctx-item" data-ctx-idx="${i}">
+          ${escapeHtml(item.label)}
+        </button>`
+        )
+        .join('')}
+    </div>
   `;
 }
 
 // Event delegation
 document.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-  if (!target) return;
+  if (!target) {
+    if (contextMenu) {
+      contextMenu = null;
+      render();
+    }
+    return;
+  }
   const action = target.dataset.action;
-  if (!action || action === 'noop') return;
+  if (action === 'ctx-item') {
+    const idx = Number(target.dataset.ctxIdx);
+    const item = contextMenu?.items[idx];
+    contextMenu = null;
+    if (item) {
+      item.run();
+      syncAutoView();
+    }
+    render();
+    return;
+  }
+
+  contextMenu = null;
+  if (!action || action === 'noop') {
+    render();
+    return;
+  }
 
   const player = Number(target.dataset.player) as PlayerId;
   const uid = target.dataset.uid ?? '';
@@ -723,14 +784,18 @@ document.addEventListener('click', (e) => {
       break;
     case 'select-attacker':
       selectedAttacker = selectedAttacker === slot ? null : slot;
+      selectedAttackForceSync = null;
       break;
     case 'cancel-attack':
       selectedAttacker = null;
+      selectedAttackForceSync = null;
       break;
     case 'attack-target':
       if (selectedAttacker !== null) {
-        declareAttack(state, state.activePlayer, selectedAttacker, slot, autoSync);
+        const useSync = selectedAttackForceSync ?? autoSync;
+        declareAttack(state, state.activePlayer, selectedAttacker, slot, useSync);
         selectedAttacker = null;
+        selectedAttackForceSync = null;
         syncAutoView();
       }
       break;
@@ -800,3 +865,193 @@ document.addEventListener('mouseover', (e) => {
 });
 
 render();
+
+// Right-click context menu on any actionable card
+document.addEventListener('contextmenu', (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>(
+    '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg]'
+  );
+  if (!el) {
+    if (contextMenu) {
+      contextMenu = null;
+      render();
+    }
+    return;
+  }
+
+  const items: ContextMenuItem[] = [];
+  let title = '';
+
+  if (el.dataset.hoverHand) {
+    const [pidStr, uid] = el.dataset.hoverHand.split(':');
+    const pid = Number(pidStr) as PlayerId;
+    const c = state.players[pid].hand.find((h) => h.uid === uid);
+    if (c && pid === viewingSide) {
+      const def = getCardDef(c.defId);
+      title = def.name;
+      if (canPlayCardNow(state, pid, c)) {
+        const cost = getEffectiveCost(state, pid, c);
+        const verb =
+          def.kind === 'unit'
+            ? 'ลงสนาม'
+            : def.kind === 'domain'
+              ? 'วาง Domain'
+              : 'ร่ายเวท';
+        items.push({
+          label: `${verb} (จ่าย ${cost} Soul)`,
+          tone: 'accent',
+          run: () => playCardFromHand(state, pid, uid),
+        });
+      }
+      if (canDiscardForSoulNow(state, pid)) {
+        if (def.kind === 'trigger') {
+          items.push({
+            label: 'ทิ้งรับ Soul (+5)',
+            run: () => completeDiscardForSoul(state, pid, uid, false),
+          });
+          items.push({
+            label: 'ทิ้งเพื่อจั่ว 1 ใบ',
+            run: () => completeDiscardForSoul(state, pid, uid, true),
+          });
+        } else {
+          items.push({
+            label: `ทิ้งรับ Soul (+${def.soul})`,
+            run: () => discardForSoul(state, pid, uid),
+          });
+        }
+      }
+    }
+  } else if (el.dataset.hoverBoard) {
+    const [pidStr, slotStr] = el.dataset.hoverBoard.split(':');
+    const pid = Number(pidStr) as PlayerId;
+    const s = slotStr as SlotKey;
+    const c = state.players[pid].board[s];
+    if (c && pid === viewingSide) {
+      const def = getCardDef(c.defId);
+      title = def.name;
+      if (canAttackWith(state, pid, s)) {
+        const syncSlot = getValidSyncSlot(state, pid, s);
+        if (syncSlot) {
+          items.push({
+            label: '⚔ โจมตี + Synchronize',
+            tone: 'danger',
+            run: () => {
+              selectedAttacker = s;
+              selectedAttackForceSync = true;
+            },
+          });
+          items.push({
+            label: '⚔ โจมตีเดี่ยว (ไม่ Sync)',
+            run: () => {
+              selectedAttacker = s;
+              selectedAttackForceSync = false;
+            },
+          });
+        } else {
+          items.push({
+            label: '⚔ โจมตี (เลือกเป้าหมาย)',
+            tone: 'danger',
+            run: () => {
+              selectedAttacker = s;
+              selectedAttackForceSync = false;
+            },
+          });
+        }
+      }
+      if (
+        state.combat &&
+        state.combat.targetOwner === pid &&
+        state.pendingChoice === null &&
+        getValidInterceptors(state).includes(s as FrontSlotKey)
+      ) {
+        items.push({
+          label: '🛡 รับแทนให้ Leader',
+          tone: 'accent',
+          run: () => resolveCombat(state, s as FrontSlotKey),
+        });
+      }
+    }
+  } else if (el.dataset.hoverLeader !== undefined) {
+    const pid = Number(el.dataset.hoverLeader) as PlayerId;
+    if (pid === viewingSide) {
+      const p = state.players[pid];
+      const def = getCardDef(p.leader.defId);
+      title = p.leader.excarded ? (def.exName ?? def.name) : def.name;
+      if (canUseLeaderSkill(state, pid)) {
+        const skillName =
+          p.leader.defId === 'leader-illusia'
+            ? '✨ ใช้ [ไพ่ในแขนเสื้อ] SB(1)'
+            : '🛡 ใช้ [เรียกพล] SB(1)';
+        items.push({
+          label: skillName,
+          tone: 'accent',
+          run: () => useLeaderSkill(state, pid),
+        });
+      }
+      if (canAttackWith(state, pid, 'leader')) {
+        const syncSlot = getValidSyncSlot(state, pid, 'leader');
+        if (syncSlot) {
+          items.push({
+            label: '⚔ Leader โจมตี + Synchronize',
+            tone: 'danger',
+            run: () => {
+              selectedAttacker = 'leader';
+              selectedAttackForceSync = true;
+            },
+          });
+          items.push({
+            label: '⚔ Leader โจมตีเดี่ยว',
+            run: () => {
+              selectedAttacker = 'leader';
+              selectedAttackForceSync = false;
+            },
+          });
+        } else {
+          items.push({
+            label: '⚔ Leader โจมตี (เลือกเป้าหมาย)',
+            tone: 'danger',
+            run: () => {
+              selectedAttacker = 'leader';
+              selectedAttackForceSync = false;
+            },
+          });
+        }
+      }
+    }
+  } else if (el.dataset.hoverDmg) {
+    const [pidStr, uid] = el.dataset.hoverDmg.split(':');
+    const pid = Number(pidStr) as PlayerId;
+    const c = state.players[pid].damage.find((d) => d.uid === uid);
+    if (c && pid === viewingSide) {
+      const def = getCardDef(c.defId);
+      title = c.faceDown ? 'การ์ดคว่ำ' : def.name;
+      if (state.pendingChoice?.type === 'choose_heal_damage' && state.pendingChoice.actor === pid) {
+        items.push({
+          label: '🟢 เลือก Heal ลงสุสาน',
+          tone: 'accent',
+          run: () => resolvePendingChoice(state, { cardUid: uid }),
+        });
+      } else if (!c.faceDown && canSoulbreakNow(state, pid)) {
+        const gain = def.triggerType === 'Haunted' ? 6 : def.soul;
+        items.push({
+          label: `◆ Soulbreak รับ Soul (+${gain})`,
+          tone: 'accent',
+          run: () => soulbreakForSoul(state, pid, uid),
+        });
+      }
+    }
+  }
+
+  if (items.length > 0) {
+    e.preventDefault();
+    contextMenu = { x: e.clientX, y: e.clientY, title, items };
+    render();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && contextMenu) {
+    contextMenu = null;
+    render();
+  }
+});
