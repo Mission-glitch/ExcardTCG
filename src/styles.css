@@ -3424,6 +3424,89 @@ body {
   justify-content: center;
 }
 
+.zone-modal-deck {
+  width: min(980px, 95vw);
+  max-height: 88vh;
+}
+
+.deck-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 18px;
+  background: rgba(12, 18, 38, 0.85);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.deck-filter-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.deck-order-hint {
+  font-size: 11.5px;
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.deck-order-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+}
+
+.deck-order-item.is-top-card .visual-card {
+  border-color: #fde047;
+  box-shadow: 0 0 20px rgba(253, 224, 71, 0.55), 0 10px 24px rgba(0, 0, 0, 0.78);
+}
+
+.deck-order-controls {
+  display: flex;
+  gap: 3px;
+  width: 158px;
+}
+
+.deck-ord-btn {
+  flex: 1;
+  padding: 4px 2px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.deck-ord-btn:hover:not(:disabled) {
+  background: rgba(30, 58, 138, 0.9);
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.deck-ord-btn.primary {
+  flex: 1.35;
+  border-color: rgba(250, 204, 21, 0.65);
+  color: #fde047;
+}
+
+.deck-ord-btn.primary:hover:not(:disabled) {
+  background: #b45309;
+  border-color: #fef08a;
+  color: #fff;
+}
+
+.deck-ord-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
 /* ===== READABLE VISUAL CARD (FOR REVEALS, CHOICES & ZONE INSPECTOR) ===== */
 .action-banner-visual {
   max-width: min(820px, 94vw);

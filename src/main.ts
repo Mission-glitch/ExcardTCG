@@ -53,6 +53,7 @@ import {
   isFalsion,
   isUnitCard,
   opponentOf,
+  shuffle,
 } from '../shared/engine';
 import { DeckKey, LobbyPlayer, ServerMsg, STARTER_DECKS } from '../shared/protocol';
 import { GameConnection, loadSession, NetStatus, saveSession } from './net';
@@ -84,7 +85,8 @@ let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
 let mySeat: PlayerId = 0;
 let mulliganSelected = new Set<string>();
-let inspectingZone: { player: PlayerId; zone: 'graveyard' | 'exile' } | null = null;
+let inspectingZone: { player: PlayerId; zone: 'graveyard' | 'exile' | 'deck' } | null = null;
+let deckFilter: 'all' | 'trigger' | 'unit' | 'spell' = 'all';
 
 // Online lobby & connection state
 let conn: GameConnection | null = null;
@@ -1276,6 +1278,76 @@ function findCardByUid(p: PlayerState, uid: string): CardInstance | undefined {
 function renderZoneInspectorModal(): string {
   if (!inspectingZone) return '';
   const p = state.players[inspectingZone.player];
+
+  // Practice-only Deck Order Editor!
+  if (inspectingZone.zone === 'deck') {
+    if (mode !== 'practice') return '';
+    const indexed = p.deck.map((card, idx) => ({ card, idx, def: getCardDef(card.defId) }));
+    const filtered = indexed.filter(({ def }) => {
+      if (deckFilter === 'all') return true;
+      if (deckFilter === 'trigger') return def.kind === 'trigger';
+      if (deckFilter === 'unit') return def.kind === 'unit' || def.kind === 'token';
+      return def.kind === 'spell' || def.kind === 'quick' || def.kind === 'domain';
+    });
+
+    const filterBtns = (
+      [
+        ['all', `ทั้งหมด (${p.deck.length})`],
+        ['trigger', 'ทริกเกอร์'],
+        ['unit', 'ยูนิต'],
+        ['spell', 'เวท / Domain'],
+      ] as const
+    )
+      .map(
+        ([k, label]) =>
+          `<button class="btn ${deckFilter === k ? 'btn-primary' : ''}" data-action="deck-filter" data-filter="${k}" style="width:auto;padding:4px 12px;font-size:12px;">${label}</button>`
+      )
+      .join('');
+
+    const cardsHtml =
+      filtered.length === 0
+        ? `<div class="zone-modal-empty">ไม่พบการ์ดในหมวดนี้</div>`
+        : `<div class="zone-modal-grid">
+            ${filtered
+              .map(({ card, idx, def }) => {
+                const badge = idx === 0 ? '#1 บนสุด (ใบถัดไป)' : `#${idx + 1}`;
+                return `
+                  <div class="deck-order-item ${idx === 0 ? 'is-top-card' : ''}">
+                    ${renderVisualCard(def, { badge })}
+                    <div class="deck-order-controls">
+                      <button class="deck-ord-btn primary" data-action="deck-move" data-player="${p.id}" data-uid="${card.uid}" data-dir="top" ${idx === 0 ? 'disabled' : ''} title="ย้ายไปใบบนสุด (#1)">บนสุด</button>
+                      <button class="deck-ord-btn" data-action="deck-move" data-player="${p.id}" data-uid="${card.uid}" data-dir="up" ${idx === 0 ? 'disabled' : ''} title="เลื่อนขึ้น 1 อันดับ">←</button>
+                      <button class="deck-ord-btn" data-action="deck-move" data-player="${p.id}" data-uid="${card.uid}" data-dir="down" ${idx === p.deck.length - 1 ? 'disabled' : ''} title="เลื่อนลง 1 อันดับ">→</button>
+                      <button class="deck-ord-btn" data-action="deck-move" data-player="${p.id}" data-uid="${card.uid}" data-dir="bottom" ${idx === p.deck.length - 1 ? 'disabled' : ''} title="ย้ายไปใต้กอง">ใต้กอง</button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>`;
+
+    return `
+      <div class="zone-modal-backdrop" data-action="close-zone-modal">
+        <div class="zone-modal zone-modal-deck" data-action="noop">
+          <div class="zone-modal-header">
+            <div class="zone-modal-title">${uiIcon('cards', 18)} <span>จัดเรียงกองการ์ดของ ${escapeHtml(p.name)} (${p.deck.length} ใบ · โหมดทดลอง)</span></div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button class="btn btn-gold" data-action="deck-shuffle" data-player="${p.id}" style="width:auto;padding:5px 12px;font-size:12px;">${uiIcon('mulligan', 13)} สับกอง</button>
+              <button class="btn" data-action="close-zone-modal" style="width:auto;padding:5px 14px;">${uiIcon('close', 13)} ปิด</button>
+            </div>
+          </div>
+          <div class="deck-filter-bar">
+            <div class="deck-filter-tabs">${filterBtns}</div>
+            <div class="deck-order-hint">#1 คือใบบนสุดที่จะถูกจั่วหรือเปิดดาเมจเช็คเป็นใบถัดไป</div>
+          </div>
+          <div class="zone-modal-body">
+            ${cardsHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   const isGrave = inspectingZone.zone === 'graveyard';
   const cards = isGrave ? [...p.graveyard].reverse() : [...p.exile].reverse();
   const titleHtml = isGrave
@@ -1311,6 +1383,7 @@ function renderZoneInspectorModal(): string {
 }
 
 function renderSideZonesLeft(p: PlayerState): string {
+  const canEditDeck = mode === 'practice';
   return `
     <div class="side-zones">
       <div class="soul-pill" data-soul-zone="${p.id}">
@@ -1318,8 +1391,12 @@ function renderSideZonesLeft(p: PlayerState): string {
         <span class="soul-val">${p.soulPool}</span>
       </div>
       <div class="pile-row">
-        <div class="pile-box deck-pile" data-deck-zone="${p.id}">
-          <div class="pile-tag">DECK</div>
+        <div
+          class="pile-box deck-pile ${canEditDeck ? 'pile-clickable' : ''}"
+          data-deck-zone="${p.id}"
+          ${canEditDeck ? `data-action="inspect-zone" data-player="${p.id}" data-zone="deck" title="คลิกเพื่อดูและจัดเรียงลำดับการ์ดในกอง (โหมดทดลอง)"` : ''}
+        >
+          <div class="pile-tag">DECK${canEditDeck ? ` ${uiIcon('eye', 11)}` : ''}</div>
           <div class="pile-num">${p.deck.length}</div>
         </div>
         <div
@@ -2132,10 +2209,44 @@ document.addEventListener('click', (e) => {
     // ===== ZONE INSPECTOR MODAL =====
     case 'inspect-zone': {
       const z = target.dataset.zone;
-      if (z === 'graveyard' || z === 'exile') {
+      if (z === 'graveyard' || z === 'exile' || (z === 'deck' && mode === 'practice')) {
+        if (z === 'deck') deckFilter = 'all';
         inspectingZone = { player, zone: z };
         render();
       }
+      return;
+    }
+    case 'deck-filter': {
+      const f = target.dataset.filter;
+      if (f === 'all' || f === 'trigger' || f === 'unit' || f === 'spell') {
+        playSfx('ui_click');
+        deckFilter = f;
+        render();
+      }
+      return;
+    }
+    case 'deck-move': {
+      if (mode !== 'practice') return;
+      const dir = target.dataset.dir;
+      const deck = state.players[player].deck;
+      const idx = deck.findIndex((c) => c.uid === uid);
+      if (idx === -1) return;
+      saveUndoSnapshot();
+      const [card] = deck.splice(idx, 1);
+      if (dir === 'top') deck.unshift(card);
+      else if (dir === 'bottom') deck.push(card);
+      else if (dir === 'up') deck.splice(Math.max(0, idx - 1), 0, card);
+      else if (dir === 'down') deck.splice(Math.min(deck.length, idx + 1), 0, card);
+      playSfx('ui_click');
+      render();
+      return;
+    }
+    case 'deck-shuffle': {
+      if (mode !== 'practice') return;
+      saveUndoSnapshot();
+      state.players[player].deck = shuffle(state.players[player].deck);
+      playSfx('draw');
+      render();
       return;
     }
     case 'close-zone-modal':
