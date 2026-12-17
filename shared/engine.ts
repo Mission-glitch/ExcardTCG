@@ -310,9 +310,8 @@ export function canAttackWith(state: GameState, player: PlayerId, slot: SlotKey 
   if (state.winner !== null || state.pendingChoice !== null || state.combat !== null) return false;
   if (state.activePlayer !== player || state.phase !== 'Battle') return false;
   const p = state.players[player];
-  if (slot === 'leader') {
-    return !p.leader.rested;
-  }
+  // Rule: Leaders cannot attack (they only use skills and Excard)
+  if (slot === 'leader') return false;
   if (!isFrontSlot(slot)) return false;
   const inst = p.board[slot];
   return isUnitCard(inst) && !inst!.rested;

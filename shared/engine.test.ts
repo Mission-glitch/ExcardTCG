@@ -3,12 +3,14 @@ import {
   activateExcard,
   advancePhase,
   canActivateExcard,
+  canAttackWith,
   createGame,
   declareAttack,
   discardForSoul,
   getCurrentHp,
   getDeckCountSummary,
   getEffectivePower,
+  getPendingAttackStats,
   getValidInterceptors,
   playCardFromHand,
   resolveCombat,
@@ -116,12 +118,12 @@ describe('Excard automated rules engine', () => {
     expect(state.players[1].damage.length).toBe(1);
   });
 
-  it('gives Leader 0 base power and allows back-center Synchronize', () => {
+  it('does not allow the Leader to attack, while front units can still Synchronize', () => {
     const state = createGame(ILLUSIA_DECK, KROV_DECK, 7);
-    state.players[0].board.back1 = {
-      uid: 'sync_u',
-      defId: 'ill-apprentice', // 2/2
-      owner: 0,
+    const mk = (uid: string, defId: string, owner: 0 | 1) => ({
+      uid,
+      defId,
+      owner,
       rested: false,
       damageTaken: 0,
       faceDown: false,
@@ -131,31 +133,21 @@ describe('Excard automated rules engine', () => {
       tempBpMod: 0,
       cantInterceptThisTurn: false,
       interceptsUsedThisTurn: 0,
-    };
-    state.players[1].board.front0 = {
-      uid: 'def_u',
-      defId: 'krov-spearman', // 1/3
-      owner: 1,
-      rested: false,
-      damageTaken: 0,
-      faceDown: false,
-      tempPowerMod: 0,
-      tempHpMod: 0,
-      nextTurnPowerMod: 0,
-      tempBpMod: 0,
-      cantInterceptThisTurn: false,
-      interceptsUsedThisTurn: 0,
-    };
+    });
+    state.players[0].board.front0 = mk('f', 'ill-conman', 0); // 4/3
+    state.players[0].board.back0 = mk('b', 'ill-apprentice', 0); // 2/2
 
     advancePhase(state);
+    expect(canAttackWith(state, 0, 'leader')).toBe(false);
     declareAttack(state, 0, 'leader', 'leader', true);
-    expect(state.players[0].leader.rested).toBe(true);
-    expect(state.players[0].board.back1!.rested).toBe(true);
-    // Resolve intercept with spearman (HP 3) vs Leader(0) + Apprentice(2) = 2 < 3 -> spearman survives with 1 HP
-    resolveCombat(state, 'front0');
-    expect(state.players[1].board.front0).not.toBeNull();
-    expect(getCurrentHp(state, 1, 'front0')).toBe(1);
-    expect(state.players[1].damage.length).toBe(0);
+    expect(state.combat).toBeNull();
+    expect(state.players[0].leader.rested).toBe(false);
+
+    // Front unit + same-column back unit Synchronize: 4 + 2 = 6 power
+    declareAttack(state, 0, 'front0', 'leader', true);
+    state.pendingChoice = null;
+    expect(state.players[0].board.back0!.rested).toBe(true);
+    expect(getPendingAttackStats(state).power).toBe(6);
   });
 
   it('enables manual Illusia Excard on 3 spells cast in a turn and flips back after opponent turn', () => {
