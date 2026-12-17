@@ -2442,4 +2442,34 @@ body {
   box-shadow: 0 0 28px rgba(56, 189, 248, 0.45), 0 14px 36px rgba(0, 0, 0, 0.85);
 }
 
+/* ===== FALSION STATE (DAMAGE >= 6) ===== */
+.portrait-badge.falsion {
+  left: auto;
+  right: 4px;
+  background: linear-gradient(90deg, #dc2626, #ea580c);
+  border-color: #fde047;
+  color: #fff;
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.9);
+  animation: falsionPulse 1.8s ease-in-out infinite;
+}
+
+.damage-zone.falsion-active {
+  border-color: #f97316;
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.55), inset 0 0 16px rgba(220, 38, 38, 0.28);
+}
+
+.damage-zone.falsion-active .zone-header span:first-child {
+  color: #fdba74;
+  text-shadow: 0 0 8px rgba(249, 115, 22, 0.9);
+}
+
+@keyframes falsionPulse {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(249, 115, 22, 0.75);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(253, 224, 71, 0.95);
+  }
+}
+
 

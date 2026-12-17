@@ -283,6 +283,12 @@ export function getEffectiveBp(state: GameState, owner: PlayerId, slot: SlotKey 
   return (def.bp ?? 1) + inst.tempBpMod;
 }
 
+export const FALSION_DAMAGE_THRESHOLD = 6;
+
+export function isFalsion(p: PlayerState): boolean {
+  return p.damage.length >= FALSION_DAMAGE_THRESHOLD;
+}
+
 export function getFaceUpDamageCount(p: PlayerState): number {
   return p.damage.filter((c) => !c.faceDown).length;
 }
@@ -1520,6 +1526,14 @@ function endTurn(state: GameState): void {
   state.turn += 1;
   state.activePlayer = opponentOf(active);
   const nextP = state.players[state.activePlayer];
+  const falsion = isFalsion(nextP);
+
+  // Beginning phase: in Falsion (damage >= 6), if hand < 3, draw up to 3
+  if (falsion && nextP.hand.length < 3) {
+    const refill = 3 - nextP.hand.length;
+    drawCards(state, state.activePlayer, refill);
+    addLog(state, `🔥 [Falsion] Beginning: มือน้อยกว่า 3 ใบ → จั่วเติมจนครบ 3 ใบ (+${refill})`);
+  }
 
   // Awakening: stand up all rested units & leader of active player
   nextP.leader.rested = false;
@@ -1527,14 +1541,17 @@ function endTurn(state: GameState): void {
     if (nextP.board[s]) nextP.board[s]!.rested = false;
   }
 
-  // Draw phase
-  const drawCount = state.turn === 2 ? 2 : 1; // Player 2 gets +1 bonus draw on their first turn
-  drawCards(state, state.activePlayer, drawCount);
+  // Draw phase: normal draw +1 extra in Falsion
+  const baseDraw = state.turn === 2 ? 2 : 1; // Player 2 gets +1 bonus draw on their first turn
+  const drawCount = baseDraw + (falsion ? 1 : 0);
+  if (state.winner === null) {
+    drawCards(state, state.activePlayer, drawCount);
+  }
 
   state.phase = 'Showdown';
   addLog(
     state,
-    `=== เทิร์นที่ ${state.turn}: ${nextP.name} (Awakening + จั่ว ${drawCount} ใบ → Showdown) ===`
+    `=== เทิร์นที่ ${state.turn}: ${nextP.name}${falsion ? ' [🔥 FALSION]' : ''} (Awakening + จั่ว ${drawCount} ใบ → Showdown) ===`
   );
 }
 

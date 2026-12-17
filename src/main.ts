@@ -42,6 +42,7 @@ import {
   getValidAttackTargets,
   getValidInterceptors,
   getValidSyncSlot,
+  isFalsion,
   isUnitCard,
   opponentOf,
 } from '../shared/engine';
@@ -430,6 +431,18 @@ function renderWithVfx(prev: GameState): void {
           spawnBurstAt(dmgSel, '#ef4444', 14, 1.6);
           shakeArena();
         }
+        // Falsion awakening when reaching 6 damage!
+        if (!isFalsion(pPrev) && isFalsion(pNext)) {
+          pulseZone(dmgSel, '#f97316');
+          spawnBurstAt(dmgSel, '#f97316', 22, 2.1);
+          enqueueCutIn({
+            tag: 'FALSION AWAKENED',
+            icon: '🔥',
+            title: `${pNext.name} เข้าสู่สถานะ FALSION!`,
+            detail: 'เริ่มเทิร์นจั่ว +1 (เป็น 2 ใบ) · Beginning ถ้ามือ < 3 จั่วเติมจนครบ 3',
+            color: '#f97316',
+          });
+        }
       }
     }
 
@@ -645,10 +658,15 @@ function renderPortrait(p: PlayerState, isActive: boolean): string {
     ? `<div class="portrait-badge ex">EXCARD</div>`
     : `<div class="portrait-badge">P${p.id + 1} · ดาเมจ ${p.damage.length}/10</div>`;
 
+  const falsionBadge = isFalsion(p)
+    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 6): Beginning เติมมือถึง 3 · Draw จั่ว +1">🔥 FALSION</div>`
+    : '';
+
   return `
     <div class="${cls}" data-hover-leader="${p.id}">
       ${imgHtml}
       ${badgeHtml}
+      ${falsionBadge}
       <div class="portrait-name">${escapeHtml(displayName)}</div>
     </div>
   `;
@@ -925,12 +943,13 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
     })
     .join('');
 
+  const falsion = isFalsion(p);
   return `
     <div class="side-zones">
-      <div class="damage-zone" data-dmg-zone="${p.id}">
+      <div class="damage-zone ${falsion ? 'falsion-active' : ''}" data-dmg-zone="${p.id}">
         <div class="zone-header">
-          <span>โซนดาเมจ</span>
-          <span style="color:${p.damage.length >= 8 ? '#ef4444' : '#fca5a5'}">${p.damage.length}/10</span>
+          <span>${falsion ? '🔥 FALSION' : 'โซนดาเมจ'}</span>
+          <span style="color:${p.damage.length >= 8 ? '#ef4444' : falsion ? '#fb923c' : '#fca5a5'}">${p.damage.length}/10</span>
         </div>
         <div class="damage-cards">
           ${chips || '<span style="font-size:10px;color:#64748b;">ยังไม่มีดาเมจ</span>'}

@@ -12,6 +12,7 @@ import {
   getEffectivePower,
   getPendingAttackStats,
   getValidInterceptors,
+  isFalsion,
   playCardFromHand,
   resolveCombat,
   resolvePendingChoice,
@@ -266,5 +267,40 @@ describe('Excard automated rules engine', () => {
       discardForSoul(state, 0, nonTrigger.uid);
       expect(state.players[0].soulPool).toBeGreaterThan(0);
     }
+  });
+
+  it('activates Falsion at 6+ damage: refills hand to 3 in Beginning AND draws 2 in Draw phase', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 12);
+    // Advance past Turn 1 & Turn 2 so we test a normal turn (Turn 3 for P0)
+    advancePhase(state); // P0 Battle
+    advancePhase(state); // -> Turn 2 P1 Showdown
+
+    // Give P0 6 damage (Falsion!) and leave only 1 card in hand
+    const p0 = state.players[0];
+    p0.damage = p0.deck.splice(0, 6);
+    p0.hand = p0.hand.slice(0, 1);
+    expect(isFalsion(p0)).toBe(true);
+
+    // End Turn 2 (P1) -> Start Turn 3 (P0):
+    // Beginning refills 1 -> 3 (+2 cards), then Draw phase draws 1 + 1 = 2 -> total 5 cards!
+    advancePhase(state); // P1 Battle
+    advancePhase(state); // -> Turn 3 P0 Showdown
+    expect(state.turn).toBe(3);
+    expect(state.activePlayer).toBe(0);
+    expect(p0.hand.length).toBe(5);
+  });
+
+  it('in Falsion with 3+ cards in hand: skips Beginning refill but still draws 2 in Draw phase', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 15);
+    advancePhase(state); // P0 Battle
+    advancePhase(state); // -> Turn 2 P1 Showdown
+
+    const p0 = state.players[0];
+    p0.damage = p0.deck.splice(0, 6);
+    p0.hand = p0.hand.slice(0, 4); // already >= 3
+
+    advancePhase(state); // P1 Battle
+    advancePhase(state); // -> Turn 3 P0 Showdown
+    expect(p0.hand.length).toBe(6); // 4 + 2 from Draw phase
   });
 });
