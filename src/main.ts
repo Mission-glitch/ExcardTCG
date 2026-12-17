@@ -1046,8 +1046,8 @@ function renderHandCard(
         <div class="hc-soul-bar">${renderSoulDiamonds(def.soul)}</div>
         ${isBottom ? statsHtml : ''}
       </div>
-      <div class="hc-art" style="border: 1px solid ${def.accentColor}55; background: radial-gradient(circle at 50% 40%, ${def.accentColor}44, #0f172a); color: ${meta.color};">
-        ${factorIcon(def.factor, 28)}
+      <div class="hc-art ${def.art ? 'has-art' : ''}" style="border: 1px solid ${def.accentColor}55; background: radial-gradient(circle at 50% 40%, ${def.accentColor}44, #0f172a); color: ${meta.color};">
+        ${def.art ? `<img class="hc-art-img" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : factorIcon(def.factor, 28)}
       </div>
       <div class="hc-banner" style="background: linear-gradient(90deg, ${meta.bg}, ${def.accentColor});">
         ${factorIcon(def.factor, 11)}
@@ -1142,9 +1142,10 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
       : `<div class="card-mini-top"><span class="stat-bp">Domain</span></div>`;
 
     inner = `
-      <div class="card-mini ${inst.rested ? 'rested' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
+      <div class="card-mini ${inst.rested ? 'rested' : ''} ${def.art ? 'has-art' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
+        ${def.art ? `<img class="card-mini-bg" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : ''}
         ${topStats}
-        <div class="card-mini-crest" style="color:${meta.color};">${factorIcon(def.factor, 22)}</div>
+        ${def.art ? '' : `<div class="card-mini-crest" style="color:${meta.color};">${factorIcon(def.factor, 22)}</div>`}
         <div class="card-mini-name">${escapeHtml(def.name)}</div>
       </div>
     `;
@@ -1251,8 +1252,8 @@ function renderVisualCard(
         <div class="hc-soul-bar">${renderSoulDiamonds(def.soul)}</div>
         ${statsHtml}
       </div>
-      <div class="vc-art" style="border-color:${def.accentColor}66; background: radial-gradient(circle at 50% 38%, ${def.accentColor}55, #0f172a); color: ${meta.color};">
-        ${factorIcon(def.factor, 32)}
+      <div class="vc-art ${def.art ? 'has-art' : ''}" style="border-color:${def.accentColor}66; background: radial-gradient(circle at 50% 38%, ${def.accentColor}55, #0f172a); color: ${meta.color};">
+        ${def.art ? `<img class="vc-art-img" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : factorIcon(def.factor, 32)}
       </div>
       <div class="vc-banner" style="background: linear-gradient(90deg, ${meta.bg}, ${def.accentColor});">
         ${factorIcon(def.factor, 13)}
