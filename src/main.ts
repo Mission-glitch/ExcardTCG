@@ -745,11 +745,12 @@ function renderHandCard(
 
 function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): string {
   const inst = p.board[slot];
-  const label = slot.startsWith('front')
+  const isFront = slot.startsWith('front');
+  const label = isFront
     ? `หน้า ${Number(slot.slice(-1)) + 1}`
     : `หลัง ${Number(slot.slice(-1)) + 1}`;
 
-  let cls = 'slot';
+  let cls = `slot ${isFront ? 'front-slot' : 'back-slot'}`;
   let clickAction = '';
 
   // Pending slot choice
@@ -801,7 +802,13 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
     clickAction = 'attack-target';
   }
 
-  let inner = `<span class="slot-label">${label}</span>`;
+  let inner = `
+    <div class="slot-crest ${isFront ? 'crest-front' : 'crest-back'}" aria-hidden="true">
+      <div class="slot-crest-ring"></div>
+      <div class="slot-crest-core">${isFront ? '⚔' : '✦'}</div>
+    </div>
+    <span class="slot-label">${label}</span>
+  `;
   if (inst) {
     const def = getCardDef(inst.defId);
     const meta = FACTOR_META[def.factor];
@@ -901,16 +908,16 @@ function renderSideZonesLeft(p: PlayerState): string {
         <span class="soul-val">${p.soulPool}</span>
       </div>
       <div class="pile-row">
-        <div class="pile-box" data-deck-zone="${p.id}">
-          <div>กอง</div>
+        <div class="pile-box deck-pile" data-deck-zone="${p.id}">
+          <div class="pile-tag">DECK</div>
           <div class="pile-num">${p.deck.length}</div>
         </div>
-        <div class="pile-box" data-grave-zone="${p.id}">
-          <div>สุสาน</div>
+        <div class="pile-box grave-pile" data-grave-zone="${p.id}">
+          <div class="pile-tag">สุสาน</div>
           <div class="pile-num">${p.graveyard.length}</div>
         </div>
-        <div class="pile-box">
-          <div>Exile</div>
+        <div class="pile-box exile-pile">
+          <div class="pile-tag">Exile</div>
           <div class="pile-num">${p.exile.length}</div>
         </div>
       </div>
@@ -1457,9 +1464,13 @@ function render(): void {
     <!-- Left Controls & Battle Log -->
     <div class="left-panel">
       ${onlineStatusHtml}
-      <div class="turn-status">
-        <div class="turn-player">เทิร์น ${state.turn} · ${escapeHtml(activeP.name.split(' ')[0])}</div>
-        <div class="phase-name">${state.phase} Phase</div>
+      <div class="turn-status ${state.phase === 'Mulligan' ? 'turn-mulligan' : state.activePlayer === viewingSide ? 'turn-mine' : 'turn-opp'}">
+        <div class="turn-header-row">
+          <span class="turn-kicker">${state.phase === 'Mulligan' ? 'PREPARATION' : state.activePlayer === viewingSide ? 'YOUR TURN' : 'ENEMY TURN'}</span>
+          <span class="turn-num">${state.turn}</span>
+        </div>
+        <div class="phase-name">${state.phase.toUpperCase()}</div>
+        <div class="turn-player">${escapeHtml(activeP.name.split(' ')[0])}</div>
       </div>
       <button class="btn btn-primary" data-action="next-phase" ${phaseBtnDisabled ? 'disabled' : ''}>
         ${phaseBtnLabel}
@@ -1482,9 +1493,28 @@ function render(): void {
     <!-- Center 2.5D Tilted Tabletop -->
     <div class="arena-wrapper">
       <div class="tabletop-mat">
+        <svg class="mat-circuits" viewBox="0 0 860 560" preserveAspectRatio="none" aria-hidden="true">
+          <g stroke="rgba(56, 189, 248, 0.34)" stroke-width="1.6" fill="none">
+            <path d="M 145 140 L 245 140 L 270 115 L 430 115 L 590 115 L 615 140 L 715 140" />
+            <path d="M 145 420 L 245 420 L 270 445 L 430 445 L 590 445 L 615 420 L 715 420" />
+            <path d="M 210 280 L 365 280 M 495 280 L 650 280" stroke="rgba(125, 211, 252, 0.45)" stroke-width="2" />
+            <path d="M 320 140 L 320 220 L 390 220 M 540 140 L 540 220 L 470 220" />
+            <path d="M 320 420 L 320 340 L 390 340 M 540 420 L 540 340 L 470 340" />
+          </g>
+          <g fill="rgba(125, 211, 252, 0.65)">
+            <circle cx="245" cy="140" r="3" /><circle cx="615" cy="140" r="3" />
+            <circle cx="245" cy="420" r="3" /><circle cx="615" cy="420" r="3" />
+            <circle cx="320" cy="220" r="2.8" /><circle cx="540" cy="220" r="2.8" />
+            <circle cx="320" cy="340" r="2.8" /><circle cx="540" cy="340" r="2.8" />
+          </g>
+        </svg>
         ${renderBoardHalf(topP, false)}
         <div class="mat-divider">
-          <div class="phase-pill-center">EXCARD · ${state.phase.toUpperCase()}</div>
+          <div class="phase-pill-center">
+            <span class="phase-pill-gem">◆</span>
+            <span>EXCARD · ${state.phase.toUpperCase()}</span>
+            <span class="phase-pill-gem">◆</span>
+          </div>
         </div>
         ${renderBoardHalf(bottomP, true)}
       </div>

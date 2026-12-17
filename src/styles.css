@@ -1,16 +1,18 @@
 :root {
-  --bg-dark: #151c28;
-  --bg-deep: #0e141f;
-  --mat-bg: linear-gradient(180deg, #364152 0%, #2b3545 50%, #313c4e 100%);
-  --slot-bg: rgba(112, 152, 196, 0.22);
-  --slot-border: rgba(154, 192, 232, 0.42);
-  --gold: #e4c07a;
-  --gold-bright: #ffe19c;
-  --soul-blue: #46c8ff;
-  --power-red: #e0283d;
-  --hp-green: #22b84a;
-  --text-main: #eef3fb;
-  --text-muted: #9eb0c9;
+  --bg-dark: #0f1328;
+  --bg-deep: #070a18;
+  --mat-bg: radial-gradient(ellipse at 50% 50%, #302b63 0%, #1f1b4d 48%, #121134 100%);
+  --slot-bg: rgba(15, 23, 52, 0.42);
+  --slot-border: rgba(148, 197, 255, 0.36);
+  --gold: #f0c96e;
+  --gold-bright: #ffea9f;
+  --soul-blue: #38d6ff;
+  --neon-pink: #f43f5e;
+  --neon-cyan: #22d3ee;
+  --power-red: #e11d48;
+  --hp-green: #16a34a;
+  --text-main: #f1f5ff;
+  --text-muted: #9aa8cc;
 }
 
 * {
@@ -25,7 +27,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 35%, #233044 0%, #121824 70%, #0b0f17 100%);
+  background: radial-gradient(circle at 50% 35%, #1d1a4b 0%, #0d1028 65%, #060814 100%);
   color: var(--text-main);
   font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
 }
@@ -2470,6 +2472,423 @@ body {
   50% {
     box-shadow: 0 0 18px rgba(253, 224, 71, 0.95);
   }
+}
+
+/* =====================================================================
+   DEAR DAYS 2-INSPIRED VISUAL POLISH (KEEPS EXCARD 3-1-3 LAYOUT INTACT)
+   ===================================================================== */
+
+/* 1. Ornate Indigo-Violet Playmat + Geometric Pattern + Holographic Circuits */
+.tabletop-mat {
+  background-color: #1a1842;
+  background-image:
+    radial-gradient(ellipse at 50% 50%, rgba(79, 70, 229, 0.34) 0%, rgba(17, 17, 52, 0.65) 70%, rgba(8, 10, 28, 0.88) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cg fill='none' stroke='%23818cf8' stroke-opacity='0.14' stroke-width='1.1'%3E%3Cpath d='M0 22 L22 0 L44 22 L22 44 Z'/%3E%3Cpath d='M11 11 L33 11 L33 33 L11 33 Z'/%3E%3Ccircle cx='22' cy='22' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  border: 2px solid rgba(125, 211, 252, 0.55);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.82),
+    0 0 38px rgba(56, 189, 248, 0.18),
+    inset 0 0 48px rgba(15, 12, 48, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.mat-circuits {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.55));
+}
+
+.tabletop-mat > .board-half,
+.tabletop-mat > .mat-divider {
+  position: relative;
+  z-index: 1;
+}
+
+.mat-divider {
+  height: 2px;
+  margin: 12px 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.55) 18%,
+    rgba(255, 234, 159, 0.95) 50%,
+    rgba(56, 189, 248, 0.55) 82%,
+    transparent 100%
+  );
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+}
+
+.phase-pill-center {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 20px;
+  background: linear-gradient(180deg, #1b224a 0%, #0c1028 100%);
+  border: 1.5px solid var(--gold);
+  box-shadow:
+    0 0 18px rgba(56, 189, 248, 0.5),
+    0 4px 16px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  font-family: 'Cinzel', 'Noto Sans Thai', serif;
+  letter-spacing: 1.4px;
+}
+
+.phase-pill-gem {
+  color: var(--neon-cyan);
+  font-size: 10px;
+  text-shadow: 0 0 8px var(--neon-cyan);
+}
+
+/* 2. Glowing Holographic Magic-Circle Slots */
+.slot {
+  background: linear-gradient(180deg, rgba(16, 22, 54, 0.58), rgba(9, 13, 34, 0.74));
+  border: 1.5px solid rgba(148, 197, 255, 0.34);
+  box-shadow:
+    inset 0 0 18px rgba(15, 23, 62, 0.72),
+    0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.slot.front-slot {
+  border-color: rgba(251, 146, 60, 0.42);
+}
+
+.slot.back-slot {
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
+.slot-crest {
+  position: absolute;
+  width: 66px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.slot-crest-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid currentColor;
+  box-shadow:
+    0 0 14px currentColor,
+    inset 0 0 12px currentColor;
+}
+
+.slot-crest-ring::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(255, 255, 255, 0.7);
+}
+
+.slot-crest-ring::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  opacity: 0.45;
+}
+
+.slot-crest-core {
+  font-size: 18px;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 0 0 10px currentColor;
+}
+
+.slot-crest.crest-front {
+  color: #fb7185;
+}
+
+.slot-crest.crest-back {
+  color: #38bdf8;
+}
+
+.slot-label {
+  position: absolute;
+  bottom: 4px;
+  right: 7px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: rgba(226, 232, 240, 0.62);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+/* Radiant Core Ring for Leader Slot */
+.slot.leader-slot {
+  border: 2px solid var(--gold);
+  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.24) 0%, rgba(30, 27, 75, 0.68) 72%);
+  box-shadow:
+    0 0 22px rgba(56, 189, 248, 0.38),
+    inset 0 0 22px rgba(240, 201, 110, 0.22);
+}
+
+/* Ready-to-attack glowing chevron indicator (Dear Days style) */
+.slot.highlight-attack {
+  border-color: #fde047;
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.9), inset 0 0 16px rgba(250, 204, 21, 0.35);
+}
+
+.slot.highlight-attack::after {
+  content: '▼';
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  font-size: 13px;
+  color: #fde047;
+  text-shadow: 0 0 10px #f59e0b, 0 2px 4px #000;
+  pointer-events: none;
+  animation: ddReadyBob 1.1s ease-in-out infinite;
+}
+
+@keyframes ddReadyBob {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -4px); }
+}
+
+/* 3. Sharp Metallic-Bevel Side Zones (Deck / Grave / Exile / Damage / Soul) */
+.pile-box {
+  background: linear-gradient(165deg, rgba(22, 30, 62, 0.92), rgba(9, 13, 28, 0.96));
+  border: 1.5px solid rgba(186, 212, 245, 0.48);
+  border-radius: 7px;
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  padding: 5px 2px;
+}
+
+.pile-box.deck-pile {
+  background: linear-gradient(155deg, #172554 0%, #09112b 70%, #020617 100%);
+  border-color: rgba(125, 211, 252, 0.72);
+  box-shadow:
+    2px 2px 0 rgba(56, 189, 248, 0.45),
+    4px 4px 0 rgba(15, 23, 42, 0.9),
+    0 6px 14px rgba(0, 0, 0, 0.65);
+}
+
+.pile-box.grave-pile {
+  border-color: rgba(192, 132, 252, 0.55);
+}
+
+.pile-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  color: #cbd5e1;
+}
+
+.pile-box .pile-num {
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 10px rgba(56, 189, 248, 0.45);
+}
+
+.soul-pill {
+  background: linear-gradient(110deg, rgba(8, 47, 73, 0.92) 0%, rgba(23, 37, 84, 0.95) 100%);
+  border: 1.5px solid var(--soul-blue);
+  box-shadow:
+    0 0 14px rgba(56, 214, 255, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  border-radius: 7px;
+}
+
+.damage-zone {
+  background: linear-gradient(170deg, rgba(24, 18, 48, 0.85), rgba(10, 12, 28, 0.92));
+  border: 1.5px solid rgba(244, 63, 94, 0.55);
+  box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.55);
+}
+
+/* 4. High-Contrast Anime-TCG Stat Badges on Cards */
+.card-mini {
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.75);
+}
+
+.stat-hex-power {
+  background: linear-gradient(180deg, #f43f5e 0%, #9f1239 100%);
+  border: 1.5px solid #fde68a;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+.stat-shield-hp {
+  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+  border: 1.5px solid #fde68a;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+.stat-bp {
+  background: linear-gradient(180deg, #1e293b 0%, #020617 100%);
+  border: 1px solid var(--gold);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+/* 5. Cyber-Anime Turn/Phase Ribbon & Portraits */
+.turn-status {
+  position: relative;
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: 8px 14px 8px 8px;
+  background: linear-gradient(115deg, rgba(11, 18, 44, 0.96) 0%, rgba(28, 36, 82, 0.92) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  border-left: 5px solid var(--neon-cyan);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.65),
+    0 0 16px rgba(56, 189, 248, 0.28);
+  overflow: hidden;
+}
+
+.turn-status::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--neon-cyan), #f43f5e, transparent);
+}
+
+.turn-status.turn-opp {
+  border-color: rgba(244, 63, 94, 0.72);
+  border-left-color: #f43f5e;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.65),
+    0 0 16px rgba(244, 63, 94, 0.32);
+}
+
+.turn-status.turn-mulligan {
+  border-color: rgba(250, 204, 21, 0.75);
+  border-left-color: #fde047;
+}
+
+.turn-header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.turn-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #93c5fd;
+}
+
+.turn-status.turn-opp .turn-kicker {
+  color: #fda4af;
+}
+
+.turn-num {
+  font-family: 'Cinzel', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+}
+
+.turn-status .phase-name {
+  font-size: 18px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 1.2px;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 12px rgba(56, 189, 248, 0.6);
+  margin-top: 1px;
+}
+
+.turn-status .turn-player {
+  font-size: 11px;
+  color: var(--gold-bright);
+  margin-top: 2px;
+}
+
+.portrait-box {
+  border: 2px solid var(--gold);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.75),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.portrait-box.active-turn {
+  border-color: var(--neon-cyan);
+  box-shadow:
+    0 0 20px rgba(34, 211, 238, 0.75),
+    0 8px 22px rgba(0, 0, 0, 0.8);
+}
+
+/* 6. Sleek Dark-Navy Metallic HUD Buttons & Panels */
+.btn {
+  background: linear-gradient(180deg, #1f2948 0%, #111830 100%);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  border-bottom: 2px solid rgba(148, 163, 184, 0.6);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.btn:hover:not(:disabled) {
+  border-color: #7dd3fc;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6), 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #0284c7 0%, #075985 100%);
+  color: #ffffff;
+  border-color: #38bdf8;
+  border-bottom-color: #7dd3fc;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.btn-gold {
+  background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+  color: #fffbeb;
+  border-color: #fbbf24;
+  border-bottom-color: #fde68a;
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.btn-danger {
+  background: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
+  color: #ffffff;
+  border-color: #fb7185;
+  border-bottom-color: #fecdd3;
+}
+
+.btn-toggle.on {
+  background: linear-gradient(180deg, #059669 0%, #065f46 100%);
+  color: #ecfdf5;
+  border-color: #34d399;
+  border-bottom-color: #6ee7b7;
+}
+
+.log-box,
+.zoom-panel {
+  background: linear-gradient(180deg, rgba(11, 16, 36, 0.9), rgba(7, 10, 24, 0.94));
+  border: 1.5px solid rgba(125, 211, 252, 0.35);
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.55);
+}
+
+.zoom-panel {
+  border-color: rgba(240, 201, 110, 0.55);
+}
+
+.hand-card.playable {
+  border-color: #34d399;
+  box-shadow: 0 0 16px rgba(52, 211, 153, 0.75), 0 8px 18px rgba(0, 0, 0, 0.65);
 }
 
 

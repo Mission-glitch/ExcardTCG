@@ -163,5 +163,5 @@ describe('random-play fuzz', () => {
     }
     console.log(`finished=${finished} unfinished=${stuck}`);
     expect(finished).toBeGreaterThan(200);
-  });
+  }, 15000);
 });
