@@ -3,17 +3,22 @@ import { initAmbientBackground } from './bg3d';
 import {
   animateCardDiscard,
   animateCardDraw,
+  animateUnitAwaken,
   animateUnitDestroy,
   animateUnitSummon,
+  cancelPhaseSequence,
   clearCutInQueue,
   enqueueCutIn,
   isFastMode,
   isSoundEnabled,
+  PhaseStep,
+  playPhaseSequence,
   playSfx,
   pulseZone,
   setFastMode,
   shakeArena,
   skipCurrentCutIn,
+  skipPhaseStep,
   spawnAttackBeam,
   spawnBurstAt,
   spawnExcardCinematic,
@@ -453,21 +458,160 @@ function renderWithVfx(prev: GameState): void {
       }
     }
 
-    // 6. Newly drawn cards (3D arc flip from Deck -> Hand with stagger)
-    drawnCards.forEach(({ pid, card }, idx) => {
-      const def = getCardDef(card.defId);
-      const meta = FACTOR_META[def.factor];
-      const delayMs = idx * 95;
-      setTimeout(() => playSfx('draw'), Math.round(delayMs * (isFastMode() ? 0.55 : 1)));
-      animateCardDraw({
-        deckSelector: `[data-deck-zone="${pid}"]`,
-        targetSelector: `[data-hand-uid="${card.uid}"]`,
-        accentColor: def.accentColor,
-        icon: meta.icon,
-        name: def.name,
-        delayMs,
+    // 6. Phase & Turn Transition Sequencer (slow cinematic phase breakdown)
+    const turnChanged = next.turn > prev.turn;
+    const phaseChanged = !turnChanged && prev.phase !== next.phase;
+
+    const playDrawAnims = (list: { pid: PlayerId; card: CardInstance }[]) => {
+      list.forEach(({ pid, card }, idx) => {
+        const def = getCardDef(card.defId);
+        const meta = FACTOR_META[def.factor];
+        const delayMs = idx * 140;
+        setTimeout(() => playSfx('draw'), Math.round(delayMs * (isFastMode() ? 0.55 : 1)));
+        animateCardDraw({
+          deckSelector: `[data-deck-zone="${pid}"]`,
+          targetSelector: `[data-hand-uid="${card.uid}"]`,
+          accentColor: def.accentColor,
+          icon: meta.icon,
+          name: def.name,
+          delayMs,
+        });
       });
-    });
+    };
+
+    if (turnChanged) {
+      const prevOwner = prev.activePlayer;
+      const nextOwner = next.activePlayer;
+      const prevName = escapeHtml(prev.players[prevOwner].name.split(' ')[0]);
+      const nextName = escapeHtml(next.players[nextOwner].name.split(' ')[0]);
+      const prevSoulLost = prev.players[prevOwner].soulPool;
+      const falsionNow = isFalsion(next.players[nextOwner]);
+
+      const awakenedSlots = ALL_SLOTS.filter(
+        (s) => prev.players[nextOwner].board[s]?.rested && !next.players[nextOwner].board[s]?.rested
+      );
+      const turnDraws = drawnCards.filter((d) => d.pid === nextOwner);
+      const otherDraws = drawnCards.filter((d) => d.pid !== nextOwner);
+      if (otherDraws.length > 0) playDrawAnims(otherDraws);
+
+      // Hold the newly drawn turn cards invisible until Draw Phase banner arrives
+      const heldEls: HTMLElement[] = [];
+      for (const { card } of turnDraws) {
+        const el = document.querySelector<HTMLElement>(`[data-hand-uid="${card.uid}"]`);
+        if (el) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          heldEls.push(el);
+        }
+      }
+
+      const steps: PhaseStep[] = [
+        {
+          kicker: `TURN ${prev.turn} · ${prevName}`,
+          title: 'END PHASE',
+          detail:
+            prevSoulLost > 0
+              ? `จบเทิร์น · พูล Soul ที่เหลือ (${prevSoulLost} ◆) หายไป`
+              : 'จบเทิร์น · ล้างบัฟชั่วคราวและพูล Soul',
+          icon: '🌙',
+          color: '#a78bfa',
+          durationMs: 1350,
+          sfx: 'phase',
+          onStart: () => {
+            if (prevSoulLost > 0) {
+              const sSel = `[data-soul-zone="${prevOwner}"]`;
+              pulseZone(sSel, '#a78bfa');
+              spawnFloatingTextAt(sSel, `-${prevSoulLost} Soul หายไป`, '#c4b5fd');
+            }
+          },
+        },
+        {
+          kicker: `TURN ${next.turn} · ${nextName}`,
+          title: 'BEGINNING PHASE',
+          detail: 'ความสามารถ "เมื่อเริ่มเทิร์น" ทำงาน (ไม่มีเอฟเฟค → ข้าม)',
+          icon: '✨',
+          color: '#818cf8',
+          durationMs: 950,
+        },
+        {
+          kicker: `TURN ${next.turn} · ${nextName}`,
+          title: 'AWAKENING PHASE',
+          detail:
+            awakenedSlots.length > 0
+              ? `ยูนิตที่นอนอยู่ ${awakenedSlots.length} ตัว ตั้งขึ้นพร้อมสู้!`
+              : 'ยูนิตทุกตัวตั้งพร้อมสู้อยู่แล้ว',
+          icon: '🌅',
+          color: '#38bdf8',
+          durationMs: 1400,
+          sfx: awakenedSlots.length > 0 ? 'awaken' : 'phase',
+          onStart: () => {
+            for (const s of awakenedSlots) {
+              animateUnitAwaken(`[data-slot-id="${nextOwner}:${s}"]`);
+            }
+          },
+        },
+        {
+          kicker: `TURN ${next.turn} · ${nextName}`,
+          title: 'DRAW PHASE',
+          detail: `จั่วการ์ด ${turnDraws.length} ใบ${falsionNow ? ' (🔥 สถานะ Falsion จั่วเพิ่ม +1!)' : ''}`,
+          icon: '🃏',
+          color: '#fbbf24',
+          durationMs: 1550,
+          sfx: 'phase',
+          onStart: () => {
+            playDrawAnims(turnDraws);
+          },
+        },
+        {
+          kicker: `TURN ${next.turn} · ${nextName}`,
+          title: 'SHOWDOWN PHASE',
+          detail: 'เล่นการ์ดได้ (ยูนิต, เวทปกติ, เวท Quick, Domain) และทิ้งการ์ดรับ Soul',
+          icon: '✦',
+          color: '#34d399',
+          durationMs: 1350,
+          sfx: 'phase',
+        },
+      ];
+
+      playPhaseSequence(steps, () => {
+        for (const el of heldEls) {
+          el.style.opacity = '';
+          el.style.pointerEvents = '';
+        }
+      });
+    } else {
+      // Normal non-turn-change draws (e.g., Mulligan, Spell draw, Leader skill draw)
+      playDrawAnims(drawnCards);
+
+      if (phaseChanged) {
+        const curName = escapeHtml(next.players[next.activePlayer].name.split(' ')[0]);
+        if (next.phase === 'Battle') {
+          playPhaseSequence([
+            {
+              kicker: `TURN ${next.turn} · ${curName}`,
+              title: 'BATTLE PHASE',
+              detail: 'โจมตีและตั้งรับ · เล่นการ์ดไม่ได้ ยกเว้นเวท Quick หรือการ์ดที่ระบุ',
+              icon: '⚔',
+              color: '#f43f5e',
+              durationMs: 1450,
+              sfx: 'phase',
+            },
+          ]);
+        } else if (next.phase === 'Showdown') {
+          playPhaseSequence([
+            {
+              kicker: `TURN ${next.turn} · ${curName}`,
+              title: 'SHOWDOWN PHASE',
+              detail: 'เริ่มเกม! เล่นการ์ดได้ (ยูนิต, เวทปกติ, เวท Quick, Domain)',
+              icon: '✦',
+              color: '#34d399',
+              durationMs: 1450,
+              sfx: 'phase',
+            },
+          ]);
+        }
+      }
+    }
 
     // 7. Attack beam declared
     if (!prev.combat && next.combat) {
@@ -1703,6 +1847,7 @@ document.addEventListener('click', (e) => {
       mulliganSelected.clear();
       hoveredCard = null;
       clearCutInQueue();
+      cancelPhaseSequence();
       newlyDrawnUids.clear();
       newlySummonedSlots.clear();
       render();
@@ -1711,6 +1856,7 @@ document.addEventListener('click', (e) => {
       if (mode === 'online') return;
       performUndo();
       clearCutInQueue();
+      cancelPhaseSequence();
       newlyDrawnUids.clear();
       newlySummonedSlots.clear();
       render();
@@ -2075,7 +2221,9 @@ document.addEventListener('keydown', (e) => {
       dispatchAction({ type: 'cancel-choice' }, state.pendingChoice!.actor);
     }
   } else if (e.key === ' ') {
-    skipCurrentCutIn();
+    if (!skipPhaseStep()) {
+      skipCurrentCutIn();
+    }
   } else if (mode === 'practice' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     performUndo();

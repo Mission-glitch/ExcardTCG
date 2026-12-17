@@ -11,7 +11,9 @@ export type SfxKind =
   | 'discard'
   | 'intercept'
   | 'excard'
-  | 'excard_revert';
+  | 'excard_revert'
+  | 'phase'
+  | 'awaken';
 
 let audioCtx: AudioContext | null = null;
 let soundEnabled = true;
@@ -162,6 +164,17 @@ export function playSfx(kind: SfxKind): void {
       tone('sine', 784, 392, 0.55, 0.08, 0);
       tone('triangle', 659.2, 329.6, 0.65, 0.07, 0.1);
       tone('sine', 523.2, 220, 0.85, 0.08, 0.2);
+      break;
+    case 'phase':
+      // Sleek cyber-anime phase banner swoosh + harmonic chime
+      noise(0.14, 0.08, 1900, 0);
+      tone('triangle', 330, 660, 0.16, 0.065, 0.02);
+      tone('sine', 660, 990, 0.22, 0.055, 0.08);
+      break;
+    case 'awaken':
+      // Rising crystalline stand-up shimmer
+      tone('sine', 440, 880, 0.2, 0.06, 0);
+      tone('triangle', 554.4, 1108.7, 0.24, 0.055, 0.06);
       break;
   }
 }
@@ -1156,4 +1169,138 @@ function playNextCutIn(): void {
     }
     playNextCutIn();
   }, duration);
+}
+
+// ===== SLOW CINEMATIC PHASE TRANSITION SEQUENCER =====
+
+export interface PhaseStep {
+  kicker: string;
+  title: string;
+  detail: string;
+  icon: string;
+  color: string;
+  durationMs?: number;
+  sfx?: SfxKind;
+  onStart?: () => void;
+}
+
+let phaseQueue: PhaseStep[] = [];
+let phaseCleanupFns: Array<() => void> = [];
+let activePhaseEl: HTMLElement | null = null;
+let activePhaseTimer: number | null = null;
+
+export function isPhaseSequenceActive(): boolean {
+  return activePhaseEl !== null || phaseQueue.length > 0;
+}
+
+export function animateUnitAwaken(slotSelector: string): void {
+  const slotEl = document.querySelector<HTMLElement>(slotSelector);
+  if (!slotEl) return;
+  const card = slotEl.querySelector<HTMLElement>('.card-mini');
+  if (card) {
+    card.classList.remove('card-awaken-anim');
+    void card.offsetWidth;
+    card.classList.add('card-awaken-anim');
+    setTimeout(() => card.classList.remove('card-awaken-anim'), 720);
+  }
+  const rect = slotEl.getBoundingClientRect();
+  if (rect.width > 0 || rect.height > 0) {
+    spawnBurstAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, '#38bdf8', 10, 1.35);
+  }
+}
+
+export function cancelPhaseSequence(): void {
+  phaseQueue = [];
+  if (activePhaseTimer !== null) {
+    clearTimeout(activePhaseTimer);
+    activePhaseTimer = null;
+  }
+  if (activePhaseEl) {
+    activePhaseEl.remove();
+    activePhaseEl = null;
+  }
+  for (const fn of phaseCleanupFns.splice(0)) {
+    try {
+      fn();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function skipPhaseStep(): boolean {
+  if (!activePhaseEl && phaseQueue.length === 0) return false;
+  if (activePhaseTimer !== null) {
+    clearTimeout(activePhaseTimer);
+    activePhaseTimer = null;
+  }
+  if (activePhaseEl) {
+    activePhaseEl.remove();
+    activePhaseEl = null;
+  }
+  // Advance immediately to the next step (or finish & run cleanups)
+  runNextPhaseStep();
+  return true;
+}
+
+export function playPhaseSequence(steps: PhaseStep[], onCleanup?: () => void): void {
+  cancelPhaseSequence();
+  if (steps.length === 0) {
+    onCleanup?.();
+    return;
+  }
+  if (onCleanup) phaseCleanupFns.push(onCleanup);
+  phaseQueue = [...steps];
+  runNextPhaseStep();
+}
+
+function runNextPhaseStep(): void {
+  const step = phaseQueue.shift();
+  if (!step) {
+    for (const fn of phaseCleanupFns.splice(0)) {
+      try {
+        fn();
+      } catch {
+        /* ignore */
+      }
+    }
+    return;
+  }
+
+  const layer = getVfxLayer();
+  const dur = Math.round((step.durationMs ?? 1250) * speedScale());
+
+  if (step.sfx) playSfx(step.sfx);
+  try {
+    step.onStart?.();
+  } catch {
+    /* ignore */
+  }
+
+  const banner = document.createElement('div');
+  banner.className = 'vfx-phase-banner';
+  banner.style.setProperty('--ph-color', step.color);
+  banner.style.setProperty('--ph-dur', `${dur}ms`);
+  banner.innerHTML = `
+    <div class="vfx-phase-stripe"></div>
+    <div class="vfx-phase-inner">
+      <div class="vfx-phase-icon">${step.icon}</div>
+      <div class="vfx-phase-text">
+        <div class="vfx-phase-kicker">${step.kicker}</div>
+        <div class="vfx-phase-title">${step.title}</div>
+        <div class="vfx-phase-detail">${step.detail}</div>
+      </div>
+    </div>
+    <div class="vfx-phase-progress"></div>
+    <div class="vfx-phase-hint">กด Space เพื่อข้ามไปขั้นถัดไป</div>
+  `;
+  layer.appendChild(banner);
+  activePhaseEl = banner;
+
+  activePhaseTimer = window.setTimeout(() => {
+    banner.remove();
+    activePhaseEl = null;
+    activePhaseTimer = null;
+    runNextPhaseStep();
+  }, dur);
 }
