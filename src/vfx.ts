@@ -1,5 +1,9 @@
-// Lightweight 60fps DOM/SVG VFX + Procedural Web Audio SFX
+// Lightweight 60fps DOM/SVG VFX (SFX delegated to ./sfx)
 import { uiIcon } from './icons';
+import { isSoundEnabled, playSfx, SfxKind, toggleSound } from './sfx';
+
+export { isSoundEnabled, playSfx, toggleSound };
+export type { SfxKind };
 
 function escapeVfxText(s: string): string {
   return s
@@ -9,35 +13,7 @@ function escapeVfxText(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export type SfxKind =
-  | 'summon'
-  | 'spell'
-  | 'attack'
-  | 'destroy'
-  | 'damage'
-  | 'trigger'
-  | 'draw'
-  | 'discard'
-  | 'intercept'
-  | 'excard'
-  | 'excard_revert'
-  | 'phase'
-  | 'awaken'
-  | 'vengeance'
-  | 'vengeance_impale';
-
-let audioCtx: AudioContext | null = null;
-let soundEnabled = true;
 let fastMode = false;
-
-export function isSoundEnabled(): boolean {
-  return soundEnabled;
-}
-
-export function toggleSound(): boolean {
-  soundEnabled = !soundEnabled;
-  return soundEnabled;
-}
 
 export function isFastMode(): boolean {
   return fastMode;
@@ -50,159 +26,6 @@ export function toggleFastMode(): boolean {
 
 export function setFastMode(v: boolean): void {
   fastMode = v;
-}
-
-function getAudioCtx(): AudioContext | null {
-  if (!soundEnabled) return null;
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return null;
-    audioCtx = new Ctx();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
-  }
-  return audioCtx;
-}
-
-export function playSfx(kind: SfxKind): void {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-
-  const tone = (
-    type: OscillatorType,
-    startFreq: number,
-    endFreq: number,
-    dur: number,
-    gainVal: number,
-    delay = 0
-  ) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(startFreq, now + delay);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + delay + dur);
-    gain.gain.setValueAtTime(gainVal, now + delay);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now + delay);
-    osc.stop(now + delay + dur + 0.02);
-  };
-
-  const noise = (dur: number, gainVal: number, filterFreq: number, delay = 0) => {
-    const bufSize = Math.floor(ctx.sampleRate * dur);
-    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(filterFreq, now + delay);
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(gainVal, now + delay);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    src.start(now + delay);
-  };
-
-  switch (kind) {
-    case 'draw':
-      // Crisp card-flick whoosh + subtle crystalline chime
-      noise(0.12, 0.11, 2600, 0);
-      noise(0.08, 0.06, 4200, 0.05);
-      tone('triangle', 540, 880, 0.11, 0.05, 0.02);
-      tone('sine', 920, 1280, 0.12, 0.035, 0.1);
-      break;
-    case 'discard':
-      // Soul-burn vortex whoosh + shimmering harmonic soul-absorb chime
-      noise(0.18, 0.09, 1400, 0);
-      tone('sawtooth', 420, 180, 0.16, 0.045, 0);
-      tone('triangle', 660, 1180, 0.18, 0.075, 0.05);
-      tone('sine', 990, 1580, 0.22, 0.06, 0.11);
-      break;
-    case 'summon':
-      // Heavy cinematic impact slam + arcane chord shimmer
-      tone('sine', 145, 44, 0.24, 0.2, 0);
-      tone('triangle', 220, 72, 0.18, 0.14, 0.01);
-      noise(0.14, 0.11, 820, 0.02);
-      tone('triangle', 440, 660, 0.26, 0.075, 0.06);
-      tone('sine', 659.2, 987.8, 0.3, 0.055, 0.11);
-      break;
-    case 'spell':
-      tone('sine', 520, 1240, 0.26, 0.08);
-      tone('triangle', 780, 1560, 0.22, 0.05, 0.06);
-      break;
-    case 'attack':
-      noise(0.14, 0.14, 1500);
-      tone('sawtooth', 320, 95, 0.18, 0.11, 0.04);
-      break;
-    case 'intercept':
-      tone('triangle', 260, 420, 0.12, 0.12);
-      tone('sine', 580, 390, 0.16, 0.08, 0.04);
-      break;
-    case 'destroy':
-      // Sharp crimson slash + shatter crunch + deep sub-bass boom
-      noise(0.09, 0.16, 3600, 0);
-      tone('sawtooth', 880, 220, 0.1, 0.09, 0);
-      noise(0.28, 0.2, 720, 0.06);
-      tone('sawtooth', 190, 38, 0.34, 0.16, 0.06);
-      tone('triangle', 110, 32, 0.36, 0.14, 0.08);
-      break;
-    case 'damage':
-      tone('sawtooth', 140, 48, 0.24, 0.16);
-      noise(0.18, 0.14, 900);
-      break;
-    case 'trigger':
-      tone('triangle', 523, 523, 0.15, 0.09, 0);
-      tone('triangle', 659, 659, 0.15, 0.09, 0.07);
-      tone('triangle', 784, 1046, 0.28, 0.1, 0.14);
-      break;
-    case 'excard':
-      // Grand, longer (~1.35s) multi-voice fanfare chord
-      tone('sawtooth', 196, 392, 0.9, 0.08, 0);
-      tone('triangle', 261.6, 523.2, 1.0, 0.09, 0.08);
-      tone('triangle', 329.6, 659.2, 1.05, 0.08, 0.16);
-      tone('sine', 392, 784, 1.15, 0.09, 0.24);
-      tone('sine', 523.2, 1046.5, 1.25, 0.08, 0.34);
-      break;
-    case 'excard_revert':
-      // Cool descending crystalline power-down chime
-      tone('sine', 784, 392, 0.55, 0.08, 0);
-      tone('triangle', 659.2, 329.6, 0.65, 0.07, 0.1);
-      tone('sine', 523.2, 220, 0.85, 0.08, 0.2);
-      break;
-    case 'phase':
-      // Sleek cyber-anime phase banner swoosh + harmonic chime
-      noise(0.14, 0.08, 1900, 0);
-      tone('triangle', 330, 660, 0.16, 0.065, 0.02);
-      tone('sine', 660, 990, 0.22, 0.055, 0.08);
-      break;
-    case 'awaken':
-      // Rising crystalline stand-up shimmer
-      tone('sine', 440, 880, 0.2, 0.06, 0);
-      tone('triangle', 554.4, 1108.7, 0.24, 0.055, 0.06);
-      break;
-    case 'vengeance':
-      // Dramatic ominous Vengeance Trigger reveal + metallic unsheathe
-      tone('sawtooth', 220, 146.8, 0.55, 0.08, 0);
-      tone('triangle', 329.6, 220, 0.6, 0.075, 0.08);
-      noise(0.22, 0.12, 3400, 0.14);
-      tone('sine', 880, 1320, 0.26, 0.06, 0.18);
-      break;
-    case 'vengeance_impale':
-      // Giant sword plunging & shattering impact!
-      noise(0.14, 0.2, 4200, 0);
-      tone('sawtooth', 740, 110, 0.18, 0.14, 0);
-      tone('sine', 120, 32, 0.55, 0.24, 0.05);
-      noise(0.36, 0.22, 620, 0.06);
-      tone('triangle', 520, 180, 0.42, 0.09, 0.08);
-      break;
-  }
 }
 
 // ===== DOM VFX LAYER =====

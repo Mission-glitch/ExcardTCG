@@ -2066,6 +2066,31 @@ document.addEventListener('input', (e) => {
   }
 });
 
+// Subtle tactile UI click for menu, lobby, modal, and toggle controls
+const UI_CLICK_ACTIONS = new Set([
+  'inspect-zone',
+  'close-zone-modal',
+  'go-practice',
+  'go-lobby',
+  'back-menu',
+  'pick-deck',
+  'create-room',
+  'join-room',
+  'copy-code',
+  'cancel-room',
+  'leave-online',
+  'toggle-mulligan',
+  'clear-mulligan',
+  'restart',
+  'undo',
+  'switch-side',
+  'toggle-autoswitch',
+  'toggle-sync',
+  'toggle-speed',
+  'select-attacker',
+  'cancel-attack',
+]);
+
 // Event delegation
 document.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -2098,6 +2123,10 @@ document.addEventListener('click', (e) => {
   const player = Number(target.dataset.player) as PlayerId;
   const uid = target.dataset.uid ?? '';
   const slot = target.dataset.slot as SlotKey | 'leader';
+
+  if (UI_CLICK_ACTIONS.has(action)) {
+    playSfx('ui_click');
+  }
 
   switch (action) {
     // ===== ZONE INSPECTOR MODAL =====
@@ -2238,7 +2267,7 @@ document.addEventListener('click', (e) => {
       render();
       return;
     case 'toggle-sound':
-      toggleSound();
+      if (toggleSound()) playSfx('ui_click');
       render();
       return;
     case 'toggle-speed':
