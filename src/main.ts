@@ -1,5 +1,15 @@
 import './styles.css';
 import { initAmbientBackground } from './bg3d';
+import {
+  isSoundEnabled,
+  playSfx,
+  shakeArena,
+  spawnAttackBeam,
+  spawnBurstAt,
+  spawnCenterToast,
+  spawnFloatingTextAt,
+  toggleSound,
+} from './vfx';
 import { FACTOR_META, getCardDef, ILLUSIA_DECK, KROV_DECK } from '../shared/cards';
 import {
   advancePhase,
@@ -30,6 +40,7 @@ import {
   useLeaderSkill,
 } from '../shared/engine';
 import {
+  ALL_SLOTS,
   BACK_SLOTS,
   CardDef,
   CardInstance,
@@ -63,6 +74,115 @@ function performUndo(): void {
   selectedAttackForceSync = null;
   contextMenu = null;
   syncAutoView();
+}
+
+let newlyDrawnUids = new Set<string>();
+let newlySummonedSlots = new Set<string>();
+
+function renderWithVfx(prev: GameState): void {
+  newlyDrawnUids.clear();
+  newlySummonedSlots.clear();
+
+  for (const pid of [0, 1] as PlayerId[]) {
+    const prevHandUids = new Set(prev.players[pid].hand.map((c) => c.uid));
+    for (const c of state.players[pid].hand) {
+      if (!prevHandUids.has(c.uid)) newlyDrawnUids.add(c.uid);
+    }
+    for (const s of ALL_SLOTS) {
+      if (!prev.players[pid].board[s] && state.players[pid].board[s]) {
+        newlySummonedSlots.add(`${pid}:${s}`);
+      }
+    }
+  }
+
+  render();
+
+  const next = state;
+  requestAnimationFrame(() => {
+    let playedDraw = false;
+
+    for (const pid of [0, 1] as PlayerId[]) {
+      const pPrev = prev.players[pid];
+      const pNext = next.players[pid];
+
+      // 1. Excard flip
+      if (!pPrev.leader.excarded && pNext.leader.excarded) {
+        const lDef = getCardDef(pNext.leader.defId);
+        playSfx('excard');
+        spawnBurstAt(`[data-slot-id="${pid}:leader"]`, '#e879f9', 24, 2.3);
+        spawnCenterToast('★ EXCARD! ★', lDef.exName ?? lDef.name, '#e879f9');
+        shakeArena();
+      }
+
+      // 2. Board summon & destroy
+      for (const s of ALL_SLOTS) {
+        const oldC = pPrev.board[s];
+        const newC = pNext.board[s];
+        const sel = `[data-slot-id="${pid}:${s}"]`;
+        if (!oldC && newC) {
+          const def = getCardDef(newC.defId);
+          playSfx('summon');
+          spawnBurstAt(sel, def.accentColor, 14, 1.5);
+          spawnFloatingTextAt(sel, `✦ ${def.name}`, def.accentColor);
+        } else if (oldC && !newC) {
+          const def = getCardDef(oldC.defId);
+          playSfx('destroy');
+          spawnBurstAt(sel, '#ef4444', 18, 1.8);
+          spawnFloatingTextAt(sel, `💥 ${def.name} ถูกทำลาย!`, '#f87171');
+          shakeArena();
+        }
+      }
+
+      // 3. Spell cast
+      if (pNext.spellsCastThisTurn > pPrev.spellsCastThisTurn) {
+        playSfx('spell');
+        spawnBurstAt(`[data-slot-id="${pid}:leader"]`, '#38bdf8', 16, 1.7);
+        spawnFloatingTextAt(`[data-slot-id="${pid}:leader"]`, '✨ ร่ายเวท!', '#7dd3fc');
+      }
+
+      // 4. Soul gain (discard / SB)
+      const soulDiff = pNext.soulPool - pPrev.soulPool;
+      if (soulDiff > 0) {
+        playSfx('discard');
+        spawnBurstAt(`[data-soul-zone="${pid}"]`, '#46c8ff', 12, 1.4);
+        spawnFloatingTextAt(`[data-soul-zone="${pid}"]`, `+${soulDiff} Soul ◆`, '#46c8ff');
+      }
+
+      // 5. Damage check & Triggers
+      if (pNext.damage.length > pPrev.damage.length) {
+        const added = pNext.damage[pNext.damage.length - 1];
+        const def = getCardDef(added.defId);
+        const dmgSel = `[data-dmg-zone="${pid}"]`;
+        if (def.kind === 'trigger') {
+          playSfx('trigger');
+          spawnBurstAt(dmgSel, def.accentColor, 18, 2.0);
+          spawnCenterToast(`⚡ TRIGGER: ${def.triggerType}!`, def.name, def.accentColor);
+        } else {
+          playSfx('damage');
+          spawnBurstAt(dmgSel, '#ef4444', 14, 1.6);
+          spawnCenterToast(`⚡ ดาเมจเช็ค (${pNext.damage.length}/10)`, def.name, '#ef4444');
+          shakeArena();
+        }
+      }
+
+      // 6. Newly drawn cards
+      if (newlyDrawnUids.size > 0 && !playedDraw) {
+        playedDraw = true;
+        playSfx('draw');
+        for (const uid of newlyDrawnUids) {
+          spawnFloatingTextAt(`[data-hand-uid="${uid}"]`, '+จั่ว!', '#7dd3fc');
+        }
+      }
+    }
+
+    // 7. Attack beam declared
+    if (!prev.combat && next.combat) {
+      const fromSel = `[data-slot-id="${next.combat.attackerOwner}:${next.combat.attackerSlot}"]`;
+      const toSel = `[data-slot-id="${next.combat.targetOwner}:${next.combat.targetSlot}"]`;
+      playSfx('attack');
+      spawnAttackBeam(fromSel, toSel, '#f59e0b');
+    }
+  });
 }
 
 function isCancellableChoice(): boolean {
@@ -174,10 +294,11 @@ function renderHandCard(
 
   return `
     <div
-      class="hand-card ${isBottom ? '' : 'opp-card'} ${playable ? 'playable' : ''}"
+      class="hand-card ${isBottom ? '' : 'opp-card'} ${playable ? 'playable' : ''} ${newlyDrawnUids.has(inst.uid) ? 'card-draw-anim' : ''}"
       data-action="${isBottom ? 'play-hand' : 'noop'}"
       data-player="${p.id}"
       data-uid="${inst.uid}"
+      data-hand-uid="${inst.uid}"
       data-hover-hand="${p.id}:${inst.uid}"
     >
       <div class="hc-top">
@@ -274,7 +395,7 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
       : `<div class="card-mini-top"><span class="stat-bp">Domain</span></div>`;
 
     inner = `
-      <div class="card-mini ${inst.rested ? 'rested' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
+      <div class="card-mini ${inst.rested ? 'rested' : ''} ${newlySummonedSlots.has(`${p.id}:${slot}`) ? 'card-summon-anim' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
         ${topStats}
         <div style="text-align:center;font-size:18px;line-height:1;">${meta.icon}</div>
         <div class="card-mini-name">${escapeHtml(def.name)}</div>
@@ -283,7 +404,7 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
   }
 
   return `
-    <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="${slot}">
+    <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="${slot}" data-slot-id="${p.id}:${slot}">
       ${inner}
     </div>
   `;
@@ -323,7 +444,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
     : `<div style="position:absolute;inset:0;background:radial-gradient(circle,#475569,#0f172a);display:flex;align-items:center;justify-content:center;font-size:26px;">${ex ? '👑' : '🛡'}</div>`;
 
   return `
-    <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="leader" data-hover-leader="${p.id}">
+    <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="leader" data-slot-id="${p.id}:leader" data-hover-leader="${p.id}">
       <div class="card-mini ${p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
         ${bgHtml}
         <div class="card-mini-top">
@@ -339,7 +460,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
 function renderSideZonesLeft(p: PlayerState): string {
   return `
     <div class="side-zones">
-      <div class="soul-pill">
+      <div class="soul-pill" data-soul-zone="${p.id}">
         <span>◆ พูล Soul</span>
         <span class="soul-val">${p.soulPool}</span>
       </div>
@@ -392,7 +513,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
 
   return `
     <div class="side-zones">
-      <div class="damage-zone">
+      <div class="damage-zone" data-dmg-zone="${p.id}">
         <div class="zone-header">
           <span>โซนดาเมจ</span>
           <span style="color:${p.damage.length >= 8 ? '#ef4444' : '#fca5a5'}">${p.damage.length}/10</span>
@@ -640,6 +761,9 @@ function render(): void {
       <button class="btn btn-toggle ${autoSync ? 'on' : ''}" data-action="toggle-sync">
         Auto-Sync: ${autoSync ? 'ON' : 'OFF'}
       </button>
+      <button class="btn btn-toggle ${isSoundEnabled() ? 'on' : ''}" data-action="toggle-sound">
+        🔊 Sound: ${isSoundEnabled() ? 'ON' : 'OFF'}
+      </button>
       <button class="btn" data-action="undo" ${undoStack.length === 0 ? 'disabled' : ''}>
         ↩ ย้อนกลับ (Undo${undoStack.length > 0 ? ` ${undoStack.length}` : ''})
       </button>
@@ -720,9 +844,12 @@ document.addEventListener('click', (e) => {
     const item = contextMenu?.items[idx];
     contextMenu = null;
     if (item) {
+      const prev = structuredClone(state);
       saveUndoSnapshot();
       item.run();
       syncAutoView();
+      renderWithVfx(prev);
+      return;
     }
     render();
     return;
@@ -734,6 +861,7 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  const prevSnapshot = structuredClone(state);
   const player = Number(target.dataset.player) as PlayerId;
   const uid = target.dataset.uid ?? '';
   const slot = target.dataset.slot as SlotKey | 'leader';
@@ -765,6 +893,9 @@ document.addEventListener('click', (e) => {
       break;
     case 'toggle-sync':
       autoSync = !autoSync;
+      break;
+    case 'toggle-sound':
+      toggleSound();
       break;
     case 'next-phase':
       saveUndoSnapshot();
@@ -863,6 +994,7 @@ document.addEventListener('click', (e) => {
       break;
     case 'pick-intercept':
       saveUndoSnapshot();
+      playSfx('intercept');
       resolveCombat(state, slot as FrontSlotKey);
       syncAutoView();
       break;
@@ -873,7 +1005,13 @@ document.addEventListener('click', (e) => {
       break;
   }
 
-  render();
+  if (action === 'restart' || action === 'undo') {
+    newlyDrawnUids.clear();
+    newlySummonedSlots.clear();
+    render();
+  } else {
+    renderWithVfx(prevSnapshot);
+  }
 });
 
 // Hover preview updates ONLY the zoom panel (no full re-render flicker!)

@@ -1,0 +1,267 @@
+// Lightweight 60fps DOM/SVG VFX + Procedural Web Audio SFX
+
+export type SfxKind =
+  | 'summon'
+  | 'spell'
+  | 'attack'
+  | 'destroy'
+  | 'damage'
+  | 'trigger'
+  | 'draw'
+  | 'discard'
+  | 'intercept'
+  | 'excard';
+
+let audioCtx: AudioContext | null = null;
+let soundEnabled = true;
+
+export function isSoundEnabled(): boolean {
+  return soundEnabled;
+}
+
+export function toggleSound(): boolean {
+  soundEnabled = !soundEnabled;
+  return soundEnabled;
+}
+
+function getAudioCtx(): AudioContext | null {
+  if (!soundEnabled) return null;
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return null;
+    audioCtx = new Ctx();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+export function playSfx(kind: SfxKind): void {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const tone = (
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    dur: number,
+    gainVal: number,
+    delay = 0
+  ) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(startFreq, now + delay);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + delay + dur);
+    gain.gain.setValueAtTime(gainVal, now + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + delay);
+    osc.stop(now + delay + dur + 0.02);
+  };
+
+  const noise = (dur: number, gainVal: number, filterFreq: number, delay = 0) => {
+    const bufSize = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(filterFreq, now + delay);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(gainVal, now + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now + delay);
+  };
+
+  switch (kind) {
+    case 'draw':
+      noise(0.11, 0.08, 2200);
+      tone('sine', 520, 760, 0.08, 0.04);
+      break;
+    case 'discard':
+      tone('triangle', 660, 1180, 0.16, 0.08);
+      tone('sine', 990, 1480, 0.18, 0.06, 0.05);
+      break;
+    case 'summon':
+      tone('triangle', 150, 58, 0.16, 0.16);
+      tone('sine', 440, 660, 0.2, 0.07, 0.03);
+      break;
+    case 'spell':
+      tone('sine', 520, 1240, 0.26, 0.08);
+      tone('triangle', 780, 1560, 0.22, 0.05, 0.06);
+      break;
+    case 'attack':
+      noise(0.14, 0.14, 1500);
+      tone('sawtooth', 320, 95, 0.18, 0.11, 0.04);
+      break;
+    case 'intercept':
+      tone('triangle', 260, 420, 0.12, 0.12);
+      tone('sine', 580, 390, 0.16, 0.08, 0.04);
+      break;
+    case 'destroy':
+      noise(0.24, 0.18, 650);
+      tone('sawtooth', 180, 42, 0.28, 0.14);
+      break;
+    case 'damage':
+      tone('sawtooth', 140, 48, 0.24, 0.16);
+      noise(0.18, 0.14, 900);
+      break;
+    case 'trigger':
+      tone('triangle', 523, 523, 0.15, 0.09, 0);
+      tone('triangle', 659, 659, 0.15, 0.09, 0.07);
+      tone('triangle', 784, 1046, 0.28, 0.1, 0.14);
+      break;
+    case 'excard':
+      tone('sawtooth', 261, 523, 0.45, 0.09, 0);
+      tone('triangle', 392, 784, 0.45, 0.09, 0.06);
+      tone('sine', 523, 1046, 0.55, 0.1, 0.12);
+      break;
+  }
+}
+
+// ===== DOM VFX LAYER =====
+
+function getVfxLayer(): HTMLElement {
+  let layer = document.getElementById('vfx-layer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'vfx-layer';
+    document.body.appendChild(layer);
+  }
+  return layer;
+}
+
+function getElementCenter(selector: string): { x: number; y: number } | null {
+  const el = document.querySelector<HTMLElement>(selector);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return null;
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+export function spawnBurstAt(
+  selector: string,
+  color: string,
+  particleCount = 12,
+  ringScale = 1.4
+): void {
+  const pt = getElementCenter(selector);
+  if (!pt) return;
+  const layer = getVfxLayer();
+
+  // Shockwave ring
+  const ring = document.createElement('div');
+  ring.className = 'vfx-ring';
+  ring.style.left = `${pt.x}px`;
+  ring.style.top = `${pt.y}px`;
+  ring.style.borderColor = color;
+  ring.style.boxShadow = `0 0 18px ${color}`;
+  ring.style.setProperty('--ring-scale', String(ringScale));
+  layer.appendChild(ring);
+  setTimeout(() => ring.remove(), 520);
+
+  // Radial sparks
+  for (let i = 0; i < particleCount; i++) {
+    const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.35;
+    const dist = 36 + Math.random() * 48;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist;
+    const p = document.createElement('div');
+    p.className = 'vfx-spark';
+    p.style.left = `${pt.x}px`;
+    p.style.top = `${pt.y}px`;
+    p.style.background = color;
+    p.style.boxShadow = `0 0 8px ${color}`;
+    p.style.setProperty('--dx', `${dx}px`);
+    p.style.setProperty('--dy', `${dy}px`);
+    layer.appendChild(p);
+    setTimeout(() => p.remove(), 560);
+  }
+}
+
+export function spawnFloatingTextAt(
+  selector: string,
+  text: string,
+  color = '#fde047'
+): void {
+  const pt = getElementCenter(selector);
+  if (!pt) return;
+  const layer = getVfxLayer();
+  const el = document.createElement('div');
+  el.className = 'vfx-float-text';
+  el.textContent = text;
+  el.style.left = `${pt.x}px`;
+  el.style.top = `${pt.y - 10}px`;
+  el.style.color = color;
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 950);
+}
+
+export function spawnAttackBeam(
+  fromSelector: string,
+  toSelector: string,
+  color = '#f59e0b'
+): void {
+  const from = getElementCenter(fromSelector);
+  const to = getElementCenter(toSelector);
+  if (!from || !to) return;
+
+  const layer = getVfxLayer();
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+  const beam = document.createElement('div');
+  beam.className = 'vfx-beam';
+  beam.style.left = `${from.x}px`;
+  beam.style.top = `${from.y}px`;
+  beam.style.width = `${length}px`;
+  beam.style.transform = `rotate(${angle}deg)`;
+  beam.style.background = `linear-gradient(90deg, transparent, ${color}, #ffffff)`;
+  beam.style.boxShadow = `0 0 16px ${color}`;
+  layer.appendChild(beam);
+  setTimeout(() => beam.remove(), 420);
+
+  // Impact burst at target
+  setTimeout(() => {
+    spawnBurstAt(toSelector, color, 14, 1.6);
+    shakeArena();
+  }, 110);
+}
+
+export function shakeArena(): void {
+  const mat = document.querySelector<HTMLElement>('.tabletop-mat');
+  if (!mat) return;
+  mat.classList.remove('vfx-shake');
+  void mat.offsetWidth;
+  mat.classList.add('vfx-shake');
+  setTimeout(() => mat.classList.remove('vfx-shake'), 320);
+}
+
+export function spawnCenterToast(
+  title: string,
+  subtitle: string,
+  color = '#f59e0b'
+): void {
+  const layer = getVfxLayer();
+  const toast = document.createElement('div');
+  toast.className = 'vfx-toast';
+  toast.style.borderColor = color;
+  toast.style.boxShadow = `0 0 32px ${color}88, 0 12px 30px rgba(0,0,0,0.8)`;
+  toast.innerHTML = `
+    <div class="vfx-toast-title" style="color:${color}">${title}</div>
+    <div class="vfx-toast-sub">${subtitle}</div>
+  `;
+  layer.appendChild(toast);
+  setTimeout(() => toast.remove(), 1450);
+}
