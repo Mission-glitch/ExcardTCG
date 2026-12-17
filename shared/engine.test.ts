@@ -227,6 +227,46 @@ describe('Excard automated rules engine', () => {
     expect(getCurrentHp(state, 0, 'front0')).toBe(5);
   });
 
+  it('continues remaining damage checks and clears combat after choosing a Liar slot', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 3);
+    const mk = (uid: string, defId: string, owner: 0 | 1) => ({
+      uid,
+      defId,
+      owner,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+    // P0 attacks with BP 2 unit; P1 deck top is a Liar, then two plain cards
+    state.players[0].board.front0 = mk('atk', 'ill-queen-lies', 0); // BP 2
+    state.players[1].deck = [
+      mk('liar1', 'trig-liar', 1),
+      mk('d2', 'krov-spearman', 1),
+      mk('d3', 'krov-spearman', 1),
+      mk('d4', 'krov-spearman', 1),
+    ];
+    advancePhase(state); // Battle
+    declareAttack(state, 0, 'front0', 'leader', false);
+    state.pendingChoice = null;
+    resolveCombat(state, null);
+
+    expect((state.pendingChoice as { type: string } | null)?.type).toBe('choose_yes_no');
+    resolvePendingChoice(state, { yes: true });
+    expect((state.pendingChoice as { type: string } | null)?.type).toBe('choose_slot');
+    resolvePendingChoice(state, { slot: 'front1' });
+
+    // Liar left damage zone & was replaced (1), second damage check happened (2)
+    expect(state.players[1].board.front1?.isLiarUnit).toBe(true);
+    expect(state.players[1].damage.length).toBe(2);
+    expect(state.combat).toBeNull();
+  });
+
   it('discards card for Soul pool', () => {
     const state = createGame(ILLUSIA_DECK, KROV_DECK, 5);
     const nonTrigger = state.players[0].hand.find((c) => !c.defId.startsWith('trig-'));

@@ -135,6 +135,7 @@ export type PendingChoice =
       purpose: 'play_card' | 'summon_token' | 'summon_liar';
       cardUid?: string;
       remainingTokens?: number;
+      continueDamageChecks?: { targetOwner: PlayerId; remaining: number };
     }
   | {
       type: 'choose_unit';

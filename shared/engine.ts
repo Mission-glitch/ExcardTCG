@@ -1227,6 +1227,9 @@ export function resolvePendingChoice(
         }
       }
     }
+    if (ch.purpose === 'summon_liar' && ch.continueDamageChecks) {
+      performDamageChecks(state, ch.continueDamageChecks.targetOwner, ch.continueDamageChecks.remaining);
+    }
     return;
   }
 
@@ -1384,11 +1387,8 @@ export function resolvePendingChoice(
             allowedSlots: emptyFront,
             purpose: 'summon_liar',
             cardUid: ch.cardUid,
+            continueDamageChecks: ch.continueDamageChecks,
           };
-          // Note: remaining damage checks will continue after slot pick if needed
-          if (ch.continueDamageChecks && ch.continueDamageChecks.remaining > 0) {
-            // perform remaining after slot choice? For simplicity, complete remaining right after
-          }
           return;
         }
       }
