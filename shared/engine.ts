@@ -11,6 +11,7 @@ import {
   getFrontSlotForBack,
   isBackSlot,
   isFrontSlot,
+  Keyword,
   PlayerId,
   PlayerState,
   SlotKey,
@@ -197,6 +198,11 @@ export function isUnitCard(inst: CardInstance | null): boolean {
 export function isDomainCard(inst: CardInstance | null): boolean {
   if (!inst) return false;
   return getCardDef(inst.defId).kind === 'domain';
+}
+
+export function hasKeyword(inst: CardInstance | null, kw: Keyword): boolean {
+  if (!inst) return false;
+  return getCardDef(inst.defId).keywords?.includes(kw) === true;
 }
 
 export function isSpellCard(defId: string): boolean {
@@ -1063,6 +1069,32 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
     const { power, bp } = getPendingAttackStats(state);
     const intHp = getCurrentHp(state, c.targetOwner, interceptSlot) + combatTempHp;
 
+    // Keyword "สวนกลับ" (Counter): capture interceptor's power before resolution
+    const counterPower = hasKeyword(interceptor, 'counter')
+      ? getEffectivePower(state, c.targetOwner, interceptSlot)
+      : 0;
+
+    const applyCounterStrike = () => {
+      if (counterPower <= 0 || c.attackerSlot === 'leader') return;
+      const attackerInst = state.players[c.attackerOwner].board[c.attackerSlot];
+      if (!attackerInst || !isUnitCard(attackerInst)) return;
+      const atkDef = getCardDef(attackerInst.defId);
+      const atkHp = getCurrentHp(state, c.attackerOwner, c.attackerSlot);
+      if (counterPower >= atkHp) {
+        destroyBoardCard(state, c.attackerOwner, c.attackerSlot);
+        addLog(
+          state,
+          `[สวนกลับ] ${intDef.name} สวนกลับพลัง ${counterPower} → ${atkDef.name} ถูกทำลาย!`
+        );
+      } else {
+        attackerInst.damageTaken += counterPower;
+        addLog(
+          state,
+          `[สวนกลับ] ${intDef.name} สวนกลับพลัง ${counterPower} ใส่ ${atkDef.name} (เหลือเลือด ${atkHp - counterPower})`
+        );
+      }
+    };
+
     if (power < intHp) {
       // Survived!
       const effectiveDamage = Math.max(0, power - combatTempHp);
@@ -1078,6 +1110,7 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
         addLog(state, `[อัศวินเงินผู้ภักดี] รอดชีวิต → จั่วการ์ด 1 ใบ!`);
       }
 
+      applyCounterStrike();
       state.combat = null;
       return;
     }
@@ -1086,6 +1119,7 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
       // Died, but EXACTLY blocked -> NO pierce!
       destroyBoardCard(state, c.targetOwner, interceptSlot);
       addLog(state, `💥 ${intDef.name} ตาย แต่กันพลังได้พอดี (${power} = ${intHp}) — ไม่ทะลุเข้า Leader!`);
+      applyCounterStrike();
       state.combat = null;
       return;
     }
@@ -1096,6 +1130,7 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
       state,
       `🔥 ${intDef.name} ตาย และพลังตีเกิน (${power} > ${intHp}) — ทะลุเข้า Leader! เกิดดาเมจเช็ค ${bp} ครั้ง!`
     );
+    applyCounterStrike();
     performDamageChecks(state, c.targetOwner, bp);
     return;
   }
@@ -1528,20 +1563,13 @@ function endTurn(state: GameState): void {
   const nextP = state.players[state.activePlayer];
   const falsion = isFalsion(nextP);
 
-  // Beginning phase: in Falsion (damage >= 6), if hand < 3, draw up to 3
-  if (falsion && nextP.hand.length < 3) {
-    const refill = 3 - nextP.hand.length;
-    drawCards(state, state.activePlayer, refill);
-    addLog(state, `🔥 [Falsion] Beginning: มือน้อยกว่า 3 ใบ → จั่วเติมจนครบ 3 ใบ (+${refill})`);
-  }
-
   // Awakening: stand up all rested units & leader of active player
   nextP.leader.rested = false;
   for (const s of ALL_SLOTS) {
     if (nextP.board[s]) nextP.board[s]!.rested = false;
   }
 
-  // Draw phase: normal draw +1 extra in Falsion
+  // Draw phase: normal draw +1 extra in Falsion (damage >= 6)
   const baseDraw = state.turn === 2 ? 2 : 1; // Player 2 gets +1 bonus draw on their first turn
   const drawCount = baseDraw + (falsion ? 1 : 0);
   if (state.winner === null) {

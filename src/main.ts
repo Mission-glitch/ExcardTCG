@@ -443,7 +443,7 @@ function renderWithVfx(prev: GameState): void {
             tag: 'FALSION AWAKENED',
             icon: '🔥',
             title: `${pNext.name} เข้าสู่สถานะ FALSION!`,
-            detail: 'เริ่มเทิร์นจั่ว +1 (เป็น 2 ใบ) · Beginning ถ้ามือ < 3 จั่วเติมจนครบ 3',
+            detail: 'เริ่มเทิร์นจั่วเพิ่ม +1 ใบ (เป็นจั่ว 2 ใบ)',
             color: '#f97316',
           });
         }
@@ -663,7 +663,7 @@ function renderPortrait(p: PlayerState, isActive: boolean): string {
     : `<div class="portrait-badge">P${p.id + 1} · ดาเมจ ${p.damage.length}/10</div>`;
 
   const falsionBadge = isFalsion(p)
-    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 6): Beginning เติมมือถึง 3 · Draw จั่ว +1">🔥 FALSION</div>`
+    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 6): เฟส Draw จั่วเพิ่ม +1 (เป็น 2 ใบ)">🔥 FALSION</div>`
     : '';
 
   return `
@@ -1178,6 +1178,9 @@ function renderZoomPanel(): string {
     stats.push(`พลัง: ${effectivePower ?? def.power ?? 0}`);
     stats.push(`เลือด: ${effectiveHp ?? def.hp ?? 0}/${effectiveMaxHp ?? def.hp ?? 0}`);
     stats.push(`BP: ${effectiveBp ?? def.bp ?? 1}`);
+  }
+  if (def.keywords?.includes('counter')) {
+    stats.push('⚡ สวนกลับ');
   }
 
   return `

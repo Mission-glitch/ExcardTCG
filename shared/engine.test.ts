@@ -17,7 +17,7 @@ import {
   resolveCombat,
   resolvePendingChoice,
 } from './engine';
-import { ILLUSIA_DECK, KROV_DECK } from './cards';
+import { CARD_DEFS, ILLUSIA_DECK, KROV_DECK } from './cards';
 
 describe('Excard automated rules engine', () => {
   it('builds 60-card starter decks with 5 starting hand cards each', () => {
@@ -269,9 +269,8 @@ describe('Excard automated rules engine', () => {
     }
   });
 
-  it('activates Falsion at 6+ damage: refills hand to 3 in Beginning AND draws 2 in Draw phase', () => {
+  it('activates Falsion at 6+ damage: draws +1 extra (2 total) without Beginning refill', () => {
     const state = createGame(ILLUSIA_DECK, KROV_DECK, 12);
-    // Advance past Turn 1 & Turn 2 so we test a normal turn (Turn 3 for P0)
     advancePhase(state); // P0 Battle
     advancePhase(state); // -> Turn 2 P1 Showdown
 
@@ -282,25 +281,75 @@ describe('Excard automated rules engine', () => {
     expect(isFalsion(p0)).toBe(true);
 
     // End Turn 2 (P1) -> Start Turn 3 (P0):
-    // Beginning refills 1 -> 3 (+2 cards), then Draw phase draws 1 + 1 = 2 -> total 5 cards!
+    // No Beginning refill; Draw phase draws 1 + 1 = 2 -> total 3 cards (1 + 2)
     advancePhase(state); // P1 Battle
     advancePhase(state); // -> Turn 3 P0 Showdown
     expect(state.turn).toBe(3);
     expect(state.activePlayer).toBe(0);
-    expect(p0.hand.length).toBe(5);
+    expect(p0.hand.length).toBe(3);
   });
 
-  it('in Falsion with 3+ cards in hand: skips Beginning refill but still draws 2 in Draw phase', () => {
-    const state = createGame(ILLUSIA_DECK, KROV_DECK, 15);
-    advancePhase(state); // P0 Battle
-    advancePhase(state); // -> Turn 2 P1 Showdown
+  it('keyword สวนกลับ (counter) deals interceptor power back to the attacking unit', () => {
+    // Temporarily register a test unit with keyword 'counter'
+    CARD_DEFS['test-counter-guard'] = {
+      id: 'test-counter-guard',
+      name: 'องครักษ์สวนกลับ',
+      factor: 'Aegis',
+      kind: 'unit',
+      cost: 2,
+      soul: 1,
+      power: 3,
+      hp: 5,
+      bp: 1,
+      keywords: ['counter'],
+      text: 'สวนกลับ',
+      accentColor: '#f59e0b',
+    };
 
-    const p0 = state.players[0];
-    p0.damage = p0.deck.splice(0, 6);
-    p0.hand = p0.hand.slice(0, 4); // already >= 3
+    try {
+      const state = createGame(ILLUSIA_DECK, KROV_DECK, 21);
+      // P0 attacks Leader with ill-conman (4 power / 3 hp)
+      state.players[0].board.front0 = {
+        uid: 'atk_1',
+        defId: 'ill-conman',
+        owner: 0,
+        rested: false,
+        damageTaken: 0,
+        faceDown: false,
+        tempPowerMod: 0,
+        tempHpMod: 0,
+        nextTurnPowerMod: 0,
+        tempBpMod: 0,
+        cantInterceptThisTurn: false,
+        interceptsUsedThisTurn: 0,
+      };
+      // P1 intercepts with test-counter-guard (3 power + Krov +1 aura = 4 power / 5 hp)
+      state.players[1].board.front0 = {
+        uid: 'def_1',
+        defId: 'test-counter-guard',
+        owner: 1,
+        rested: false,
+        damageTaken: 0,
+        faceDown: false,
+        tempPowerMod: 0,
+        tempHpMod: 0,
+        nextTurnPowerMod: 0,
+        tempBpMod: 0,
+        cantInterceptThisTurn: false,
+        interceptsUsedThisTurn: 0,
+      };
 
-    advancePhase(state); // P1 Battle
-    advancePhase(state); // -> Turn 3 P0 Showdown
-    expect(p0.hand.length).toBe(6); // 4 + 2 from Draw phase
+      advancePhase(state); // Battle
+      declareAttack(state, 0, 'front0', 'leader', false);
+      state.pendingChoice = null; // skip conman choice for clean intercept test
+      resolveCombat(state, 'front0');
+
+      // Guard survived (4 < 5) AND countered with 4 power -> destroyed ill-conman (3 hp)!
+      expect(state.players[1].board.front0?.uid).toBe('def_1');
+      expect(state.players[0].board.front0).toBeNull();
+      expect(state.players[0].graveyard.some((c) => c.uid === 'atk_1')).toBe(true);
+    } finally {
+      delete CARD_DEFS['test-counter-guard'];
+    }
   });
 });

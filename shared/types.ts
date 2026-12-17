@@ -21,6 +21,8 @@ export type CardKind =
 
 export type TriggerType = 'Haunted' | 'Revealed' | 'Heal' | 'Vengeance' | 'Liar';
 
+export type Keyword = 'counter';
+
 export type Phase = 'Mulligan' | 'Beginning' | 'Awakening' | 'Draw' | 'Showdown' | 'Battle' | 'End';
 
 export type FrontSlotKey = 'front0' | 'front1' | 'front2';
@@ -64,6 +66,7 @@ export interface CardDef {
   hp?: number;
   bp?: number;
   triggerType?: TriggerType;
+  keywords?: Keyword[];
   text: string;
   art?: string;
   exName?: string;
