@@ -47,7 +47,31 @@ initAmbientBackground(bgCanvas);
 
 // App UI state
 let state: GameState = createGame(ILLUSIA_DECK, KROV_DECK);
+let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
+
+function saveUndoSnapshot(): void {
+  undoStack.push(structuredClone(state));
+  if (undoStack.length > 40) undoStack.shift();
+}
+
+function performUndo(): void {
+  const prev = undoStack.pop();
+  if (!prev) return;
+  state = prev;
+  selectedAttacker = null;
+  selectedAttackForceSync = null;
+  contextMenu = null;
+  syncAutoView();
+}
+
+function isCancellableChoice(): boolean {
+  const ch = state.pendingChoice;
+  if (!ch) return false;
+  if (ch.type === 'choose_slot' && ch.purpose === 'play_card') return true;
+  if (ch.type === 'choose_trigger_discard') return true;
+  return false;
+}
 let autoSwitch = true;
 let autoSync = true;
 let selectedAttacker: SlotKey | 'leader' | null = null;
@@ -424,6 +448,7 @@ function renderActionBanner(): string {
           <div class="action-banner-btns">
             <button class="btn btn-primary" data-action="trigger-soul">รับ Soul +5</button>
             <button class="btn btn-gold" data-action="trigger-draw">จั่วการ์ด 1 ใบ</button>
+            <button class="btn" data-action="cancel-choice">ยกเลิก</button>
           </div>
         </div>
       `;
@@ -459,6 +484,11 @@ function renderActionBanner(): string {
     return `
       <div class="action-banner">
         <div class="action-banner-title">👉 ${escapeHtml(ch.prompt)} (คลิกช่องที่เรืองแสงบนกระดาน)</div>
+        ${
+          isCancellableChoice()
+            ? `<div class="action-banner-btns"><button class="btn" data-action="cancel-choice">ยกเลิก</button></div>`
+            : ''
+        }
       </div>
     `;
   }
@@ -610,6 +640,9 @@ function render(): void {
       <button class="btn btn-toggle ${autoSync ? 'on' : ''}" data-action="toggle-sync">
         Auto-Sync: ${autoSync ? 'ON' : 'OFF'}
       </button>
+      <button class="btn" data-action="undo" ${undoStack.length === 0 ? 'disabled' : ''}>
+        ↩ ย้อนกลับ (Undo${undoStack.length > 0 ? ` ${undoStack.length}` : ''})
+      </button>
       <button class="btn" data-action="restart">Restart Game</button>
       <div class="log-box">
         ${state.log.map((l) => `<div class="log-entry">${escapeHtml(l)}</div>`).join('')}
@@ -687,6 +720,7 @@ document.addEventListener('click', (e) => {
     const item = contextMenu?.items[idx];
     contextMenu = null;
     if (item) {
+      saveUndoSnapshot();
       item.run();
       syncAutoView();
     }
@@ -707,13 +741,24 @@ document.addEventListener('click', (e) => {
   switch (action) {
     case 'restart':
       state = createGame(ILLUSIA_DECK, KROV_DECK);
+      undoStack = [];
       viewingSide = 0;
       selectedAttacker = null;
+      selectedAttackForceSync = null;
       hoveredCard = null;
+      break;
+    case 'undo':
+      performUndo();
+      break;
+    case 'cancel-choice':
+      if (isCancellableChoice()) {
+        state.pendingChoice = null;
+      }
       break;
     case 'switch-side':
       viewingSide = opponentOf(viewingSide);
       selectedAttacker = null;
+      selectedAttackForceSync = null;
       break;
     case 'toggle-autoswitch':
       autoSwitch = !autoSwitch;
@@ -722,63 +767,79 @@ document.addEventListener('click', (e) => {
       autoSync = !autoSync;
       break;
     case 'next-phase':
+      saveUndoSnapshot();
       selectedAttacker = null;
+      selectedAttackForceSync = null;
       advancePhase(state);
       syncAutoView();
       break;
     case 'leader-skill':
+      saveUndoSnapshot();
       useLeaderSkill(state, viewingSide);
       syncAutoView();
       break;
     case 'discard':
       e.stopPropagation();
+      saveUndoSnapshot();
       discardForSoul(state, player, uid);
       syncAutoView();
       break;
     case 'play-hand':
+      saveUndoSnapshot();
       playCardFromHand(state, player, uid);
       syncAutoView();
       break;
     case 'soulbreak':
+      saveUndoSnapshot();
       soulbreakForSoul(state, player, uid);
       break;
     case 'pick-slot':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { slot: slot as SlotKey });
       syncAutoView();
       break;
     case 'pick-unit':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { targetOwner: player, targetSlot: slot as SlotKey });
       syncAutoView();
       break;
     case 'pick-grave-spell':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { cardUid: uid });
       syncAutoView();
       break;
     case 'pick-heal-damage':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { cardUid: uid });
       syncAutoView();
       break;
     case 'choice-yes':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { yes: true });
       syncAutoView();
       break;
     case 'choice-no':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { yes: false });
       syncAutoView();
       break;
     case 'trigger-soul':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { drawInstead: false });
       syncAutoView();
       break;
     case 'trigger-draw':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { drawInstead: true });
       syncAutoView();
       break;
     case 'reveal-top':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { putOnTop: true });
       syncAutoView();
       break;
     case 'reveal-bottom':
+      saveUndoSnapshot();
       resolvePendingChoice(state, { putOnTop: false });
       syncAutoView();
       break;
@@ -792,6 +853,7 @@ document.addEventListener('click', (e) => {
       break;
     case 'attack-target':
       if (selectedAttacker !== null) {
+        saveUndoSnapshot();
         const useSync = selectedAttackForceSync ?? autoSync;
         declareAttack(state, state.activePlayer, selectedAttacker, slot, useSync);
         selectedAttacker = null;
@@ -800,10 +862,12 @@ document.addEventListener('click', (e) => {
       }
       break;
     case 'pick-intercept':
+      saveUndoSnapshot();
       resolveCombat(state, slot as FrontSlotKey);
       syncAutoView();
       break;
     case 'resolve-no-intercept':
+      saveUndoSnapshot();
       resolveCombat(state, null);
       syncAutoView();
       break;
@@ -1050,8 +1114,21 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && contextMenu) {
-    contextMenu = null;
+  if (e.key === 'Escape') {
+    if (contextMenu) {
+      contextMenu = null;
+      render();
+    } else if (selectedAttacker !== null) {
+      selectedAttacker = null;
+      selectedAttackForceSync = null;
+      render();
+    } else if (isCancellableChoice()) {
+      state.pendingChoice = null;
+      render();
+    }
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    performUndo();
     render();
   }
 });

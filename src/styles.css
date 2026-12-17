@@ -314,7 +314,7 @@ body {
 
 .mat-divider {
   height: 3px;
-  margin: 18px 0;
+  margin: 14px 0;
   background: linear-gradient(90deg, transparent, rgba(228, 192, 122, 0.85), transparent);
   position: relative;
   display: flex;
@@ -340,15 +340,15 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 142px 1fr 154px;
-  gap: 12px;
+  grid-template-columns: 162px 1fr 176px;
+  gap: 14px;
   align-items: stretch;
 }
 
 /* ===== 3-1-3 CENTER GRID ===== */
 .side-313 {
   display: grid;
-  grid-template-rows: 1fr 1.05fr 1fr;
+  grid-template-rows: 1fr 1.08fr 1fr;
   gap: 8px;
   min-height: 0;
   position: relative;
@@ -357,9 +357,9 @@ body {
 .board-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
+  gap: 12px;
   align-items: stretch;
-  justify-items: center;
+  justify-items: stretch;
   min-height: 0;
 }
 
@@ -372,9 +372,8 @@ body {
 
 .slot {
   width: 100%;
-  max-width: 168px;
   height: 100%;
-  min-height: 76px;
+  min-height: 78px;
   border-radius: 10px;
   background: var(--slot-bg);
   border: 2px solid var(--slot-border);
@@ -386,10 +385,11 @@ body {
 }
 
 .slot.leader-slot {
-  width: 196px;
-  max-width: 210px;
+  width: 36%;
+  min-width: 220px;
+  max-width: 300px;
   height: 100%;
-  min-height: 82px;
+  min-height: 84px;
   border-radius: 12px;
   border: 2.5px solid var(--gold);
   background: rgba(228, 192, 122, 0.14);
