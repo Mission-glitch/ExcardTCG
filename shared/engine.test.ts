@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activateExcard,
   advancePhase,
+  canActivateExcard,
   createGame,
   declareAttack,
   discardForSoul,
@@ -156,7 +158,7 @@ describe('Excard automated rules engine', () => {
     expect(state.players[1].damage.length).toBe(0);
   });
 
-  it('auto-triggers Illusia Excard on 3 spells cast in a turn and flips back after opponent turn', () => {
+  it('enables manual Illusia Excard on 3 spells cast in a turn and flips back after opponent turn', () => {
     const state = createGame(ILLUSIA_DECK, KROV_DECK, 99);
     state.players[0].soulPool = 10;
     // Give 3 whisper spells (cost 0)
@@ -173,6 +175,11 @@ describe('Excard automated rules engine', () => {
       }
     }
 
+    // Should NOT auto-flip; must become ready for manual activation
+    expect(state.players[0].leader.excarded).toBe(false);
+    expect(canActivateExcard(state, 0)).toBe(true);
+
+    activateExcard(state, 0);
     expect(state.players[0].leader.excarded).toBe(true);
 
     // End P0 turn -> P1 turn starts, P0 should STILL be Excarded during P1's turn!
@@ -211,6 +218,9 @@ describe('Excard automated rules engine', () => {
       playCardFromHand(state, 0, `u${i + 1}`);
       resolvePendingChoice(state, { slot: slots[i] });
     }
+    expect(state.players[0].leader.excarded).toBe(false);
+    expect(canActivateExcard(state, 0)).toBe(true);
+    activateExcard(state, 0);
     expect(state.players[0].leader.excarded).toBe(true);
     // Excard gives +2/+2 instead of +1/+0 -> base 1/3 becomes 3/5
     expect(getEffectivePower(state, 0, 'front0')).toBe(3);

@@ -13,7 +13,9 @@ import {
 } from './vfx';
 import { FACTOR_META, getCardDef, ILLUSIA_DECK, KROV_DECK } from '../shared/cards';
 import {
+  activateExcard,
   advancePhase,
+  canActivateExcard,
   canAttackWith,
   canDiscardForSoulNow,
   canPlayCardNow,
@@ -423,9 +425,13 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
   const name = ex ? def.exName ?? def.name : def.name;
   const bp = getEffectiveBp(state, p.id, 'leader');
 
+  const exReady = isBottom && canActivateExcard(state, p.id);
+
   let cls = 'slot leader-slot';
   if (ex) {
     cls += p.leader.defId === 'leader-krov' ? ' excard-aura aura-krov' : ' excard-aura';
+  } else if (exReady) {
+    cls += ' excard-ready';
   }
   let clickAction = '';
 
@@ -452,6 +458,10 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
     ? `<img class="card-mini-bg" src="${art}" alt="${escapeHtml(name)}" />`
     : `<div style="position:absolute;inset:0;background:radial-gradient(circle,#475569,#0f172a);display:flex;align-items:center;justify-content:center;font-size:26px;">${ex ? '👑' : '🛡'}</div>`;
 
+  const exBtnHtml = exReady
+    ? `<button class="excard-btn-on-leader" data-action="activate-excard" data-player="${p.id}" title="กดเพื่อปลุกพลัง Excard!">★ EXCARD ★</button>`
+    : '';
+
   return `
     <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="leader" data-slot-id="${p.id}:leader" data-hover-leader="${p.id}">
       <div class="card-mini ${p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
@@ -462,6 +472,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
         </div>
         <div class="card-mini-name">${escapeHtml(name)}</div>
       </div>
+      ${exBtnHtml}
     </div>
   `;
 }
@@ -918,6 +929,12 @@ document.addEventListener('click', (e) => {
       useLeaderSkill(state, viewingSide);
       syncAutoView();
       break;
+    case 'activate-excard':
+      e.stopPropagation();
+      saveUndoSnapshot();
+      activateExcard(state, player);
+      syncAutoView();
+      break;
     case 'discard':
       e.stopPropagation();
       saveUndoSnapshot();
@@ -1188,6 +1205,13 @@ document.addEventListener('contextmenu', (e) => {
       const p = state.players[pid];
       const def = getCardDef(p.leader.defId);
       title = p.leader.excarded ? (def.exName ?? def.name) : def.name;
+      if (canActivateExcard(state, pid)) {
+        items.push({
+          label: '★ ปลุกพลัง EXCARD!',
+          tone: 'accent',
+          run: () => activateExcard(state, pid),
+        });
+      }
       if (canUseLeaderSkill(state, pid)) {
         const skillName =
           p.leader.defId === 'leader-illusia'

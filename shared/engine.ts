@@ -442,22 +442,33 @@ function spendSoulbreak(state: GameState, player: PlayerId, count = 1): CardInst
   return last;
 }
 
-function checkExcardCondition(state: GameState, player: PlayerId): void {
+export function canActivateExcard(state: GameState, player: PlayerId): boolean {
+  if (state.winner !== null || state.pendingChoice !== null) return false;
   const p = state.players[player];
-  if (p.leader.excarded) return;
+  if (p.leader.excarded) return false;
 
-  let shouldFlip = false;
+  // Allowed on own turn, or on opponent's turn during Battle defense
+  const allowedTiming =
+    state.activePlayer === player ||
+    (state.phase === 'Battle' && state.combat !== null && state.combat.targetOwner === player);
+  if (!allowedTiming) return false;
+
   if (p.leader.defId === 'leader-illusia') {
-    if (p.spellsCastThisTurn >= 3) shouldFlip = true;
-  } else if (p.leader.defId === 'leader-krov') {
+    return p.spellsCastThisTurn >= 3;
+  }
+  if (p.leader.defId === 'leader-krov') {
     const lowCostUnits = ALL_SLOTS.filter((s) => {
       const inst = p.board[s];
       return isUnitCard(inst) && getCardDef(inst!.defId).cost < 4;
     }).length;
-    if (lowCostUnits >= 4) shouldFlip = true;
+    return lowCostUnits >= 4;
   }
+  return false;
+}
 
-  if (!shouldFlip) return;
+export function activateExcard(state: GameState, player: PlayerId): void {
+  if (!canActivateExcard(state, player)) return;
+  const p = state.players[player];
 
   p.leader.excarded = true;
   // Lasts until end of opponent's turn (if flipped on opponent's turn, expires at end of that opponent's turn)
@@ -647,7 +658,6 @@ function summonTokenInSlot(state: GameState, player: PlayerId, slot: SlotKey): v
   const token = makeInstance(state, 'token-silver-soldier', player);
   p.board[slot] = token;
   addLog(state, `${p.name} สร้างโทเคน "พลทหารสีเงิน" ลงช่อง ${slot}`);
-  checkExcardCondition(state, player);
 }
 
 export function playCardFromHand(state: GameState, player: PlayerId, handUid: string): void {
@@ -747,8 +757,6 @@ function playCardIntoSlot(state: GameState, player: PlayerId, handUid: string, s
     }
     addLog(state, `[ผู้ถือธงแห่งการกอบกู้] ยูนิตคอสต่ำกว่า 4 ทุกตัวพลัง +1 จนจบเทิร์น!`);
   }
-
-  checkExcardCondition(state, player);
 }
 
 function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance): void {
@@ -877,8 +885,6 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
       );
     }
   }
-
-  checkExcardCondition(state, player);
 }
 
 // ===== COMBAT =====
