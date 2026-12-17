@@ -1023,6 +1023,86 @@ body {
   animation: vfxBeamFlash 0.38s ease-out forwards;
 }
 
+.vfx-lunge-card {
+  position: fixed;
+  z-index: 96;
+  border-radius: 8px;
+  border: 2px solid #fde047;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+
+.vfx-lunge-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+.vfx-lunge-name {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 2px 4px;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  color: #fff;
+  background: rgba(10, 15, 28, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vfx-lunge-afterimage {
+  z-index: 94;
+  transform: translate(-50%, -50%) scale(1.1);
+  filter: brightness(1.7) blur(1.5px);
+  animation: vfxLungeTrailFade 0.22s ease-out forwards;
+}
+
+@keyframes vfxLungeTrailFade {
+  0% { opacity: 0.55; transform: translate(-50%, -50%) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.95); }
+}
+
+.vfx-lunge-slash {
+  position: fixed;
+  width: 155px;
+  height: 10px;
+  margin-left: -77.5px;
+  margin-top: -5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, #f59e0b 20%, #ffffff 50%, #fde047 80%, transparent 100%);
+  box-shadow: 0 0 22px #f59e0b, 0 0 36px #fde047;
+  z-index: 97;
+  pointer-events: none;
+  animation: vfxLungeSlash 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes vfxLungeSlash {
+  0% {
+    transform: rotate(var(--lunge-ang, 35deg)) scaleX(0.08) scaleY(1.9);
+    opacity: 1;
+  }
+  32% {
+    transform: rotate(var(--lunge-ang, 35deg)) scaleX(1.15) scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--lunge-ang, 35deg)) scaleX(1.38) scaleY(0.1);
+    opacity: 0;
+  }
+}
+
 @keyframes vfxBeamFlash {
   0% {
     opacity: 0;

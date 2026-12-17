@@ -4,6 +4,7 @@ import { factorIcon, IconName, statusDot, stripLogEmojis, uiIcon } from './icons
 import {
   animateCardDiscard,
   animateCardDraw,
+  animateUnitAttackLunge,
   animateUnitAwaken,
   animateUnitDestroy,
   animateUnitSummon,
@@ -772,12 +773,33 @@ function renderWithVfx(prev: GameState): void {
       }
     }
 
-    // 7. Attack beam declared
+    // 7. Attack lunge declared (unit physically charges into target + optional Sync boost!)
     if (!prev.combat && next.combat) {
       const fromSel = `[data-slot-id="${next.combat.attackerOwner}:${next.combat.attackerSlot}"]`;
       const toSel = `[data-slot-id="${next.combat.targetOwner}:${next.combat.targetSlot}"]`;
+      const syncSel = next.combat.syncSlot
+        ? `[data-slot-id="${next.combat.attackerOwner}:${next.combat.syncSlot}"]`
+        : null;
       playSfx('attack');
-      spawnAttackBeam(fromSel, toSel, '#f59e0b');
+      if (next.combat.attackerSlot !== 'leader') {
+        const atkCard = next.players[next.combat.attackerOwner].board[next.combat.attackerSlot];
+        if (atkCard) {
+          const def = getCardDef(atkCard.defId);
+          animateUnitAttackLunge({
+            fromSelector: fromSel,
+            toSelector: toSel,
+            syncSelector: syncSel,
+            accentColor: def.accentColor,
+            icon: factorIcon(def.factor, 28),
+            name: def.name,
+            art: def.art,
+          });
+        } else {
+          spawnAttackBeam(fromSel, toSel, '#f59e0b');
+        }
+      } else {
+        spawnAttackBeam(fromSel, toSel, '#f59e0b');
+      }
     }
 
     // 8. Dear Days-style sequential Cut-In queue from new log events

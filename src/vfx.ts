@@ -789,6 +789,176 @@ export function spawnAttackBeam(
   }, 110);
 }
 
+// ===== UNIT ATTACK LUNGE / CHARGE ANIMATION =====
+
+export function animateUnitAttackLunge(opts: {
+  fromSelector: string;
+  toSelector: string;
+  syncSelector?: string | null;
+  accentColor: string;
+  icon: string;
+  name: string;
+  art?: string;
+}): void {
+  const fromEl = document.querySelector<HTMLElement>(opts.fromSelector);
+  const toEl = document.querySelector<HTMLElement>(opts.toSelector);
+  if (!fromEl || !toEl) return;
+
+  const fromRect = fromEl.getBoundingClientRect();
+  const toRect = toEl.getBoundingClientRect();
+  if ((fromRect.width === 0 && fromRect.height === 0) || (toRect.width === 0 && toRect.height === 0)) return;
+
+  const layer = getVfxLayer();
+  const s = speedScale();
+  const dur = Math.round(480 * s);
+
+  const fromX = fromRect.left + fromRect.width / 2;
+  const fromY = fromRect.top + fromRect.height / 2;
+  const toX = toRect.left + toRect.width / 2;
+  const toY = toRect.top + toRect.height / 2;
+
+  const vx = toX - fromX;
+  const vy = toY - fromY;
+  const dist = Math.hypot(vx, vy) || 1;
+  const nx = vx / dist;
+  const ny = vy / dist;
+  const angleDeg = (Math.atan2(vy, vx) * 180) / Math.PI;
+
+  // Optional Synchronize energy tether from back-row booster into attacker!
+  if (opts.syncSelector) {
+    const syncPt = getElementCenter(opts.syncSelector);
+    if (syncPt) {
+      const sdx = fromX - syncPt.x;
+      const sdy = fromY - syncPt.y;
+      const sLen = Math.hypot(sdx, sdy);
+      const sAng = (Math.atan2(sdy, sdx) * 180) / Math.PI;
+      const tether = document.createElement('div');
+      tether.className = 'vfx-beam';
+      tether.style.left = `${syncPt.x}px`;
+      tether.style.top = `${syncPt.y}px`;
+      tether.style.width = `${sLen}px`;
+      tether.style.transform = `rotate(${sAng}deg)`;
+      tether.style.background = `linear-gradient(90deg, #38bdf8, #fde047, #ffffff)`;
+      tether.style.boxShadow = `0 0 18px #38bdf8`;
+      layer.appendChild(tether);
+      setTimeout(() => tether.remove(), 380);
+      spawnBurstAtPoint(fromX, fromY, '#fde047', 10, 1.25);
+    }
+  }
+
+  // Temporarily hide the underlying rested card while the lunge phantom charges
+  const cardMini = fromEl.querySelector<HTMLElement>('.card-mini');
+  if (cardMini) cardMini.style.opacity = '0.18';
+
+  const makeGhost = (extraClass = '') => {
+    const g = document.createElement('div');
+    g.className = `vfx-lunge-card ${extraClass}`;
+    g.style.left = `${fromX}px`;
+    g.style.top = `${fromY}px`;
+    g.style.width = `${fromRect.width - 4}px`;
+    g.style.height = `${fromRect.height - 4}px`;
+    g.style.borderColor = '#fde047';
+    g.style.boxShadow = `0 0 24px ${opts.accentColor}, 0 0 14px #fde047`;
+    if (opts.art) {
+      const img = document.createElement('img');
+      img.className = 'vfx-lunge-art';
+      img.src = opts.art;
+      img.alt = '';
+      g.appendChild(img);
+    } else {
+      g.style.background = `radial-gradient(circle at 50% 35%, ${opts.accentColor}88, #141b29 75%)`;
+      const iconEl = document.createElement('div');
+      iconEl.className = 'vfx-fly-icon';
+      iconEl.innerHTML = opts.icon;
+      g.appendChild(iconEl);
+    }
+    const nameEl = document.createElement('div');
+    nameEl.className = 'vfx-lunge-name';
+    nameEl.textContent = opts.name;
+    g.appendChild(nameEl);
+    return g;
+  };
+
+  // Pull-back & lunge target points
+  const pullX = -nx * 22;
+  const pullY = -ny * 22;
+  const hitX = vx * 0.84;
+  const hitY = vy * 0.84;
+  const tilt = nx >= 0 ? 10 : -10;
+
+  // Main charging card
+  const charger = makeGhost();
+  layer.appendChild(charger);
+
+  const anim = charger.animate(
+    [
+      {
+        transform: 'translate(-50%, -50%) scale(1.02) rotate(0deg)',
+        filter: 'brightness(1.15)',
+      },
+      {
+        transform: `translate(calc(${pullX}px - 50%), calc(${pullY}px - 50%)) scale(1.16) rotate(${-tilt * 0.6}deg)`,
+        filter: 'brightness(1.55) drop-shadow(0 0 16px #fde047)',
+        offset: 0.22,
+      },
+      {
+        transform: `translate(calc(${hitX}px - 50%), calc(${hitY}px - 50%)) scale(1.24) rotate(${tilt}deg)`,
+        filter: 'brightness(2.0) drop-shadow(0 0 26px #f59e0b)',
+        offset: 0.48,
+      },
+      {
+        transform: `translate(calc(${hitX * 0.72}px - 50%), calc(${hitY * 0.72}px - 50%)) scale(1.08) rotate(${tilt * 0.4}deg)`,
+        filter: 'brightness(1.2)',
+        offset: 0.64,
+      },
+      {
+        transform: 'translate(-50%, -50%) scale(0.84) rotate(90deg)',
+        filter: 'brightness(0.95)',
+        opacity: 0.9,
+      },
+    ],
+    {
+      duration: dur,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      fill: 'forwards',
+    }
+  );
+
+  // Two glowing afterimage trails during the high-speed lunge
+  for (let i = 1; i <= 2; i++) {
+    const t = i * 0.28;
+    setTimeout(() => {
+      const trail = makeGhost('vfx-lunge-afterimage');
+      trail.style.left = `${fromX + hitX * t}px`;
+      trail.style.top = `${fromY + hitY * t}px`;
+      layer.appendChild(trail);
+      setTimeout(() => trail.remove(), 220);
+    }, Math.round(dur * (0.24 + i * 0.06)));
+  }
+
+  // Impact clash burst + diagonal kinetic slash right at peak collision!
+  setTimeout(() => {
+    const slash = document.createElement('div');
+    slash.className = 'vfx-lunge-slash';
+    slash.style.left = `${toX}px`;
+    slash.style.top = `${toY}px`;
+    slash.style.setProperty('--lunge-ang', `${angleDeg + 35}deg`);
+    layer.appendChild(slash);
+    setTimeout(() => slash.remove(), 340);
+
+    spawnBurstAtPoint(toX, toY, '#f59e0b', 16, 1.75);
+    spawnBurstAtPoint(toX, toY, '#ffffff', 6, 1.15);
+    shakeArena();
+  }, Math.round(dur * 0.46));
+
+  const cleanup = () => {
+    charger.remove();
+    if (cardMini) cardMini.style.opacity = '';
+  };
+  anim.onfinish = cleanup;
+  anim.oncancel = cleanup;
+}
+
 export function shakeArena(): void {
   const mat = document.querySelector<HTMLElement>('.tabletop-mat');
   if (!mat) return;
