@@ -3588,4 +3588,255 @@ body {
   }
 }
 
+/* ===== CUSTOM ANIME-TCG INLINE SVG ICON SYSTEM ===== */
+.ui-icon,
+.factor-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  flex-shrink: 0;
+  width: var(--icon-size, 16px);
+  height: var(--icon-size, 16px);
+  line-height: 1;
+}
+
+.ui-icon svg,
+.factor-crest svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Factor-specific subtle luminous color & glow */
+.factor-crest.factor-hex { color: #d575ff; }
+.factor-crest.factor-lore { color: #6aa3ff; }
+.factor-crest.factor-resonance { color: #4ce7b9; }
+.factor-crest.factor-aegis { color: #f8ca62; }
+.factor-crest.factor-havoc { color: #ff6b6b; }
+.factor-crest.factor-venator { color: #ffa05c; }
+.factor-crest.factor-cascade { color: #56ccf9; }
+.factor-crest.factor-solace { color: #8ff4b6; }
+.factor-crest.factor-requiem { color: #bca2ff; }
+.factor-crest.factor-none { color: #dce5f2; }
+
+/* Card art & board crest glow */
+.hc-art .factor-crest,
+.vc-art .factor-crest,
+.card-mini-crest .factor-crest,
+.zoom-card-art-crest .factor-crest {
+  filter: drop-shadow(0 0 8px currentColor) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.75));
+}
+
+.card-mini-crest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+}
+
+.leader-fallback-bg {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #475569, #0f172a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold-bright);
+}
+
+.zoom-card-art-crest {
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Clean glowing status indicator dots (replaces 🟢/🔴/🟡/⚪) */
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.status-dot-online {
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.9), 0 0 2px #bbf7d0;
+}
+
+.status-dot-offline {
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.9), 0 0 2px #fecaca;
+}
+
+.status-dot-pending {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.9), 0 0 2px #fef08a;
+  animation: statusDotPulse 1.3s ease-in-out infinite;
+}
+
+.status-dot-idle {
+  background: #94a3b8;
+  box-shadow: 0 0 5px rgba(148, 163, 184, 0.65);
+}
+
+@keyframes statusDotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+/* Seamless flex alignment for buttons, badges, stats, and headers with SVG icons */
+.btn,
+.hc-discard-btn,
+.hc-mulligan-badge,
+.excard-btn-on-leader,
+.context-menu-item,
+.stat-hex-power,
+.stat-shield-hp,
+.stat-bp,
+.portrait-badge,
+.soul-pill-label,
+.zone-header-label,
+.pile-tag,
+.zoom-tag,
+.action-banner-title,
+.zone-modal-title,
+.menu-logo-kicker,
+.lobby-title,
+.lobby-net-pill,
+.lobby-error,
+.lobby-waiting-status,
+.lobby-player-name,
+.online-opp-status,
+.online-toast,
+.winner-title,
+.deck-choice-check,
+.phase-pill-center,
+.vfx-float-text,
+.vfx-reveal-kicker,
+.vfx-excard-kicker,
+.vfx-revert-kicker,
+.vfx-vengeance-kicker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.btn,
+.context-menu-item {
+  display: flex;
+}
+
+.context-menu-item {
+  justify-content: flex-start;
+  gap: 7px;
+}
+
+.stat-hex-power,
+.stat-shield-hp,
+.stat-bp,
+.hc-discard-btn,
+.dmg-soul,
+.dmg-slot-empty {
+  gap: 2px;
+}
+
+.dmg-soul {
+  display: inline-flex;
+  align-items: center;
+}
+
+.dmg-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hc-soul-bar {
+  gap: 2px;
+}
+
+.hc-banner .factor-crest,
+.vc-banner .factor-crest {
+  color: #ffffff;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
+}
+
+.slot-crest-core {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 8px currentColor);
+}
+
+.mode-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  background: radial-gradient(circle, rgba(240, 201, 110, 0.2), rgba(15, 23, 42, 0.75));
+  border: 1.5px solid rgba(240, 201, 110, 0.5);
+  color: var(--gold-bright);
+  filter: drop-shadow(0 0 10px rgba(240, 201, 110, 0.35));
+}
+
+.mode-card.mode-online .mode-icon {
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.55);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.24), rgba(15, 23, 42, 0.78));
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.4));
+}
+
+.vfx-fly-icon,
+.vfx-cutin-icon,
+.vfx-phase-icon,
+.vfx-vengeance-emblem,
+.vfx-excard-emblem {
+  color: #ffffff;
+}
+
+.vfx-phase-icon .ui-icon,
+.vfx-cutin-icon .ui-icon,
+.vfx-vengeance-emblem .ui-icon,
+.vfx-excard-emblem .ui-icon {
+  filter: drop-shadow(0 0 10px currentColor);
+}
+
+.vfx-vengeance-emblem {
+  color: #fecaca;
+}
+
+.vfx-excard-emblem {
+  color: #fde047;
+}
+
+.vfx-cardback-sigil,
+.card-back-sigil {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.phase-pill-gem {
+  display: inline-flex;
+  align-items: center;
+  color: var(--gold-bright);
+}
+
+.portrait-krov {
+  color: var(--gold-bright);
+}
+
+.portrait-krov .ui-icon {
+  filter: drop-shadow(0 0 12px rgba(240, 201, 110, 0.55));
+}
+
+
 

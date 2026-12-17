@@ -1,4 +1,13 @@
 // Lightweight 60fps DOM/SVG VFX + Procedural Web Audio SFX
+import { uiIcon } from './icons';
+
+function escapeVfxText(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 export type SfxKind =
   | 'summon'
@@ -374,7 +383,7 @@ export function animateCardDraw(opts: {
 
   const back = document.createElement('div');
   back.className = 'vfx-fly-face vfx-fly-back';
-  back.innerHTML = `<div class="vfx-cardback-sigil">◆</div><div class="vfx-cardback-label">EXCARD</div>`;
+  back.innerHTML = `<div class="vfx-cardback-sigil">${uiIcon('soul', 22)}</div><div class="vfx-cardback-label">EXCARD</div>`;
 
   const front = document.createElement('div');
   front.className = 'vfx-fly-face vfx-fly-front';
@@ -384,7 +393,7 @@ export function animateCardDraw(opts: {
 
   const iconEl = document.createElement('div');
   iconEl.className = 'vfx-fly-icon';
-  iconEl.textContent = opts.icon;
+  iconEl.innerHTML = opts.icon;
   const nameEl = document.createElement('div');
   nameEl.className = 'vfx-fly-name';
   nameEl.textContent = opts.name;
@@ -509,7 +518,7 @@ export function animateCardDiscard(opts: {
 
   const iconEl = document.createElement('div');
   iconEl.className = 'vfx-fly-icon';
-  iconEl.textContent = opts.icon;
+  iconEl.innerHTML = opts.icon;
   const nameEl = document.createElement('div');
   nameEl.className = 'vfx-fly-name';
   nameEl.textContent = opts.name;
@@ -658,7 +667,7 @@ export function animateUnitSummon(opts: {
     setTimeout(() => spawnBurstAtPoint(toX, toY, '#ffffff', 6, 1.25), 55);
 
     // 4. Floating summon callout + subtle impact shake
-    spawnFloatingTextAt(opts.slotSelector, `✦ ${opts.name}`, opts.accentColor);
+    spawnFloatingTextAt(opts.slotSelector, opts.name, opts.accentColor, uiIcon('spark', 15));
     shakeArena();
   };
 
@@ -682,7 +691,7 @@ export function animateUnitSummon(opts: {
 
     const iconEl = document.createElement('div');
     iconEl.className = 'vfx-fly-icon';
-    iconEl.textContent = opts.icon;
+    iconEl.innerHTML = opts.icon;
     comet.appendChild(iconEl);
     layer.appendChild(comet);
 
@@ -834,7 +843,7 @@ export function animateUnitDestroy(opts: {
   // 5. Floating destruction label
   const textEl = document.createElement('div');
   textEl.className = 'vfx-float-text';
-  textEl.textContent = `💥 ${opts.name} ถูกทำลาย!`;
+  textEl.innerHTML = `${uiIcon('bolt', 16)}<span>${escapeVfxText(opts.name)} ถูกทำลาย!</span>`;
   textEl.style.left = `${cx}px`;
   textEl.style.top = `${cy - 12}px`;
   textEl.style.color = '#f87171';
@@ -906,14 +915,17 @@ export function spawnBurstAt(
 export function spawnFloatingTextAt(
   selector: string,
   text: string,
-  color = '#fde047'
+  color = '#fde047',
+  iconHtml?: string
 ): void {
   const pt = getElementCenter(selector);
   if (!pt) return;
   const layer = getVfxLayer();
   const el = document.createElement('div');
   el.className = 'vfx-float-text';
-  el.textContent = text;
+  el.innerHTML = iconHtml
+    ? `${iconHtml}<span>${escapeVfxText(text)}</span>`
+    : escapeVfxText(text);
   el.style.left = `${pt.x}px`;
   el.style.top = `${pt.y - 10}px`;
   el.style.color = color;
@@ -1034,12 +1046,12 @@ export function spawnExcardCinematic(
   banner.style.setProperty('--ex-color', color);
   const artHtml = exArt
     ? `<img class="vfx-excard-art" src="${exArt}" alt="" />`
-    : `<div class="vfx-excard-emblem">👑</div>`;
+    : `<div class="vfx-excard-emblem">${uiIcon('crown', 44)}</div>`;
   banner.innerHTML = `
     ${artHtml}
     <div class="vfx-excard-text">
-      <div class="vfx-excard-kicker">★ EXCARD AWAKENING ★</div>
-      <div class="vfx-excard-name">${exName}</div>
+      <div class="vfx-excard-kicker">${uiIcon('spark', 13)} EXCARD AWAKENING ${uiIcon('spark', 13)}</div>
+      <div class="vfx-excard-name">${escapeVfxText(exName)}</div>
     </div>
   `;
   layer.appendChild(banner);
@@ -1090,8 +1102,8 @@ export function spawnExcardRevert(
   banner.className = 'vfx-revert-banner';
   banner.style.setProperty('--rev-color', color);
   banner.innerHTML = `
-    <div class="vfx-revert-kicker">◇ EXCARD ENDED ◇</div>
-    <div class="vfx-revert-name">${normalName} กลับสู่ร่างปกติ</div>
+    <div class="vfx-revert-kicker">${uiIcon('soul', 12)} EXCARD ENDED ${uiIcon('soul', 12)}</div>
+    <div class="vfx-revert-name">${escapeVfxText(normalName)} กลับสู่ร่างปกติ</div>
   `;
   layer.appendChild(banner);
   setTimeout(() => banner.remove(), 1900);
@@ -1358,11 +1370,11 @@ export function animateVengeanceCinematic(opts: {
     ? `ลงทัณฑ์ผู้โจมตี! ดาบแห่งการล้างแค้นทำลาย "${opts.victim.name}" ลงสุสาน!`
     : 'Vengeance Trigger ทำงาน!';
   banner.innerHTML = `
-    <div class="vfx-vengeance-emblem">⚔</div>
+    <div class="vfx-vengeance-emblem">${uiIcon('swords', 32)}</div>
     <div class="vfx-vengeance-body">
-      <div class="vfx-vengeance-kicker">★ VENGEANCE TRIGGER ★</div>
-      <div class="vfx-vengeance-title">${opts.triggerName}</div>
-      <div class="vfx-vengeance-sub">${subText}</div>
+      <div class="vfx-vengeance-kicker">${uiIcon('spark', 12)} VENGEANCE TRIGGER ${uiIcon('spark', 12)}</div>
+      <div class="vfx-vengeance-title">${escapeVfxText(opts.triggerName)}</div>
+      <div class="vfx-vengeance-sub">${escapeVfxText(subText)}</div>
     </div>
   `;
   layer.appendChild(banner);
@@ -1384,7 +1396,7 @@ export function animateVengeanceCinematic(opts: {
   ghost.style.background = `radial-gradient(circle at 50% 35%, ${accentColor}66, #141b29)`;
   const gIcon = document.createElement('div');
   gIcon.className = 'vfx-fly-icon';
-  gIcon.textContent = icon;
+  gIcon.innerHTML = icon;
   const gName = document.createElement('div');
   gName.className = 'vfx-fly-name';
   gName.textContent = name;

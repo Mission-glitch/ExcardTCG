@@ -1,5 +1,6 @@
 import './styles.css';
 import { initAmbientBackground } from './bg3d';
+import { factorIcon, IconName, statusDot, stripLogEmojis, uiIcon } from './icons';
 import {
   animateCardDiscard,
   animateCardDraw,
@@ -95,11 +96,11 @@ let roomCode: string | null = null;
 let lobbyPlayers: LobbyPlayer[] = [];
 let lobbyError: string | null = null;
 let opponentConnected = true;
-let onlineToast: string | null = null;
+let onlineToast: { iconHtml: string; text: string } | null = null;
 let onlineToastTimer: number | null = null;
 
-function showOnlineNotice(msg: string): void {
-  onlineToast = msg;
+function showOnlineNotice(msg: string, iconHtml = ''): void {
+  onlineToast = { iconHtml, text: msg };
   if (onlineToastTimer !== null) clearTimeout(onlineToastTimer);
   onlineToastTimer = window.setTimeout(() => {
     onlineToast = null;
@@ -168,7 +169,10 @@ function handleServerMessage(msg: ServerMsg): void {
 
     case 'opponent':
       opponentConnected = msg.connected;
-      showOnlineNotice(msg.connected ? '🟢 คู่แข่งกลับเข้ามาแล้ว' : '🔴 คู่แข่งหลุดการเชื่อมต่อ กำลังรอ...');
+      showOnlineNotice(
+        msg.connected ? 'คู่แข่งกลับเข้ามาแล้ว' : 'คู่แข่งหลุดการเชื่อมต่อ กำลังรอ...',
+        statusDot(msg.connected ? 'online' : 'offline')
+      );
       break;
 
     case 'error':
@@ -190,7 +194,7 @@ function handleServerMessage(msg: ServerMsg): void {
         lobbyError = msg.msg;
         render();
       } else {
-        showOnlineNotice(`⚠ ${msg.msg}`);
+        showOnlineNotice(msg.msg, uiIcon('warning', 15));
       }
       break;
   }
@@ -345,13 +349,12 @@ function renderWithVfx(prev: GameState): void {
                   document.querySelector<HTMLElement>(`[data-slot-id="${key}"]`)?.getBoundingClientRect();
                 if (rect) {
                   const vicDef = getCardDef(oldVictim.defId);
-                  const vicMeta = FACTOR_META[vicDef.factor];
                   vengeanceVictimKey = key;
                   victimData = {
                     slotRect: rect,
                     graveSelector: `[data-grave-zone="${atkOwner}"]`,
                     accentColor: vicDef.accentColor,
-                    icon: vicMeta.icon,
+                    icon: factorIcon(vicDef.factor, 28),
                     name: vicDef.name,
                   };
                 }
@@ -399,7 +402,6 @@ function renderWithVfx(prev: GameState): void {
         const sel = `[data-slot-id="${pid}:${s}"]`;
         if ((!oldC && newC) || (oldC && newC && oldC.uid !== newC.uid)) {
           const def = getCardDef(newC.defId);
-          const meta = FACTOR_META[def.factor];
           const fromRect =
             handRects.get(newC.uid) ??
             (def.kind === 'token' ? slotRects.get(`${pid}:leader`) ?? null : null);
@@ -411,14 +413,13 @@ function renderWithVfx(prev: GameState): void {
             fromRect,
             slotSelector: sel,
             accentColor: def.accentColor,
-            icon: meta.icon,
+            icon: factorIcon(def.factor, 32),
             name: def.name,
           });
         } else if (oldC && !newC) {
           // If destroyed by Vengeance Trigger, the slow sword-impale cinematic handles its shatter!
           if (`${pid}:${s}` === vengeanceVictimKey) continue;
           const def = getCardDef(oldC.defId);
-          const meta = FACTOR_META[def.factor];
           const rect =
             slotRects.get(`${pid}:${s}`) ??
             document.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
@@ -428,12 +429,12 @@ function renderWithVfx(prev: GameState): void {
               slotRect: rect,
               graveSelector: graveSel,
               accentColor: def.accentColor,
-              icon: meta.icon,
+              icon: factorIcon(def.factor, 28),
               name: def.name,
             });
           } else {
             spawnBurstAt(sel, '#ef4444', 18, 1.8);
-            spawnFloatingTextAt(sel, `💥 ${def.name} ถูกทำลาย!`, '#f87171');
+            spawnFloatingTextAt(sel, `${def.name} ถูกทำลาย!`, '#f87171', uiIcon('bolt', 16));
             shakeArena();
           }
         }
@@ -444,7 +445,7 @@ function renderWithVfx(prev: GameState): void {
       if (castSpell) {
         playSfx('spell');
         spawnBurstAt(`[data-slot-id="${pid}:leader"]`, '#38bdf8', 16, 1.7);
-        spawnFloatingTextAt(`[data-slot-id="${pid}:leader"]`, '✨ ร่ายเวท!', '#7dd3fc');
+        spawnFloatingTextAt(`[data-slot-id="${pid}:leader"]`, 'ร่ายเวท!', '#7dd3fc', uiIcon('spark', 16));
       }
 
       // 4. Discard card animation (hand -> graveyard) & Soul gain
@@ -463,7 +464,6 @@ function renderWithVfx(prev: GameState): void {
       let playedDiscardAnim = false;
       for (const dc of discardedCards) {
         const def = getCardDef(dc.defId);
-        const meta = FACTOR_META[def.factor];
         const fromRect = handRects.get(dc.uid);
         if (fromRect) {
           playedDiscardAnim = true;
@@ -474,7 +474,7 @@ function renderWithVfx(prev: GameState): void {
             soulSelector: soulDiff > 0 ? soulSel : undefined,
             soulGain: soulDiff > 0 ? soulDiff : 0,
             accentColor: def.accentColor,
-            icon: meta.icon,
+            icon: factorIcon(def.factor, 30),
             name: def.name,
           });
         }
@@ -486,7 +486,7 @@ function renderWithVfx(prev: GameState): void {
           pulseZone(soulSel, '#46c8ff');
           spawnBurstAt(soulSel, '#46c8ff', 12, 1.4);
         }
-        spawnFloatingTextAt(soulSel, `+${soulDiff} Soul ◆`, '#46c8ff');
+        spawnFloatingTextAt(soulSel, `+${soulDiff} Soul`, '#46c8ff', uiIcon('soul', 14));
       }
 
       // 5. Damage check & Triggers (shown via Dear Days Cut-In Queue below + zone burst)
@@ -505,7 +505,10 @@ function renderWithVfx(prev: GameState): void {
         // Show visual card reveal for Damage Check (unless Vengeance cinematic or a choice banner is already displaying it)
         if (def.triggerType !== 'Vengeance' && !next.pendingChoice) {
           spawnRevealSpotlight({
-            kicker: def.kind === 'trigger' ? `⚡ DAMAGE CHECK · ${def.triggerType?.toUpperCase()} TRIGGER!` : '⚡ DAMAGE CHECK · เปิดการ์ด',
+            kicker:
+              def.kind === 'trigger'
+                ? `${uiIcon('bolt', 14)} DAMAGE CHECK · ${def.triggerType?.toUpperCase()} TRIGGER!`
+                : `${uiIcon('bolt', 14)} DAMAGE CHECK · เปิดการ์ด`,
             cardHtml: renderVisualCard(def),
             color: def.kind === 'trigger' ? def.accentColor : '#ef4444',
           });
@@ -516,7 +519,7 @@ function renderWithVfx(prev: GameState): void {
           spawnBurstAt(dmgSel, '#f97316', 22, 2.1);
           enqueueCutIn({
             tag: 'FALSION AWAKENED',
-            icon: '🔥',
+            icon: uiIcon('flame', 26),
             title: `${pNext.name} เข้าสู่สถานะ FALSION!`,
             detail: 'เริ่มเทิร์นจั่วเพิ่ม +1 ใบ (เป็นจั่ว 2 ใบ)',
             color: '#f97316',
@@ -532,14 +535,13 @@ function renderWithVfx(prev: GameState): void {
     const playDrawAnims = (list: { pid: PlayerId; card: CardInstance }[]) => {
       list.forEach(({ pid, card }, idx) => {
         const def = getCardDef(card.defId);
-        const meta = FACTOR_META[def.factor];
         const delayMs = idx * 140;
         setTimeout(() => playSfx('draw'), Math.round(delayMs * (isFastMode() ? 0.55 : 1)));
         animateCardDraw({
           deckSelector: `[data-deck-zone="${pid}"]`,
           targetSelector: `[data-hand-uid="${card.uid}"]`,
           accentColor: def.accentColor,
-          icon: meta.icon,
+          icon: factorIcon(def.factor, 30),
           name: def.name,
           delayMs,
         });
@@ -610,9 +612,9 @@ function renderWithVfx(prev: GameState): void {
           title: 'END PHASE',
           detail:
             prevSoulLost > 0
-              ? `จบเทิร์น · พูล Soul ที่เหลือ (${prevSoulLost} ◆) หายไป`
+              ? `จบเทิร์น · พูล Soul ที่เหลือ (${prevSoulLost} Soul) หายไป`
               : 'จบเทิร์น · ล้างบัฟชั่วคราวและพูล Soul',
-          icon: '🌙',
+          icon: uiIcon('moon', 32),
           color: '#a78bfa',
           durationMs: 1350,
           sfx: 'phase',
@@ -630,9 +632,9 @@ function renderWithVfx(prev: GameState): void {
           title: 'BEGINNING PHASE',
           detail:
             healedSlots.length > 0
-              ? `💚 ฟื้นฟูเลือดยูนิตฝั่งเรา ${healedSlots.length} ตัวเต็มแล้ว!`
+              ? `ฟื้นฟูเลือดยูนิตฝั่งเรา ${healedSlots.length} ตัวเต็มแล้ว!`
               : 'ความสามารถ "เมื่อเริ่มเทิร์น" ทำงาน (ไม่มีเอฟเฟค → ข้าม)',
-          icon: healedSlots.length > 0 ? '💚' : '✨',
+          icon: healedSlots.length > 0 ? uiIcon('heart', 32) : uiIcon('spark', 32),
           color: healedSlots.length > 0 ? '#22c55e' : '#818cf8',
           durationMs: 1150,
           sfx: 'phase',
@@ -650,7 +652,7 @@ function renderWithVfx(prev: GameState): void {
             awakenedSlots.length > 0
               ? `ยูนิตที่นอนอยู่ ${awakenedSlots.length} ตัว ตั้งขึ้นพร้อมสู้!`
               : 'ยูนิตทุกตัวตั้งพร้อมสู้อยู่แล้ว',
-          icon: '🌅',
+          icon: uiIcon('sun', 32),
           color: '#38bdf8',
           durationMs: 1400,
           sfx: awakenedSlots.length > 0 ? 'awaken' : 'phase',
@@ -664,8 +666,8 @@ function renderWithVfx(prev: GameState): void {
         {
           kicker: `TURN ${next.turn} · ${nextName}`,
           title: 'DRAW PHASE',
-          detail: `จั่วการ์ด ${turnDraws.length} ใบ${falsionNow ? ' (🔥 สถานะ Falsion จั่วเพิ่ม +1!)' : ''}`,
-          icon: '🃏',
+          detail: `จั่วการ์ด ${turnDraws.length} ใบ${falsionNow ? ` (${uiIcon('flame', 13)} สถานะ Falsion จั่วเพิ่ม +1!)` : ''}`,
+          icon: uiIcon('cards', 32),
           color: '#fbbf24',
           durationMs: 1550,
           sfx: 'phase',
@@ -678,7 +680,7 @@ function renderWithVfx(prev: GameState): void {
           kicker: `TURN ${next.turn} · ${nextName}`,
           title: 'SHOWDOWN PHASE',
           detail: 'เล่นการ์ดได้ (ยูนิต, เวทปกติ, เวท Quick, Domain) และทิ้งการ์ดรับ Soul',
-          icon: '✦',
+          icon: uiIcon('spark', 32),
           color: '#34d399',
           durationMs: 1350,
           sfx: 'phase',
@@ -709,7 +711,7 @@ function renderWithVfx(prev: GameState): void {
                 kicker: `TURN ${next.turn} · ${curName}`,
                 title: 'BATTLE PHASE',
                 detail: 'โจมตีและตั้งรับ · เล่นการ์ดไม่ได้ ยกเว้นเวท Quick หรือการ์ดที่ระบุ',
-                icon: '⚔',
+                icon: uiIcon('swords', 32),
                 color: '#f43f5e',
                 durationMs: 1450,
                 sfx: 'phase',
@@ -725,7 +727,7 @@ function renderWithVfx(prev: GameState): void {
                 kicker: `TURN ${next.turn} · ${curName}`,
                 title: 'BEGINNING PHASE',
                 detail: 'ความสามารถ "เมื่อเริ่มเทิร์น" ทำงาน (ไม่มีเอฟเฟค → ข้าม)',
-                icon: '✨',
+                icon: uiIcon('spark', 32),
                 color: '#818cf8',
                 durationMs: 1050,
                 sfx: 'phase',
@@ -735,7 +737,7 @@ function renderWithVfx(prev: GameState): void {
                 kicker: `TURN ${next.turn} · ${curName}`,
                 title: 'AWAKENING PHASE',
                 detail: 'ยูนิตทุกตัวตั้งพร้อมสู้อยู่แล้ว',
-                icon: '🌅',
+                icon: uiIcon('sun', 32),
                 color: '#38bdf8',
                 durationMs: 1100,
                 sfx: 'phase',
@@ -745,7 +747,7 @@ function renderWithVfx(prev: GameState): void {
                 kicker: `TURN ${next.turn} · ${curName}`,
                 title: 'DRAW PHASE',
                 detail: 'ผู้เล่นเริ่มก่อนไม่จั่วการ์ดในเทิร์นแรก',
-                icon: '🃏',
+                icon: uiIcon('cards', 32),
                 color: '#fbbf24',
                 durationMs: 1250,
                 sfx: 'phase',
@@ -755,7 +757,7 @@ function renderWithVfx(prev: GameState): void {
                 kicker: `TURN ${next.turn} · ${curName}`,
                 title: 'SHOWDOWN PHASE',
                 detail: 'เริ่มเกม! เล่นการ์ดได้ (ยูนิต, เวทปกติ, เวท Quick, Domain)',
-                icon: '✦',
+                icon: uiIcon('spark', 32),
                 color: '#34d399',
                 durationMs: 1350,
                 sfx: 'phase',
@@ -793,7 +795,7 @@ function renderWithVfx(prev: GameState): void {
         const rDef = getCardDef(revealed.card.defId);
         if (revealed.card.defId !== HIDDEN_DEF_ID) {
           spawnRevealSpotlight({
-            kicker: '👁 เปิดการ์ดจากกอง',
+            kicker: `${uiIcon('eye', 14)} เปิดการ์ดจากกอง`,
             cardHtml: renderVisualCard(rDef),
             color: rDef.accentColor,
           });
@@ -809,9 +811,9 @@ function renderWithVfx(prev: GameState): void {
       if (skillMatch) {
         enqueueCutIn({
           tag: 'SKILL ACTIVATE',
-          icon: '✦',
-          title: skillMatch[1],
-          detail: skillMatch[2],
+          icon: uiIcon('spark', 24),
+          title: stripLogEmojis(skillMatch[1]),
+          detail: stripLogEmojis(skillMatch[2]),
           color: '#f59e0b',
         });
         continue;
@@ -829,8 +831,8 @@ function renderWithVfx(prev: GameState): void {
                 : '#38bdf8';
         enqueueCutIn({
           tag: 'TRIGGER ACTIVATE',
-          icon: '⚡',
-          title: clean,
+          icon: uiIcon('bolt', 24),
+          title: stripLogEmojis(clean),
           detail: '',
           color,
         });
@@ -841,8 +843,8 @@ function renderWithVfx(prev: GameState): void {
       if (clean.startsWith('⚡ ดาเมจเช็ค')) {
         enqueueCutIn({
           tag: 'DAMAGE CHECK',
-          icon: '⚡',
-          title: clean.replace('⚡ ', ''),
+          icon: uiIcon('bolt', 24),
+          title: stripLogEmojis(clean),
           detail: '',
           color: '#ef4444',
         });
@@ -853,8 +855,8 @@ function renderWithVfx(prev: GameState): void {
       if (clean.startsWith('🔥')) {
         enqueueCutIn({
           tag: 'OVERKILL PIERCE!',
-          icon: '🔥',
-          title: clean.replace('🔥 ', ''),
+          icon: uiIcon('flame', 24),
+          title: stripLogEmojis(clean),
           detail: '',
           color: '#f97316',
         });
@@ -863,8 +865,8 @@ function renderWithVfx(prev: GameState): void {
       if (clean.startsWith('🛡')) {
         enqueueCutIn({
           tag: 'INTERCEPT',
-          icon: '🛡',
-          title: clean.replace('🛡 ', ''),
+          icon: uiIcon('shield', 24),
+          title: stripLogEmojis(clean),
           detail: '',
           color: '#38bdf8',
         });
@@ -873,8 +875,8 @@ function renderWithVfx(prev: GameState): void {
       if (clean.startsWith('💥')) {
         enqueueCutIn({
           tag: 'IMPACT',
-          icon: '💥',
-          title: clean.replace('💥 ', ''),
+          icon: uiIcon('swords', 24),
+          title: stripLogEmojis(clean),
           detail: '',
           color: '#ef4444',
         });
@@ -883,8 +885,8 @@ function renderWithVfx(prev: GameState): void {
       if (clean.includes('ร่ายเวท')) {
         enqueueCutIn({
           tag: 'SPELL CAST',
-          icon: '📖',
-          title: clean,
+          icon: uiIcon('book', 24),
+          title: stripLogEmojis(clean),
           detail: '',
           color: '#60a5fa',
         });
@@ -907,6 +909,7 @@ let selectedAttackForceSync: boolean | null = null;
 
 interface ContextMenuItem {
   label: string;
+  icon?: IconName;
   tone?: 'accent' | 'danger';
   run: () => void;
 }
@@ -957,7 +960,7 @@ function escapeHtml(s: string): string {
 
 function renderSoulDiamonds(count: number): string {
   if (count <= 0) return '<span style="opacity:0.45">0</span>';
-  return '◆'.repeat(Math.min(count, 6));
+  return uiIcon('soul', 9).repeat(Math.min(count, 6));
 }
 
 function renderPortrait(p: PlayerState, isActive: boolean): string {
@@ -969,14 +972,14 @@ function renderPortrait(p: PlayerState, isActive: boolean): string {
 
   const imgHtml = art
     ? `<img class="portrait-img" src="${art}" alt="${escapeHtml(displayName)}" />`
-    : `<div class="portrait-krov">${ex ? '👑' : '🛡'}</div>`;
+    : `<div class="portrait-krov">${ex ? uiIcon('crown', 38) : uiIcon('shield', 38)}</div>`;
 
   const badgeHtml = ex
     ? `<div class="portrait-badge ex">EXCARD</div>`
     : `<div class="portrait-badge">P${p.id + 1} · ดาเมจ ${p.damage.length}/10</div>`;
 
   const falsionBadge = isFalsion(p)
-    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 6): เฟส Draw จั่วเพิ่ม +1 (เป็น 2 ใบ)">🔥 FALSION</div>`
+    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 6): เฟส Draw จั่วเพิ่ม +1 (เป็น 2 ใบ)">${uiIcon('flame', 11)} FALSION</div>`
     : '';
 
   return `
@@ -998,7 +1001,7 @@ function renderHandCard(
   if (inst.defId === HIDDEN_DEF_ID) {
     return `
       <div class="hand-card opp-card card-back" data-hand-uid="${inst.uid}">
-        <div class="card-back-sigil">◆</div>
+        <div class="card-back-sigil">${uiIcon('soul', 18)}</div>
         <div class="card-back-brand">EXCARD</div>
       </div>
     `;
@@ -1023,10 +1026,10 @@ function renderHandCard(
          </div>`;
 
   const discardBtn = canDiscard
-    ? `<button class="hc-discard-btn" data-action="discard" data-player="${p.id}" data-uid="${inst.uid}" title="ทิ้งการ์ดนี้เพื่อรับ Soul">◆+${def.soul}</button>`
+    ? `<button class="hc-discard-btn" data-action="discard" data-player="${p.id}" data-uid="${inst.uid}" title="ทิ้งการ์ดนี้เพื่อรับ Soul">${uiIcon('soul', 9)}+${def.soul}</button>`
     : '';
 
-  const mullBadge = isMullPicked ? `<div class="hc-mulligan-badge">🔄 เปลี่ยน</div>` : '';
+  const mullBadge = isMullPicked ? `<div class="hc-mulligan-badge">${uiIcon('mulligan', 11)} เปลี่ยน</div>` : '';
 
   return `
     <div
@@ -1043,11 +1046,11 @@ function renderHandCard(
         <div class="hc-soul-bar">${renderSoulDiamonds(def.soul)}</div>
         ${isBottom ? statsHtml : ''}
       </div>
-      <div class="hc-art" style="border: 1px solid ${def.accentColor}55; background: radial-gradient(circle at 50% 40%, ${def.accentColor}44, #0f172a);">
-        <span>${meta.icon}</span>
+      <div class="hc-art" style="border: 1px solid ${def.accentColor}55; background: radial-gradient(circle at 50% 40%, ${def.accentColor}44, #0f172a); color: ${meta.color};">
+        ${factorIcon(def.factor, 28)}
       </div>
       <div class="hc-banner" style="background: linear-gradient(90deg, ${meta.bg}, ${def.accentColor});">
-        <span>${meta.icon}</span>
+        ${factorIcon(def.factor, 11)}
         <span>${escapeHtml(def.name)}</span>
       </div>
       ${isBottom ? `<div class="hc-text">${escapeHtml(def.text)}</div>` : ''}
@@ -1118,7 +1121,7 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
   let inner = `
     <div class="slot-crest ${isFront ? 'crest-front' : 'crest-back'}" aria-hidden="true">
       <div class="slot-crest-ring"></div>
-      <div class="slot-crest-core">${isFront ? '⚔' : '✦'}</div>
+      <div class="slot-crest-core">${isFront ? uiIcon('swords', 20) : uiIcon('spark', 18)}</div>
     </div>
     <span class="slot-label">${label}</span>
   `;
@@ -1132,16 +1135,16 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
 
     const topStats = unit
       ? `<div class="card-mini-top">
-           <span class="stat-hex-power">⚔${pow}</span>
+           <span class="stat-hex-power">${uiIcon('sword', 11)}${pow}</span>
            <span class="stat-bp">BP${bp}</span>
-           <span class="stat-shield-hp">❤${hp}</span>
+           <span class="stat-shield-hp">${uiIcon('heart', 11)}${hp}</span>
          </div>`
       : `<div class="card-mini-top"><span class="stat-bp">Domain</span></div>`;
 
     inner = `
       <div class="card-mini ${inst.rested ? 'rested' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
         ${topStats}
-        <div style="text-align:center;font-size:18px;line-height:1;">${meta.icon}</div>
+        <div class="card-mini-crest" style="color:${meta.color};">${factorIcon(def.factor, 22)}</div>
         <div class="card-mini-name">${escapeHtml(def.name)}</div>
       </div>
     `;
@@ -1192,10 +1195,10 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
 
   const bgHtml = art
     ? `<img class="card-mini-bg" src="${art}" alt="${escapeHtml(name)}" />`
-    : `<div style="position:absolute;inset:0;background:radial-gradient(circle,#475569,#0f172a);display:flex;align-items:center;justify-content:center;font-size:26px;">${ex ? '👑' : '🛡'}</div>`;
+    : `<div class="leader-fallback-bg">${ex ? uiIcon('crown', 28) : uiIcon('shield', 28)}</div>`;
 
   const exBtnHtml = exReady
-    ? `<button class="excard-btn-on-leader" data-action="activate-excard" data-player="${p.id}" title="กดเพื่อปลุกพลัง Excard!">★ EXCARD ★</button>`
+    ? `<button class="excard-btn-on-leader" data-action="activate-excard" data-player="${p.id}" title="กดเพื่อปลุกพลัง Excard!">${uiIcon('spark', 11)} EXCARD ${uiIcon('spark', 11)}</button>`
     : '';
 
   return `
@@ -1203,7 +1206,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
       <div class="card-mini ${p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
         ${bgHtml}
         <div class="card-mini-top">
-          <span class="stat-bp">${ex ? '★ EX' : 'LEADER'}</span>
+          <span class="stat-bp">${ex ? `${uiIcon('crown', 10)} EX` : 'LEADER'}</span>
           <span class="stat-bp">BP ${bp}</span>
         </div>
         <div class="card-mini-name">${escapeHtml(name)}</div>
@@ -1227,8 +1230,8 @@ function renderVisualCard(
   const statsHtml =
     def.kind === 'unit' || def.kind === 'token'
       ? `<div class="vc-stats">
-           <span class="stat-hex-power">⚔${def.power ?? 0}</span>
-           <span class="stat-shield-hp">❤${def.hp ?? 0}</span>
+           <span class="stat-hex-power">${uiIcon('sword', 11)}${def.power ?? 0}</span>
+           <span class="stat-shield-hp">${uiIcon('heart', 11)}${def.hp ?? 0}</span>
            <span class="stat-bp">BP${def.bp ?? 1}</span>
          </div>`
       : `<div class="vc-stats">
@@ -1248,11 +1251,11 @@ function renderVisualCard(
         <div class="hc-soul-bar">${renderSoulDiamonds(def.soul)}</div>
         ${statsHtml}
       </div>
-      <div class="vc-art" style="border-color:${def.accentColor}66; background: radial-gradient(circle at 50% 38%, ${def.accentColor}55, #0f172a);">
-        <span>${meta.icon}</span>
+      <div class="vc-art" style="border-color:${def.accentColor}66; background: radial-gradient(circle at 50% 38%, ${def.accentColor}55, #0f172a); color: ${meta.color};">
+        ${factorIcon(def.factor, 32)}
       </div>
       <div class="vc-banner" style="background: linear-gradient(90deg, ${meta.bg}, ${def.accentColor});">
-        <span>${meta.icon}</span>
+        ${factorIcon(def.factor, 13)}
         <span>${escapeHtml(def.name)}</span>
       </div>
       <div class="vc-text">${escapeHtml(def.text)}</div>
@@ -1274,9 +1277,9 @@ function renderZoneInspectorModal(): string {
   const p = state.players[inspectingZone.player];
   const isGrave = inspectingZone.zone === 'graveyard';
   const cards = isGrave ? [...p.graveyard].reverse() : [...p.exile].reverse();
-  const title = isGrave
-    ? `⚰ สุสานของ ${p.name} (${cards.length} ใบ)`
-    : `🌌 โซน Exile ของ ${p.name} (${cards.length} ใบ)`;
+  const titleHtml = isGrave
+    ? `${uiIcon('grave', 18)} <span>สุสานของ ${escapeHtml(p.name)} (${cards.length} ใบ)</span>`
+    : `${uiIcon('exile', 18)} <span>โซน Exile ของ ${escapeHtml(p.name)} (${cards.length} ใบ)</span>`;
 
   const bodyHtml =
     cards.length === 0
@@ -1295,8 +1298,8 @@ function renderZoneInspectorModal(): string {
     <div class="zone-modal-backdrop" data-action="close-zone-modal">
       <div class="zone-modal" data-action="noop">
         <div class="zone-modal-header">
-          <div class="zone-modal-title">${escapeHtml(title)}</div>
-          <button class="btn" data-action="close-zone-modal" style="width:auto;padding:5px 14px;">✕ ปิด</button>
+          <div class="zone-modal-title">${titleHtml}</div>
+          <button class="btn" data-action="close-zone-modal" style="width:auto;padding:5px 14px;">${uiIcon('close', 13)} ปิด</button>
         </div>
         <div class="zone-modal-body">
           ${bodyHtml}
@@ -1310,7 +1313,7 @@ function renderSideZonesLeft(p: PlayerState): string {
   return `
     <div class="side-zones">
       <div class="soul-pill" data-soul-zone="${p.id}">
-        <span>◆ พูล Soul</span>
+        <span class="soul-pill-label">${uiIcon('soul', 13)} พูล Soul</span>
         <span class="soul-val">${p.soulPool}</span>
       </div>
       <div class="pile-row">
@@ -1326,7 +1329,7 @@ function renderSideZonesLeft(p: PlayerState): string {
           data-zone="graveyard"
           title="คลิกเพื่อดูการ์ดในสุสาน"
         >
-          <div class="pile-tag">สุสาน 👁</div>
+          <div class="pile-tag">สุสาน ${uiIcon('eye', 11)}</div>
           <div class="pile-num">${p.graveyard.length}</div>
         </div>
         <div
@@ -1337,7 +1340,7 @@ function renderSideZonesLeft(p: PlayerState): string {
           data-zone="exile"
           title="คลิกเพื่อดูการ์ดในโซน Exile"
         >
-          <div class="pile-tag">Exile 👁</div>
+          <div class="pile-tag">Exile ${uiIcon('eye', 11)}</div>
           <div class="pile-num">${p.exile.length}</div>
         </div>
       </div>
@@ -1359,7 +1362,6 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
     const c = p.damage[i];
     if (c) {
       const def = getCardDef(c.defId);
-      const meta = FACTOR_META[def.factor];
       const soulVal = def.triggerType === 'Haunted' ? 6 : def.soul;
       const sbReady = !c.faceDown && canSB;
       const act = isHealPick ? 'pick-heal-damage' : sbReady ? 'soulbreak' : 'noop';
@@ -1375,8 +1377,8 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
         >
           ${
             c.faceDown
-              ? `<span class="dmg-fd-mark">×</span>`
-              : `<span class="dmg-icon">${meta.icon}</span><span class="dmg-soul">◆${soulVal}</span>`
+              ? `<span class="dmg-fd-mark">${uiIcon('close', 11)}</span>`
+              : `<span class="dmg-icon">${factorIcon(def.factor, 13)}</span><span class="dmg-soul">${uiIcon('soul', 9)}${soulVal}</span>`
           }
         </div>
       `);
@@ -1384,7 +1386,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
       const isFalsionMark = i === 5;
       slotsHtml.push(`
         <div class="dmg-slot-empty ${isFalsionMark ? 'falsion-mark' : ''}" title="${isFalsionMark ? 'ดาเมจใบที่ 6: เปิดสถานะ Falsion!' : `ช่องดาเมจ ${i + 1}`}">
-          ${isFalsionMark ? '🔥6' : i + 1}
+          ${isFalsionMark ? `${uiIcon('flame', 10)}6` : i + 1}
         </div>
       `);
     }
@@ -1395,7 +1397,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
     <div class="side-zones">
       <div class="damage-zone ${falsion ? 'falsion-active' : ''}" data-dmg-zone="${p.id}">
         <div class="zone-header">
-          <span>${falsion ? '🔥 FALSION' : 'โซนดาเมจ'}</span>
+          <span class="zone-header-label">${falsion ? `${uiIcon('flame', 12)} FALSION` : 'โซนดาเมจ'}</span>
           <span style="color:${p.damage.length >= 8 ? '#ef4444' : falsion ? '#fb923c' : '#fca5a5'}">${p.damage.length}/10</span>
         </div>
         <div class="damage-cards">
@@ -1437,14 +1439,14 @@ function renderActionBanner(): string {
       return `
         <div class="action-banner mulligan-banner">
           <div class="action-banner-title">
-            🔄 เฟส Mulligan (${escapeHtml(pName)}) — คลิกการ์ดในมือที่อยากเปลี่ยนได้กี่ใบก็ได้ (1 ครั้ง)
+            ${uiIcon('mulligan', 15)} เฟส Mulligan (${escapeHtml(pName)}) — คลิกการ์ดในมือที่อยากเปลี่ยนได้กี่ใบก็ได้ (1 ครั้ง)
           </div>
           <div style="font-size:11.5px;color:#cbd5e1;">
             ${count > 0 ? `เลือกไว้แล้ว ${count} ใบ · จะใส่กลับกอง สับ แล้วจั่วใหม่ ${count} ใบ` : 'ถ้าพอใจมือนี้แล้ว กด "เก็บมือนี้" ได้เลย'}
           </div>
           <div class="action-banner-btns">
             <button class="btn ${count > 0 ? 'btn-gold' : 'btn-primary'}" data-action="confirm-mulligan">
-              ${count > 0 ? `🔄 เปลี่ยน ${count} ใบที่เลือก` : '✓ เก็บมือนี้ (ไม่เปลี่ยน)'}
+              ${count > 0 ? `${uiIcon('mulligan', 14)} เปลี่ยน ${count} ใบที่เลือก` : `${uiIcon('check', 14)} เก็บมือนี้ (ไม่เปลี่ยน)`}
             </button>
             ${
               count > 0
@@ -1457,7 +1459,7 @@ function renderActionBanner(): string {
     }
     return `
       <div class="action-banner mulligan-banner">
-        <div class="action-banner-title">⏳ เปลี่ยนมือเรียบร้อยแล้ว — กำลังรออีกฝั่งเลือก Mulligan...</div>
+        <div class="action-banner-title">${uiIcon('clock', 15)} เปลี่ยนมือเรียบร้อยแล้ว — กำลังรออีกฝั่งเลือก Mulligan...</div>
         ${
           mode === 'practice'
             ? `<div class="action-banner-btns"><button class="btn btn-primary" data-action="switch-side">สลับไปเลือกให้อีกฝั่ง</button></div>`
@@ -1473,7 +1475,7 @@ function renderActionBanner(): string {
     if (mode === 'online' && ch.actor !== viewingSide) {
       return `
         <div class="action-banner">
-          <div class="action-banner-title">⏳ รอคู่แข่งตัดสินใจ...</div>
+          <div class="action-banner-title">${uiIcon('clock', 15)} รอคู่แข่งตัดสินใจ...</div>
         </div>
       `;
     }
@@ -1574,7 +1576,7 @@ function renderActionBanner(): string {
     }
     return `
       <div class="action-banner">
-        <div class="action-banner-title">👉 ${escapeHtml(ch.prompt)} (คลิกช่องที่เรืองแสงบนกระดาน)</div>
+        <div class="action-banner-title">${uiIcon('target', 15)} ${escapeHtml(ch.prompt)} (คลิกช่องที่เรืองแสงบนกระดาน)</div>
         ${
           isCancellableChoice()
             ? `<div class="action-banner-btns"><button class="btn" data-action="cancel-choice">ยกเลิก</button></div>`
@@ -1595,9 +1597,9 @@ function renderActionBanner(): string {
       return `
         <div class="action-banner">
           <div class="action-banner-title">
-            ⚔ กำลังโจมตี ${targetingLeader ? `Leader (${escapeHtml(defName)})` : 'ยูนิต/Domain'} — พลังโจมตี ${stats.power} · BP ${stats.bp}
+            ${uiIcon('swords', 15)} กำลังโจมตี ${targetingLeader ? `Leader (${escapeHtml(defName)})` : 'ยูนิต/Domain'} — พลังโจมตี ${stats.power} · BP ${stats.bp}
           </div>
-          <div style="font-size:11px;color:#cbd5e1;">⏳ รอคู่แข่งตั้งรับ / รับแทน...</div>
+          <div style="font-size:11px;color:#cbd5e1;">${uiIcon('clock', 13)} รอคู่แข่งตั้งรับ / รับแทน...</div>
         </div>
       `;
     }
@@ -1610,7 +1612,7 @@ function renderActionBanner(): string {
     return `
       <div class="action-banner">
         <div class="action-banner-title">
-          ⚔ กำลังโจมตี ${targetingLeader ? `Leader (${escapeHtml(defName)})` : 'ยูนิต/Domain'} — พลังโจมตี ${stats.power} · BP ${stats.bp}
+          ${uiIcon('swords', 15)} กำลังโจมตี ${targetingLeader ? `Leader (${escapeHtml(defName)})` : 'ยูนิต/Domain'} — พลังโจมตี ${stats.power} · BP ${stats.bp}
         </div>
         <div style="font-size:11px;color:#cbd5e1;">${hint}</div>
         <div class="action-banner-btns">
@@ -1631,7 +1633,7 @@ function renderActionBanner(): string {
       : '';
     return `
       <div class="action-banner">
-        <div class="action-banner-title">🎯 คลิกเป้าหมายที่เรืองแสงสีแดงฝั่งตรงข้ามเพื่อโจมตี${syncHint}</div>
+        <div class="action-banner-title">${uiIcon('target', 15)} คลิกเป้าหมายที่เรืองแสงสีแดงฝั่งตรงข้ามเพื่อโจมตี${syncHint}</div>
         <div class="action-banner-btns">
           <button class="btn" data-action="cancel-attack">ยกเลิกการเลือก</button>
         </div>
@@ -1667,18 +1669,18 @@ function renderZoomPanel(): string {
     stats.push(`BP: ${effectiveBp ?? def.bp ?? 1}`);
   }
   if (def.keywords?.includes('counter')) {
-    stats.push('⚡ สวนกลับ');
+    stats.push(`${uiIcon('bolt', 12)} สวนกลับ`);
   }
 
   return `
     ${
       art
         ? `<div class="zoom-card-art"><img src="${art}" alt="${escapeHtml(name)}" /></div>`
-        : `<div class="zoom-card-art" style="padding:18px;text-align:center;font-size:36px;background:radial-gradient(circle,${def.accentColor}66,#0f172a);">${meta.icon}</div>`
+        : `<div class="zoom-card-art zoom-card-art-crest" style="background:radial-gradient(circle,${def.accentColor}66,#0f172a);color:${meta.color};">${factorIcon(def.factor, 42)}</div>`
     }
     <div style="font-size:13px;font-weight:700;color:var(--gold-bright);">${escapeHtml(name)}</div>
     <div class="zoom-stat-row">
-      <span class="zoom-tag" style="border-color:${meta.color};color:${meta.color};">${meta.icon} ${def.factors ? def.factors.join(' / ') : def.factor}</span>
+      <span class="zoom-tag" style="border-color:${meta.color};color:${meta.color};">${factorIcon(def.factor, 13)} ${def.factors ? def.factors.join(' / ') : def.factor}</span>
       ${stats.map((s) => `<span class="zoom-tag">${s}</span>`).join('')}
     </div>
     <div class="zoom-card-meta">${escapeHtml(text)}</div>
@@ -1690,14 +1692,14 @@ function renderMenu(): string {
     <div class="menu-screen">
       <div class="menu-card-wrap">
         <div class="menu-logo">
-          <div class="menu-logo-kicker">✦ 2.5D AUTOMATED CARD GAME ✦</div>
+          <div class="menu-logo-kicker">${uiIcon('spark', 12)} 2.5D AUTOMATED CARD GAME ${uiIcon('spark', 12)}</div>
           <h1 class="menu-title">EXCARD</h1>
           <p class="menu-subtitle">เลือกโหมดการเล่น</p>
         </div>
 
         <div class="menu-mode-grid">
           <button class="mode-card mode-online" data-action="go-lobby">
-            <div class="mode-icon">⚔</div>
+            <div class="mode-icon">${uiIcon('swords', 34)}</div>
             <div class="mode-name">เล่นกับเพื่อนออนไลน์</div>
             <div class="mode-desc">
               เลือกเด็คเริ่มต้น · สร้างห้องรับรหัส 4 ตัว หรือใส่รหัสเพื่อเข้าห้อง<br/>
@@ -1706,7 +1708,7 @@ function renderMenu(): string {
           </button>
 
           <button class="mode-card mode-practice" data-action="go-practice">
-            <div class="mode-icon">🧪</div>
+            <div class="mode-icon">${uiIcon('flask', 34)}</div>
             <div class="mode-name">โหมดทดลอง (Practice)</div>
             <div class="mode-desc">
               คุมเองทั้ง 2 ฝั่งสำหรับเทสต์เด็คและคอมโบ<br/>
@@ -1733,14 +1735,14 @@ function renderDeckPicker(): string {
                 ${
                   d.art
                     ? `<img src="${d.art}" alt="${escapeHtml(d.short)}" />`
-                    : `<div class="deck-choice-fallback">${k === 'illusia' ? '🎭' : '🛡'}</div>`
+                    : `<div class="deck-choice-fallback">${k === 'illusia' ? factorIcon('Hex', 32) : factorIcon('Aegis', 32)}</div>`
                 }
               </div>
               <div class="deck-choice-info">
                 <div class="deck-choice-name">${escapeHtml(d.short)}</div>
                 <div class="deck-choice-factors">${escapeHtml(d.factors)}</div>
               </div>
-              ${active ? '<div class="deck-choice-check">✓ เลือกแล้ว</div>' : ''}
+              ${active ? `<div class="deck-choice-check">${uiIcon('check', 12)} เลือกแล้ว</div>` : ''}
             </button>
           `;
         })
@@ -1756,18 +1758,18 @@ function renderLobby(): string {
         <div class="lobby-waiting-label">ส่งรหัสห้องนี้ให้เพื่อน</div>
         <div class="lobby-room-code">${escapeHtml(roomCode)}</div>
         <div class="lobby-waiting-actions">
-          <button class="btn btn-primary" data-action="copy-code" style="width:auto;padding:8px 18px;">📋 คัดลอกรหัสห้อง</button>
+          <button class="btn btn-primary" data-action="copy-code" style="width:auto;padding:8px 18px;">${uiIcon('copy', 14)} คัดลอกรหัสห้อง</button>
           <button class="btn btn-danger" data-action="cancel-room" style="width:auto;padding:8px 18px;">ยกเลิกห้อง</button>
         </div>
         <div class="lobby-waiting-status">
-          ⏳ กำลังรอเพื่อนเข้าห้อง... (${lobbyPlayers.length}/2 คน)
+          ${uiIcon('clock', 14)} กำลังรอเพื่อนเข้าห้อง... (${lobbyPlayers.length}/2 คน)
         </div>
         <div class="lobby-player-list">
           ${lobbyPlayers
             .map(
               (lp) => `
             <div class="lobby-player-pill">
-              <span>${lp.connected ? '🟢' : '🔴'} ${escapeHtml(lp.name)}</span>
+              <span class="lobby-player-name">${statusDot(lp.connected ? 'online' : 'offline')} ${escapeHtml(lp.name)}</span>
               <span class="lobby-player-deck">${escapeHtml(STARTER_DECKS[lp.deck].short)}</span>
             </div>`
             )
@@ -1796,7 +1798,7 @@ function renderLobby(): string {
       <div class="lobby-actions-row">
         <div class="lobby-action-col">
           <button class="btn btn-gold lobby-big-btn" data-action="create-room">
-            ✦ สร้างห้องใหม่
+            ${uiIcon('spark', 14)} สร้างห้องใหม่
           </button>
         </div>
         <div class="lobby-or">หรือ</div>
@@ -1821,13 +1823,21 @@ function renderLobby(): string {
       <div class="lobby-card">
         <div class="lobby-header">
           <button class="btn" data-action="back-menu" style="width:auto;padding:6px 14px;">← กลับหน้าหลัก</button>
-          <h2 class="lobby-title">⚔ เล่นกับเพื่อนออนไลน์</h2>
+          <h2 class="lobby-title">${uiIcon('swords', 18)} เล่นกับเพื่อนออนไลน์</h2>
           <div class="lobby-net-pill ${netStatus === 'open' ? 'ok' : ''}">
-            ${netStatus === 'open' ? '🟢 เชื่อมต่อแล้ว' : netStatus === 'connecting' || netStatus === 'reconnecting' ? '🟡 กำลังเชื่อมต่อ...' : netStatus === 'error' ? '🔴 เชื่อมต่อไม่ได้' : '⚪ พร้อมเชื่อมต่อ'}
+            ${
+              netStatus === 'open'
+                ? `${statusDot('online')} เชื่อมต่อแล้ว`
+                : netStatus === 'connecting' || netStatus === 'reconnecting'
+                  ? `${statusDot('pending')} กำลังเชื่อมต่อ...`
+                  : netStatus === 'error'
+                    ? `${statusDot('offline')} เชื่อมต่อไม่ได้`
+                    : `${statusDot('idle')} พร้อมเชื่อมต่อ`
+            }
           </div>
         </div>
 
-        ${lobbyError ? `<div class="lobby-error">⚠ ${escapeHtml(lobbyError)}</div>` : ''}
+        ${lobbyError ? `<div class="lobby-error">${uiIcon('warning', 15)} <span>${escapeHtml(lobbyError)}</span></div>` : ''}
         ${waitingHtml}
       </div>
     </div>
@@ -1857,8 +1867,8 @@ function render(): void {
     state.phase === 'Mulligan'
       ? 'เฟส Mulligan'
       : state.phase === 'Showdown'
-        ? 'เข้าสู่เฟส Battle ⚔'
-        : 'จบเทิร์น ⏭';
+        ? `เข้าสู่เฟส Battle ${uiIcon('swords', 14)}`
+        : `จบเทิร์น ${uiIcon('fast', 14)}`;
   const phaseBtnDisabled =
     state.winner !== null ||
     state.pendingChoice !== null ||
@@ -1869,15 +1879,15 @@ function render(): void {
   const leaderSkillReady = canUseLeaderSkill(state, viewingSide);
   const leaderSkillLabel =
     bottomP.leader.defId === 'leader-illusia'
-      ? '✨ [ไพ่ในแขนเสื้อ] SB(1)'
-      : '🛡 [เรียกพล] SB(1)';
+      ? `${uiIcon('spark', 14)} [ไพ่ในแขนเสื้อ] SB(1)`
+      : `${uiIcon('shield', 14)} [เรียกพล] SB(1)`;
 
   const winnerHtml =
     state.winner !== null
       ? `
       <div class="winner-overlay">
         <div class="winner-card">
-          <h2>🏆 ${escapeHtml(state.players[state.winner].name)} ชนะ!</h2>
+          <h2 class="winner-title">${uiIcon('trophy', 26)} ${escapeHtml(state.players[state.winner].name)} ชนะ!</h2>
           <p style="color:#cbd5e1;margin-bottom:18px;">${escapeHtml(state.winReason ?? '')}</p>
           ${
             isOnline
@@ -1892,24 +1902,24 @@ function render(): void {
     ? `
       <div class="online-room-bar">
         <span>ห้อง: <strong>${escapeHtml(roomCode ?? '----')}</strong></span>
-        <span class="${opponentConnected ? 'opp-on' : 'opp-off'}">${opponentConnected ? '🟢 คู่แข่งพร้อม' : '🔴 คู่แข่งหลุด'}</span>
+        <span class="online-opp-status ${opponentConnected ? 'opp-on' : 'opp-off'}">${statusDot(opponentConnected ? 'online' : 'offline')} ${opponentConnected ? 'คู่แข่งพร้อม' : 'คู่แข่งหลุด'}</span>
       </div>
     `
     : '';
 
   const leftExtraControls = isOnline
     ? `
-      <button class="btn btn-danger" data-action="leave-online">🚪 ออกจากห้อง</button>
+      <button class="btn btn-danger" data-action="leave-online">${uiIcon('exit', 14)} ออกจากห้อง</button>
     `
     : `
       <button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
-        ⚡ เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ (Dear Days)'}
+        ${uiIcon('fast', 14)} เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ (Dear Days)'}
       </button>
       <button class="btn" data-action="undo" ${undoStack.length === 0 ? 'disabled' : ''}>
-        ↩ ย้อนกลับ (Undo${undoStack.length > 0 ? ` ${undoStack.length}` : ''})
+        ${uiIcon('undo', 14)} ย้อนกลับ (Undo${undoStack.length > 0 ? ` ${undoStack.length}` : ''})
       </button>
       <button class="btn" data-action="restart">Restart Game</button>
-      <button class="btn" data-action="back-menu">🏠 เมนูหลัก</button>
+      <button class="btn" data-action="back-menu">${uiIcon('home', 14)} เมนูหลัก</button>
     `;
 
   const rightTopControls = isOnline
@@ -1922,7 +1932,7 @@ function render(): void {
     `;
 
   const onlineToastHtml = onlineToast
-    ? `<div class="online-toast">${escapeHtml(onlineToast)}</div>`
+    ? `<div class="online-toast">${onlineToast.iconHtml}<span>${escapeHtml(onlineToast.text)}</span></div>`
     : '';
 
   app.innerHTML = `
@@ -1962,11 +1972,11 @@ function render(): void {
         Auto-Sync: ${autoSync ? 'ON' : 'OFF'}
       </button>
       <button class="btn btn-toggle ${isSoundEnabled() ? 'on' : ''}" data-action="toggle-sound">
-        🔊 Sound: ${isSoundEnabled() ? 'ON' : 'OFF'}
+        ${isSoundEnabled() ? uiIcon('soundOn', 14) : uiIcon('soundOff', 14)} Sound: ${isSoundEnabled() ? 'ON' : 'OFF'}
       </button>
       ${leftExtraControls}
       <div class="log-box">
-        ${state.log.map((l) => `<div class="log-entry">${escapeHtml(l)}</div>`).join('')}
+        ${state.log.map((l) => `<div class="log-entry">${escapeHtml(stripLogEmojis(l))}</div>`).join('')}
       </div>
     </div>
 
@@ -1991,9 +2001,9 @@ function render(): void {
         ${renderBoardHalf(topP, false)}
         <div class="mat-divider">
           <div class="phase-pill-center">
-            <span class="phase-pill-gem">◆</span>
+            <span class="phase-pill-gem">${uiIcon('soul', 11)}</span>
             <span class="phase-pill-text">EXCARD · ${state.phase.toUpperCase()}</span>
-            <span class="phase-pill-gem">◆</span>
+            <span class="phase-pill-gem">${uiIcon('soul', 11)}</span>
           </div>
         </div>
         ${renderBoardHalf(bottomP, true)}
@@ -2035,7 +2045,7 @@ function renderContextMenu(): string {
         .map(
           (item, i) => `
         <button class="context-menu-item ${item.tone ?? ''}" data-action="ctx-item" data-ctx-idx="${i}">
-          ${escapeHtml(item.label)}
+          ${item.icon ? uiIcon(item.icon, 14) : ''}<span>${escapeHtml(item.label)}</span>
         </button>`
         )
         .join('')}
@@ -2150,7 +2160,7 @@ document.addEventListener('click', (e) => {
       if (roomCode && navigator.clipboard) {
         navigator.clipboard.writeText(roomCode).catch(() => {});
         lobbyError = null;
-        showOnlineNotice(`📋 คัดลอกรหัสห้อง ${roomCode} แล้ว`);
+        showOnlineNotice(`คัดลอกรหัสห้อง ${roomCode} แล้ว`, uiIcon('copy', 15));
       }
       return;
     case 'cancel-room':
@@ -2460,7 +2470,8 @@ document.addEventListener('contextmenu', (e) => {
         const syncSlot = getValidSyncSlot(state, pid, s);
         if (syncSlot) {
           items.push({
-            label: '⚔ โจมตี + Synchronize',
+            label: 'โจมตี + Synchronize',
+            icon: 'swords',
             tone: 'danger',
             run: () => {
               selectedAttacker = s;
@@ -2469,7 +2480,8 @@ document.addEventListener('contextmenu', (e) => {
             },
           });
           items.push({
-            label: '⚔ โจมตีเดี่ยว (ไม่ Sync)',
+            label: 'โจมตีเดี่ยว (ไม่ Sync)',
+            icon: 'sword',
             run: () => {
               selectedAttacker = s;
               selectedAttackForceSync = false;
@@ -2478,7 +2490,8 @@ document.addEventListener('contextmenu', (e) => {
           });
         } else {
           items.push({
-            label: '⚔ โจมตี (เลือกเป้าหมาย)',
+            label: 'โจมตี (เลือกเป้าหมาย)',
+            icon: 'swords',
             tone: 'danger',
             run: () => {
               selectedAttacker = s;
@@ -2495,7 +2508,8 @@ document.addEventListener('contextmenu', (e) => {
         getValidInterceptors(state).includes(s as FrontSlotKey)
       ) {
         items.push({
-          label: '🛡 รับแทนให้ Leader',
+          label: 'รับแทนให้ Leader',
+          icon: 'shield',
           tone: 'accent',
           run: () => {
             playSfx('intercept');
@@ -2512,18 +2526,17 @@ document.addEventListener('contextmenu', (e) => {
       title = p.leader.excarded ? (def.exName ?? def.name) : def.name;
       if (canActivateExcard(state, pid)) {
         items.push({
-          label: '★ ปลุกพลัง EXCARD!',
+          label: 'ปลุกพลัง EXCARD!',
+          icon: 'crown',
           tone: 'accent',
           run: () => dispatchAction({ type: 'activate-excard' }, pid),
         });
       }
       if (canUseLeaderSkill(state, pid)) {
-        const skillName =
-          p.leader.defId === 'leader-illusia'
-            ? '✨ ใช้ [ไพ่ในแขนเสื้อ] SB(1)'
-            : '🛡 ใช้ [เรียกพล] SB(1)';
+        const isIllusia = p.leader.defId === 'leader-illusia';
         items.push({
-          label: skillName,
+          label: isIllusia ? 'ใช้ [ไพ่ในแขนเสื้อ] SB(1)' : 'ใช้ [เรียกพล] SB(1)',
+          icon: isIllusia ? 'spark' : 'shield',
           tone: 'accent',
           run: () => dispatchAction({ type: 'leader-skill' }, pid),
         });
@@ -2538,14 +2551,16 @@ document.addEventListener('contextmenu', (e) => {
       title = c.faceDown ? 'การ์ดคว่ำ' : def.name;
       if (state.pendingChoice?.type === 'choose_heal_damage' && state.pendingChoice.actor === pid) {
         items.push({
-          label: '🟢 เลือก Heal ลงสุสาน',
+          label: 'เลือก Heal ลงสุสาน',
+          icon: 'heart',
           tone: 'accent',
           run: () => dispatchAction({ type: 'answer', answer: { cardUid: uid } }, pid),
         });
       } else if (!c.faceDown && canSoulbreakNow(state, pid)) {
         const gain = def.triggerType === 'Haunted' ? 6 : def.soul;
         items.push({
-          label: `◆ Soulbreak รับ Soul (+${gain})`,
+          label: `Soulbreak รับ Soul (+${gain})`,
+          icon: 'soul',
           tone: 'accent',
           run: () => dispatchAction({ type: 'soulbreak', uid }, pid),
         });
