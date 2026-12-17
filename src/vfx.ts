@@ -13,7 +13,9 @@ export type SfxKind =
   | 'excard'
   | 'excard_revert'
   | 'phase'
-  | 'awaken';
+  | 'awaken'
+  | 'vengeance'
+  | 'vengeance_impale';
 
 let audioCtx: AudioContext | null = null;
 let soundEnabled = true;
@@ -175,6 +177,21 @@ export function playSfx(kind: SfxKind): void {
       // Rising crystalline stand-up shimmer
       tone('sine', 440, 880, 0.2, 0.06, 0);
       tone('triangle', 554.4, 1108.7, 0.24, 0.055, 0.06);
+      break;
+    case 'vengeance':
+      // Dramatic ominous Vengeance Trigger reveal + metallic unsheathe
+      tone('sawtooth', 220, 146.8, 0.55, 0.08, 0);
+      tone('triangle', 329.6, 220, 0.6, 0.075, 0.08);
+      noise(0.22, 0.12, 3400, 0.14);
+      tone('sine', 880, 1320, 0.26, 0.06, 0.18);
+      break;
+    case 'vengeance_impale':
+      // Giant sword plunging & shattering impact!
+      noise(0.14, 0.2, 4200, 0);
+      tone('sawtooth', 740, 110, 0.18, 0.14, 0);
+      tone('sine', 120, 32, 0.55, 0.24, 0.05);
+      noise(0.36, 0.22, 620, 0.06);
+      tone('triangle', 520, 180, 0.42, 0.09, 0.08);
       break;
   }
 }
@@ -1303,4 +1320,159 @@ function runNextPhaseStep(): void {
     activePhaseTimer = null;
     runNextPhaseStep();
   }, dur);
+}
+
+// ===== VENGEANCE TRIGGER SLOW CINEMATIC + GIANT SWORD IMPALE =====
+
+export function animateVengeanceCinematic(opts: {
+  triggerName: string;
+  victim?: {
+    slotRect: DOMRect;
+    graveSelector: string;
+    accentColor: string;
+    icon: string;
+    name: string;
+  } | null;
+}): void {
+  const layer = getVfxLayer();
+  const s = speedScale();
+
+  const revealMs = Math.round(1050 * s);
+  const impactMs = Math.round(1280 * s);
+  const totalMs = Math.round(2550 * s);
+
+  playSfx('vengeance');
+
+  // 1. Dark crimson dramatic vignette
+  const vignette = document.createElement('div');
+  vignette.className = 'vfx-vengeance-vignette';
+  vignette.style.setProperty('--v-dur', `${totalMs}ms`);
+  layer.appendChild(vignette);
+  setTimeout(() => vignette.remove(), totalMs + 80);
+
+  // 2. Dramatic Vengeance Trigger Banner (top-center so victim slot stays clearly visible!)
+  const banner = document.createElement('div');
+  banner.className = 'vfx-vengeance-banner';
+  banner.style.setProperty('--v-dur', `${Math.round(2350 * s)}ms`);
+  const subText = opts.victim
+    ? `ลงทัณฑ์ผู้โจมตี! ดาบแห่งการล้างแค้นทำลาย "${opts.victim.name}" ลงสุสาน!`
+    : 'Vengeance Trigger ทำงาน!';
+  banner.innerHTML = `
+    <div class="vfx-vengeance-emblem">⚔</div>
+    <div class="vfx-vengeance-body">
+      <div class="vfx-vengeance-kicker">★ VENGEANCE TRIGGER ★</div>
+      <div class="vfx-vengeance-title">${opts.triggerName}</div>
+      <div class="vfx-vengeance-sub">${subText}</div>
+    </div>
+  `;
+  layer.appendChild(banner);
+  setTimeout(() => banner.remove(), Math.round(2400 * s));
+
+  if (!opts.victim) return;
+
+  const { slotRect, graveSelector, accentColor, icon, name } = opts.victim;
+  const cx = slotRect.left + slotRect.width / 2;
+  const cy = slotRect.top + slotRect.height / 2;
+
+  // 3. Hold a phantom of the victim unit on its slot until the sword impales it!
+  const ghost = document.createElement('div');
+  ghost.className = 'vfx-vengeance-victim';
+  ghost.style.left = `${cx}px`;
+  ghost.style.top = `${cy}px`;
+  ghost.style.width = `${slotRect.width - 4}px`;
+  ghost.style.height = `${slotRect.height - 4}px`;
+  ghost.style.background = `radial-gradient(circle at 50% 35%, ${accentColor}66, #141b29)`;
+  const gIcon = document.createElement('div');
+  gIcon.className = 'vfx-fly-icon';
+  gIcon.textContent = icon;
+  const gName = document.createElement('div');
+  gName.className = 'vfx-fly-name';
+  gName.textContent = name;
+  ghost.appendChild(gIcon);
+  ghost.appendChild(gName);
+  layer.appendChild(ghost);
+
+  // 4. Spinning Crimson Target Reticle locking onto the victim unit
+  const reticle = document.createElement('div');
+  reticle.className = 'vfx-vengeance-reticle';
+  reticle.style.left = `${cx}px`;
+  reticle.style.top = `${cy}px`;
+  reticle.innerHTML = `
+    <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+      <circle cx="60" cy="60" r="48" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-dasharray="14 8" />
+      <circle cx="60" cy="60" r="32" fill="none" stroke="#fde047" stroke-width="1.6" />
+      <line x1="60" y1="2" x2="60" y2="24" stroke="#ef4444" stroke-width="3" />
+      <line x1="60" y1="96" x2="60" y2="118" stroke="#ef4444" stroke-width="3" />
+      <line x1="2" y1="60" x2="24" y2="60" stroke="#ef4444" stroke-width="3" />
+      <line x1="96" y1="60" x2="118" y2="60" stroke="#ef4444" stroke-width="3" />
+    </svg>
+  `;
+  layer.appendChild(reticle);
+
+  // 5. Giant Crimson Spectral Sword plunges straight down into the unit!
+  setTimeout(() => {
+    const sword = document.createElement('div');
+    sword.className = 'vfx-vengeance-sword';
+    sword.style.left = `${cx}px`;
+    sword.style.top = `${cy}px`;
+    sword.style.setProperty('--sw-dur', `${Math.round(1350 * s)}ms`);
+    sword.innerHTML = `
+      <svg viewBox="0 0 96 260" width="96" height="260" aria-hidden="true">
+        <defs>
+          <linearGradient id="vSwordBlade" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#991b1b" />
+            <stop offset="45%" stop-color="#ffffff" />
+            <stop offset="55%" stop-color="#fecaca" />
+            <stop offset="100%" stop-color="#dc2626" />
+          </linearGradient>
+          <linearGradient id="vSwordGuard" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fde047" />
+            <stop offset="50%" stop-color="#b45309" />
+            <stop offset="100%" stop-color="#fde047" />
+          </linearGradient>
+        </defs>
+        <!-- Pommel & Hilt -->
+        <polygon points="48,6 56,18 48,28 40,18" fill="url(#vSwordGuard)" stroke="#fef08a" stroke-width="1.2" />
+        <rect x="43" y="26" width="10" height="36" rx="2" fill="#450a0a" stroke="#f59e0b" stroke-width="1.4" />
+        <!-- Ornate Winged Crossguard -->
+        <polygon points="10,64 48,54 86,64 76,76 48,70 20,76" fill="url(#vSwordGuard)" stroke="#fef08a" stroke-width="1.5" />
+        <polygon points="48,58 55,66 48,74 41,66" fill="#ef4444" stroke="#ffffff" stroke-width="1.2" />
+        <!-- Long Execution Blade -->
+        <polygon points="36,72 60,72 56,214 48,254 40,214" fill="url(#vSwordBlade)" stroke="#fee2e2" stroke-width="1.5" />
+        <!-- Center Fuller Glow -->
+        <line x1="48" y1="76" x2="48" y2="236" stroke="#ffffff" stroke-width="2.5" opacity="0.9" />
+      </svg>
+    `;
+    layer.appendChild(sword);
+    setTimeout(() => sword.remove(), Math.round(1420 * s));
+  }, revealMs);
+
+  // 6. Sword Impact -> Impale Shockwave + Crimson Pillar + Victim Shatter!
+  setTimeout(() => {
+    ghost.remove();
+    reticle.remove();
+    playSfx('vengeance_impale');
+
+    // Tall crimson impact pillar
+    const pillar = document.createElement('div');
+    pillar.className = 'vfx-summon-pillar';
+    pillar.style.left = `${cx}px`;
+    pillar.style.top = `${cy}px`;
+    pillar.style.setProperty('--pillar-color', '#ef4444');
+    layer.appendChild(pillar);
+    setTimeout(() => pillar.remove(), 680);
+
+    // Extra giant crimson shockwave ring
+    spawnBurstAtPoint(cx, cy, '#ef4444', 24, 2.5);
+    setTimeout(() => spawnBurstAtPoint(cx, cy, '#fde047', 10, 1.7), 65);
+
+    // Full shatter + soul wisps into Graveyard!
+    animateUnitDestroy({
+      slotRect,
+      graveSelector,
+      accentColor,
+      icon,
+      name,
+    });
+  }, impactMs);
 }

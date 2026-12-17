@@ -6,6 +6,7 @@ import {
   animateUnitAwaken,
   animateUnitDestroy,
   animateUnitSummon,
+  animateVengeanceCinematic,
   cancelPhaseSequence,
   clearCutInQueue,
   enqueueCutIn,
@@ -310,6 +311,60 @@ function renderWithVfx(prev: GameState): void {
 
   const next = state;
   requestAnimationFrame(() => {
+    // Detect Vengeance Trigger BEFORE board-destroy loop so we can hold the victim for the sword impale!
+    let vengeanceVictimKey: string | null = null;
+    for (const pid of [0, 1] as PlayerId[]) {
+      const pPrev = prev.players[pid];
+      const pNext = next.players[pid];
+      if (pNext.damage.length > pPrev.damage.length) {
+        const addedCards = pNext.damage.slice(pPrev.damage.length);
+        const vengCard = addedCards.find((c) => getCardDef(c.defId).triggerType === 'Vengeance');
+        if (vengCard) {
+          const vDef = getCardDef(vengCard.defId);
+          let victimData: {
+            slotRect: DOMRect;
+            graveSelector: string;
+            accentColor: string;
+            icon: string;
+            name: string;
+          } | null = null;
+
+          if (prev.combat) {
+            const atkOwner = prev.combat.attackerOwner;
+            const victimSlot =
+              prev.combat.attackerSlot === 'leader' ? prev.combat.syncSlot : prev.combat.attackerSlot;
+            if (victimSlot) {
+              const oldVictim = prev.players[atkOwner].board[victimSlot];
+              const newVictim = next.players[atkOwner].board[victimSlot];
+              if (oldVictim && !newVictim) {
+                const key = `${atkOwner}:${victimSlot}`;
+                const rect =
+                  slotRects.get(key) ??
+                  document.querySelector<HTMLElement>(`[data-slot-id="${key}"]`)?.getBoundingClientRect();
+                if (rect) {
+                  const vicDef = getCardDef(oldVictim.defId);
+                  const vicMeta = FACTOR_META[vicDef.factor];
+                  vengeanceVictimKey = key;
+                  victimData = {
+                    slotRect: rect,
+                    graveSelector: `[data-grave-zone="${atkOwner}"]`,
+                    accentColor: vicDef.accentColor,
+                    icon: vicMeta.icon,
+                    name: vicDef.name,
+                  };
+                }
+              }
+            }
+          }
+
+          animateVengeanceCinematic({
+            triggerName: vDef.name,
+            victim: victimData,
+          });
+        }
+      }
+    }
+
     for (const pid of [0, 1] as PlayerId[]) {
       const pPrev = prev.players[pid];
       const pNext = next.players[pid];
@@ -358,6 +413,8 @@ function renderWithVfx(prev: GameState): void {
             name: def.name,
           });
         } else if (oldC && !newC) {
+          // If destroyed by Vengeance Trigger, the slow sword-impale cinematic handles its shatter!
+          if (`${pid}:${s}` === vengeanceVictimKey) continue;
           const def = getCardDef(oldC.defId);
           const meta = FACTOR_META[def.factor];
           const rect =
@@ -729,11 +786,10 @@ function renderWithVfx(prev: GameState): void {
         continue;
       }
 
-      // Trigger activations
+      // Trigger activations (skip Vengeance since it has its own grand sword-impale cinematic)
       if (clean.includes('Trigger')) {
-        const color = clean.includes('Vengeance')
-          ? '#ef4444'
-          : clean.includes('Heal')
+        if (clean.includes('Vengeance')) continue;
+        const color = clean.includes('Heal')
             ? '#22c55e'
             : clean.includes('Haunted')
               ? '#a855f7'
