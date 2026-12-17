@@ -468,4 +468,52 @@ describe('Excard automated rules engine', () => {
     advancePhase(state); // -> Turn 3 P0 Showdown
     expect(state.players[0].board.back0?.damageTaken).toBe(0);
   });
+
+  it('ม่านหมอก (ill-mist) keeps +4 HP across opponent turn and expires on our next Beginning phase', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 77);
+    const p0 = state.players[0];
+    p0.soulPool = 5;
+    p0.board.front0 = {
+      uid: 'u_mist',
+      defId: 'ill-apprentice', // base HP 2
+      owner: 0,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    };
+    p0.hand.push({
+      uid: 'spell_mist',
+      defId: 'ill-mist',
+      owner: 0,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    playCardFromHand(state, 0, 'spell_mist');
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front0' });
+    expect(getCurrentHp(state, 0, 'front0')).toBe(6); // 2 + 4
+
+    // End P0's turn -> During P1's turn, +4 HP MUST still be active!
+    advancePhase(state); // P0 Battle
+    advancePhase(state); // -> Turn 2 P1 Showdown
+    expect(getCurrentHp(state, 0, 'front0')).toBe(6);
+
+    // End P1's turn -> Enter P0's next Beginning phase -> expires back to 2 HP!
+    advancePhase(state); // P1 Battle
+    advancePhase(state); // -> Turn 3 P0 Showdown
+    expect(getCurrentHp(state, 0, 'front0')).toBe(2);
+  });
 });

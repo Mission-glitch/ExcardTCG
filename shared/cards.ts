@@ -266,7 +266,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     kind: 'quick',
     cost: 2,
     soul: 2,
-    text: '[Quick] ยูนิตเรา 1 ตัวเลือด +4 จนจบเทิร์น',
+    text: '[Quick] ยูนิตเรา 1 ตัวเลือด +4 จนถึงเริ่มเทิร์นถัดไปของเรา',
     accentColor: '#60a5fa',
   },
   'ill-tome-secret': {

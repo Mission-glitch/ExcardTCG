@@ -84,6 +84,7 @@ export interface CardInstance {
   faceDown: boolean;
   tempPowerMod: number;
   tempHpMod: number;
+  untilNextTurnHpMod?: number;
   nextTurnPowerMod: number;
   tempBpMod: number;
   cantInterceptThisTurn: boolean;

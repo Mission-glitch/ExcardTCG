@@ -246,7 +246,7 @@ export function getEffectiveMaxHp(state: GameState, owner: PlayerId, slot: SlotK
   if (!inst || !isUnitCard(inst)) return 0;
   const def = getCardDef(inst.defId);
   let hp = inst.isLiarUnit ? 8 : (def.hp ?? 0);
-  hp += inst.tempHpMod;
+  hp += inst.tempHpMod + (inst.untilNextTurnHpMod ?? 0);
 
   // Krov Lans Excard [ทัพกอบกู้]: +2 HP for cost < 4
   if (p.leader.defId === 'leader-krov' && p.leader.excarded && def.cost < 4) {
@@ -474,6 +474,7 @@ function sendToGraveyard(state: GameState, owner: PlayerId, inst: CardInstance):
   inst.faceDown = false;
   inst.tempPowerMod = 0;
   inst.tempHpMod = 0;
+  inst.untilNextTurnHpMod = 0;
   inst.nextTurnPowerMod = 0;
   inst.tempBpMod = 0;
   inst.cantInterceptThisTurn = false;
@@ -896,7 +897,7 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
     state.pendingChoice = {
       type: 'choose_unit',
       actor: player,
-      prompt: '[ม่านหมอก] เลือกยูนิตเรา 1 ตัว เลือด +4 จนจบเทิร์น',
+      prompt: '[ม่านหมอก] เลือกยูนิตเรา 1 ตัว เลือด +4 จนถึงเริ่มเทิร์นถัดไปของเรา',
       targets: myUnits,
       effectKey: 'mist_buff',
     };
@@ -1364,8 +1365,8 @@ export function resolvePendingChoice(
         addLog(state, `[ประกายลวงตา] ${tName} พลัง -3 จนจบเทิร์น`);
         break;
       case 'mist_buff':
-        targetInst.tempHpMod += 4;
-        addLog(state, `[ม่านหมอก] ${tName} เลือด +4 จนจบเทิร์น`);
+        targetInst.untilNextTurnHpMod = (targetInst.untilNextTurnHpMod ?? 0) + 4;
+        addLog(state, `[ม่านหมอก] ${tName} เลือด +4 จนถึงเริ่มเทิร์นถัดไปของเรา`);
         break;
       case 'forked_tongue':
         targetInst.cantInterceptThisTurn = true;
@@ -1581,13 +1582,17 @@ function endTurn(state: GameState): void {
   const nextP = state.players[state.activePlayer];
   const falsion = isFalsion(nextP);
 
-  // Beginning phase: heal all units of the active player back to full HP
+  // Beginning phase: heal all units of the active player & expire "until our next turn" buffs
   let healedUnits = 0;
   for (const s of ALL_SLOTS) {
     const inst = nextP.board[s];
-    if (inst && inst.damageTaken > 0) {
+    if (!inst) continue;
+    if (inst.damageTaken > 0) {
       inst.damageTaken = 0;
       healedUnits += 1;
+    }
+    if (inst.untilNextTurnHpMod) {
+      inst.untilNextTurnHpMod = 0;
     }
   }
   if (healedUnits > 0) {
