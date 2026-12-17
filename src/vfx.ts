@@ -959,6 +959,77 @@ export function animateUnitAttackLunge(opts: {
   anim.oncancel = cleanup;
 }
 
+// ===== PERSISTENT ANIMATED COMBAT CHEVRON ARROWS (DEAR DAYS STYLE) =====
+
+let combatArrowLayer: HTMLElement | null = null;
+
+export function clearCombatTargetingArrows(): void {
+  if (combatArrowLayer) {
+    combatArrowLayer.remove();
+    combatArrowLayer = null;
+  }
+}
+
+export function syncCombatTargetingArrows(
+  fromSelector: string | null,
+  toSelector: string | null,
+  syncSelector?: string | null
+): void {
+  clearCombatTargetingArrows();
+  if (!fromSelector || !toSelector) return;
+
+  const from = getElementCenter(fromSelector);
+  const to = getElementCenter(toSelector);
+  if (!from || !to) return;
+
+  const layer = getVfxLayer();
+  const group = document.createElement('div');
+  group.className = 'vfx-combat-arrows-group';
+
+  const addChevronStream = (
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    variant: 'attack' | 'sync'
+  ) => {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 20) return;
+    const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+    const track = document.createElement('div');
+    track.className = `vfx-chevron-track ${variant}`;
+    track.style.left = `${p1.x}px`;
+    track.style.top = `${p1.y}px`;
+    track.style.width = `${dist}px`;
+    track.style.transform = `translateY(-50%) rotate(${angle}deg)`;
+
+    const count = variant === 'attack' ? Math.max(4, Math.min(7, Math.floor(dist / 42))) : 3;
+    for (let i = 0; i < count; i++) {
+      const chev = document.createElement('div');
+      chev.className = 'vfx-chevron';
+      chev.style.left = `${((i + 0.5) / count) * 100}%`;
+      chev.style.animationDelay = `${(i * 0.14).toFixed(2)}s`;
+      chev.innerHTML = `
+        <svg viewBox="0 0 28 36" width="28" height="36" aria-hidden="true">
+          <polygon points="4,2 16,2 26,18 16,34 4,34 14,18" fill="currentColor" stroke="#082f49" stroke-width="2" stroke-linejoin="round" />
+        </svg>
+      `;
+      track.appendChild(chev);
+    }
+    group.appendChild(track);
+  };
+
+  addChevronStream(from, to, 'attack');
+  if (syncSelector) {
+    const syncPt = getElementCenter(syncSelector);
+    if (syncPt) addChevronStream(syncPt, from, 'sync');
+  }
+
+  layer.appendChild(group);
+  combatArrowLayer = group;
+}
+
 // ===== SPELL / QUICK SPELL CAST ARCANE ANIMATION =====
 
 export function animateSpellCast(opts: {

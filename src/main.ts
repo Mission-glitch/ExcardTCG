@@ -11,6 +11,7 @@ import {
   animateUnitSummon,
   animateVengeanceCinematic,
   cancelPhaseSequence,
+  clearCombatTargetingArrows,
   clearCutInQueue,
   enqueueCutIn,
   isFastMode,
@@ -29,6 +30,7 @@ import {
   spawnExcardRevert,
   spawnFloatingTextAt,
   spawnRevealSpotlight,
+  syncCombatTargetingArrows,
   toggleFastMode,
   toggleSound,
 } from './vfx';
@@ -801,16 +803,33 @@ function renderWithVfx(prev: GameState): void {
       }
     }
 
-    // 7. Attack lunge declared (unit physically charges into target + optional Sync boost!)
+    // 7. Combat stage 1 (declare -> lock-on + floating attacker + flowing chevron arrows)
+    //    & Combat stage 2 (resolve -> unit physically lunges and slams into target/interceptor!)
     if (!prev.combat && next.combat) {
-      const fromSel = `[data-slot-id="${next.combat.attackerOwner}:${next.combat.attackerSlot}"]`;
-      const toSel = `[data-slot-id="${next.combat.targetOwner}:${next.combat.targetSlot}"]`;
-      const syncSel = next.combat.syncSlot
-        ? `[data-slot-id="${next.combat.attackerOwner}:${next.combat.syncSlot}"]`
-        : null;
+      playSfx('phase');
+    } else if (prev.combat && !next.combat) {
+      const c = prev.combat;
+      const fromSel = `[data-slot-id="${c.attackerOwner}:${c.attackerSlot}"]`;
+      // Detect if a front-row defender intercepted so the lunge strikes the interceptor!
+      const defPrev = prev.players[c.targetOwner];
+      const defNext = next.players[c.targetOwner];
+      const interceptedSlot = FRONT_SLOTS.find((fs) => {
+        const bPrev = defPrev.board[fs];
+        if (!bPrev) return false;
+        const bNext = defNext.board[fs];
+        if (bNext && bNext.interceptsUsedThisTurn > bPrev.interceptsUsedThisTurn) return true;
+        if (!bNext && c.targetSlot === 'leader') return true;
+        return false;
+      });
+      const impactSlot = interceptedSlot ?? c.targetSlot;
+      const toSel = `[data-slot-id="${c.targetOwner}:${impactSlot}"]`;
+      const syncSel = c.syncSlot ? `[data-slot-id="${c.attackerOwner}:${c.syncSlot}"]` : null;
+
       playSfx('attack');
-      if (next.combat.attackerSlot !== 'leader') {
-        const atkCard = next.players[next.combat.attackerOwner].board[next.combat.attackerSlot];
+      if (c.attackerSlot !== 'leader') {
+        const atkCard =
+          next.players[c.attackerOwner].board[c.attackerSlot] ??
+          prev.players[c.attackerOwner].board[c.attackerSlot];
         if (atkCard) {
           const def = getCardDef(atkCard.defId);
           animateUnitAttackLunge({
@@ -828,6 +847,17 @@ function renderWithVfx(prev: GameState): void {
       } else {
         spawnAttackBeam(fromSel, toSel, '#f59e0b');
       }
+    }
+
+    // Keep persistent chevron arrows synced with current pending combat
+    if (next.combat) {
+      syncCombatTargetingArrows(
+        `[data-slot-id="${next.combat.attackerOwner}:${next.combat.attackerSlot}"]`,
+        `[data-slot-id="${next.combat.targetOwner}:${next.combat.targetSlot}"]`,
+        next.combat.syncSlot ? `[data-slot-id="${next.combat.attackerOwner}:${next.combat.syncSlot}"]` : null
+      );
+    } else {
+      clearCombatTargetingArrows();
     }
 
     // 8. Dear Days-style sequential Cut-In queue from new log events
@@ -1170,6 +1200,14 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
     clickAction = 'attack-target';
   }
 
+  const isCombatTarget =
+    state.combat !== null &&
+    state.combat.targetOwner === p.id &&
+    state.combat.targetSlot === slot;
+  if (isCombatTarget) {
+    cls += ' combat-target-lock';
+  }
+
   let inner = `
     <div class="slot-crest ${isFront ? 'crest-front' : 'crest-back'}" aria-hidden="true">
       <div class="slot-crest-ring"></div>
@@ -1193,8 +1231,13 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
          </div>`
       : `<div class="card-mini-top"><span class="stat-bp">Domain</span></div>`;
 
+    const isPendingAttacker =
+      state.combat !== null &&
+      state.combat.attackerOwner === p.id &&
+      state.combat.attackerSlot === slot;
+
     inner = `
-      <div class="card-mini ${inst.rested ? 'rested' : ''} ${def.art ? 'has-art' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
+      <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : inst.rested ? 'rested' : ''} ${def.art ? 'has-art' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
         ${def.art ? `<img class="card-mini-bg" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : ''}
         ${topStats}
         ${def.art ? '' : `<div class="card-mini-crest" style="color:${meta.color};">${factorIcon(def.factor, 22)}</div>`}
@@ -1244,6 +1287,14 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
   ) {
     cls += ' highlight-target';
     clickAction = 'attack-target';
+  }
+
+  if (
+    state.combat !== null &&
+    state.combat.targetOwner === p.id &&
+    state.combat.targetSlot === 'leader'
+  ) {
+    cls += ' combat-target-lock';
   }
 
   const bgHtml = art
@@ -1975,11 +2026,13 @@ function renderLobby(): string {
 function render(): void {
   const app = document.getElementById('app')!;
   if (screen === 'menu') {
+    clearCombatTargetingArrows();
     app.className = 'screen-full';
     app.innerHTML = renderMenu();
     return;
   }
   if (screen === 'lobby') {
+    clearCombatTargetingArrows();
     app.className = 'screen-full';
     app.innerHTML = renderLobby();
     return;
@@ -2157,6 +2210,19 @@ function render(): void {
     ${onlineToastHtml}
     ${winnerHtml}
   `;
+
+  if (state.combat) {
+    const c = state.combat;
+    requestAnimationFrame(() => {
+      syncCombatTargetingArrows(
+        `[data-slot-id="${c.attackerOwner}:${c.attackerSlot}"]`,
+        `[data-slot-id="${c.targetOwner}:${c.targetSlot}"]`,
+        c.syncSlot ? `[data-slot-id="${c.attackerOwner}:${c.syncSlot}"]` : null
+      );
+    });
+  } else {
+    clearCombatTargetingArrows();
+  }
 }
 
 function renderContextMenu(): string {
