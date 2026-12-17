@@ -25,6 +25,7 @@ import {
   spawnExcardCinematic,
   spawnExcardRevert,
   spawnFloatingTextAt,
+  spawnRevealSpotlight,
   toggleFastMode,
   toggleSound,
 } from './vfx';
@@ -82,6 +83,7 @@ let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
 let mySeat: PlayerId = 0;
 let mulliganSelected = new Set<string>();
+let inspectingZone: { player: PlayerId; zone: 'graveyard' | 'exile' } | null = null;
 
 // Online lobby & connection state
 let conn: GameConnection | null = null;
@@ -500,6 +502,14 @@ function renderWithVfx(prev: GameState): void {
           spawnBurstAt(dmgSel, '#ef4444', 14, 1.6);
           shakeArena();
         }
+        // Show visual card reveal for Damage Check (unless Vengeance cinematic or a choice banner is already displaying it)
+        if (def.triggerType !== 'Vengeance' && !next.pendingChoice) {
+          spawnRevealSpotlight({
+            kicker: def.kind === 'trigger' ? `⚡ DAMAGE CHECK · ${def.triggerType?.toUpperCase()} TRIGGER!` : '⚡ DAMAGE CHECK · เปิดการ์ด',
+            cardHtml: renderVisualCard(def),
+            color: def.kind === 'trigger' ? def.accentColor : '#ef4444',
+          });
+        }
         // Falsion awakening when reaching 6 damage!
         if (!isFalsion(pPrev) && isFalsion(pNext)) {
           pulseZone(dmgSel, '#f97316');
@@ -768,6 +778,18 @@ function renderWithVfx(prev: GameState): void {
 
     for (const raw of newLogs) {
       const clean = raw.replace(/^\[T\d+\]\s*/, '');
+      // Reveal-from-deck visual spotlight when no choice banner is already displaying the card
+      if (clean.includes('เปิดเจอ') && !next.pendingChoice && drawnCards.length > 0) {
+        const revealed = drawnCards[drawnCards.length - 1];
+        const rDef = getCardDef(revealed.card.defId);
+        if (revealed.card.defId !== HIDDEN_DEF_ID) {
+          spawnRevealSpotlight({
+            kicker: '👁 เปิดการ์ดจากกอง',
+            cardHtml: renderVisualCard(rDef),
+            color: rDef.accentColor,
+          });
+        }
+      }
       // Skip Excard/Revert (already has its own grand cinematic) and plain turn/phase headers
       if (clean.startsWith('✨ EXCARD!') || clean.startsWith('🔄') || clean.startsWith('===') || clean.startsWith('—')) {
         continue;
@@ -1182,6 +1204,99 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
   `;
 }
 
+function renderVisualCard(
+  def: CardDef,
+  opts: {
+    action?: string;
+    uid?: string;
+    player?: PlayerId;
+    badge?: string;
+    clickable?: boolean;
+  } = {}
+): string {
+  const meta = FACTOR_META[def.factor];
+  const statsHtml =
+    def.kind === 'unit' || def.kind === 'token'
+      ? `<div class="vc-stats">
+           <span class="stat-hex-power">⚔${def.power ?? 0}</span>
+           <span class="stat-shield-hp">❤${def.hp ?? 0}</span>
+           <span class="stat-bp">BP${def.bp ?? 1}</span>
+         </div>`
+      : `<div class="vc-stats">
+           <span class="stat-bp">${def.kind === 'quick' ? 'Quick' : def.kind === 'domain' ? 'Domain' : def.kind === 'trigger' ? `Trigger: ${def.triggerType}` : 'เวท'}</span>
+         </div>`;
+
+  const actionAttr = opts.action ? `data-action="${opts.action}"` : '';
+  const uidAttr = opts.uid ? `data-uid="${opts.uid}"` : '';
+  const playerAttr = opts.player !== undefined ? `data-player="${opts.player}"` : '';
+  const cls = `visual-card ${opts.clickable || opts.action ? 'clickable' : ''}`;
+
+  return `
+    <div class="${cls}" ${actionAttr} ${uidAttr} ${playerAttr} data-hover-def="${def.id}">
+      ${opts.badge ? `<div class="vc-badge">${escapeHtml(opts.badge)}</div>` : ''}
+      <div class="vc-top">
+        <div class="hc-cost">${def.cost}</div>
+        <div class="hc-soul-bar">${renderSoulDiamonds(def.soul)}</div>
+        ${statsHtml}
+      </div>
+      <div class="vc-art" style="border-color:${def.accentColor}66; background: radial-gradient(circle at 50% 38%, ${def.accentColor}55, #0f172a);">
+        <span>${meta.icon}</span>
+      </div>
+      <div class="vc-banner" style="background: linear-gradient(90deg, ${meta.bg}, ${def.accentColor});">
+        <span>${meta.icon}</span>
+        <span>${escapeHtml(def.name)}</span>
+      </div>
+      <div class="vc-text">${escapeHtml(def.text)}</div>
+    </div>
+  `;
+}
+
+function findCardByUid(p: PlayerState, uid: string): CardInstance | undefined {
+  return (
+    p.hand.find((c) => c.uid === uid) ??
+    p.graveyard.find((c) => c.uid === uid) ??
+    p.damage.find((c) => c.uid === uid) ??
+    p.exile.find((c) => c.uid === uid)
+  );
+}
+
+function renderZoneInspectorModal(): string {
+  if (!inspectingZone) return '';
+  const p = state.players[inspectingZone.player];
+  const isGrave = inspectingZone.zone === 'graveyard';
+  const cards = isGrave ? [...p.graveyard].reverse() : [...p.exile].reverse();
+  const title = isGrave
+    ? `⚰ สุสานของ ${p.name} (${cards.length} ใบ)`
+    : `🌌 โซน Exile ของ ${p.name} (${cards.length} ใบ)`;
+
+  const bodyHtml =
+    cards.length === 0
+      ? `<div class="zone-modal-empty">ยังไม่มีการ์ดในโซนนี้</div>`
+      : `<div class="zone-modal-grid">
+          ${cards
+            .map((c, idx) =>
+              renderVisualCard(getCardDef(c.defId), {
+                badge: idx === 0 ? 'ล่าสุด' : undefined,
+              })
+            )
+            .join('')}
+        </div>`;
+
+  return `
+    <div class="zone-modal-backdrop" data-action="close-zone-modal">
+      <div class="zone-modal" data-action="noop">
+        <div class="zone-modal-header">
+          <div class="zone-modal-title">${escapeHtml(title)}</div>
+          <button class="btn" data-action="close-zone-modal" style="width:auto;padding:5px 14px;">✕ ปิด</button>
+        </div>
+        <div class="zone-modal-body">
+          ${bodyHtml}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderSideZonesLeft(p: PlayerState): string {
   return `
     <div class="side-zones">
@@ -1194,12 +1309,26 @@ function renderSideZonesLeft(p: PlayerState): string {
           <div class="pile-tag">DECK</div>
           <div class="pile-num">${p.deck.length}</div>
         </div>
-        <div class="pile-box grave-pile" data-grave-zone="${p.id}">
-          <div class="pile-tag">สุสาน</div>
+        <div
+          class="pile-box grave-pile pile-clickable"
+          data-grave-zone="${p.id}"
+          data-action="inspect-zone"
+          data-player="${p.id}"
+          data-zone="graveyard"
+          title="คลิกเพื่อดูการ์ดในสุสาน"
+        >
+          <div class="pile-tag">สุสาน 👁</div>
           <div class="pile-num">${p.graveyard.length}</div>
         </div>
-        <div class="pile-box exile-pile">
-          <div class="pile-tag">Exile</div>
+        <div
+          class="pile-box exile-pile pile-clickable"
+          data-exile-zone="${p.id}"
+          data-action="inspect-zone"
+          data-player="${p.id}"
+          data-zone="exile"
+          title="คลิกเพื่อดูการ์ดในโซน Exile"
+        >
+          <div class="pile-tag">Exile 👁</div>
           <div class="pile-num">${p.exile.length}</div>
         </div>
       </div>
@@ -1212,29 +1341,45 @@ function renderSideZonesLeft(p: PlayerState): string {
 
 function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
   const canSB = isBottom && canSoulbreakNow(state, p.id);
-  const chips = p.damage
-    .map((c) => {
+  const isHealPick =
+    state.pendingChoice?.type === 'choose_heal_damage' &&
+    state.pendingChoice.actor === p.id;
+
+  const slotsHtml: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const c = p.damage[i];
+    if (c) {
       const def = getCardDef(c.defId);
+      const meta = FACTOR_META[def.factor];
       const soulVal = def.triggerType === 'Haunted' ? 6 : def.soul;
-      const isHealPick =
-        state.pendingChoice?.type === 'choose_heal_damage' &&
-        state.pendingChoice.actor === p.id;
       const sbReady = !c.faceDown && canSB;
       const act = isHealPick ? 'pick-heal-damage' : sbReady ? 'soulbreak' : 'noop';
-      return `
+      slotsHtml.push(`
         <div
           class="dmg-chip ${c.faceDown ? 'face-down' : ''} ${sbReady || isHealPick ? 'sb-ready' : ''}"
+          style="${c.faceDown ? '' : `background: linear-gradient(135deg, ${def.accentColor}cc, #1e293b 85%); border-color: ${def.accentColor};`}"
           data-action="${act}"
           data-player="${p.id}"
           data-uid="${c.uid}"
           data-hover-dmg="${p.id}:${c.uid}"
-          title="${c.faceDown ? 'คว่ำแล้ว' : `${def.name} (คลิกเพื่อ SB รับ Soul +${soulVal})`}"
+          title="${c.faceDown ? 'คว่ำแล้ว (ใช้ SB ไปแล้ว)' : `${def.name} (คลิกเพื่อ SB รับ Soul +${soulVal})`}"
         >
-          ${c.faceDown ? '×' : soulVal}
+          ${
+            c.faceDown
+              ? `<span class="dmg-fd-mark">×</span>`
+              : `<span class="dmg-icon">${meta.icon}</span><span class="dmg-soul">◆${soulVal}</span>`
+          }
         </div>
-      `;
-    })
-    .join('');
+      `);
+    } else {
+      const isFalsionMark = i === 5;
+      slotsHtml.push(`
+        <div class="dmg-slot-empty ${isFalsionMark ? 'falsion-mark' : ''}" title="${isFalsionMark ? 'ดาเมจใบที่ 6: เปิดสถานะ Falsion!' : `ช่องดาเมจ ${i + 1}`}">
+          ${isFalsionMark ? '🔥6' : i + 1}
+        </div>
+      `);
+    }
+  }
 
   const falsion = isFalsion(p);
   return `
@@ -1245,9 +1390,9 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
           <span style="color:${p.damage.length >= 8 ? '#ef4444' : falsion ? '#fb923c' : '#fca5a5'}">${p.damage.length}/10</span>
         </div>
         <div class="damage-cards">
-          ${chips || '<span style="font-size:10px;color:#64748b;">ยังไม่มีดาเมจ</span>'}
+          ${slotsHtml.join('')}
         </div>
-        ${canSB ? '<div style="font-size:9px;color:#7dd3fc;margin-top:auto;">คลิกการ์ดหงายเพื่อ SB รับ Soul</div>' : ''}
+        ${canSB ? '<div style="font-size:9px;color:#7dd3fc;text-align:center;">คลิกการ์ดหงายเพื่อ SB</div>' : ''}
       </div>
     </div>
   `;
@@ -1324,9 +1469,16 @@ function renderActionBanner(): string {
       `;
     }
     if (ch.type === 'choose_yes_no') {
+      const actorP = state.players[ch.actor];
+      const revealedCard = findCardByUid(actorP, ch.cardUid);
+      const cardVisual =
+        revealedCard && revealedCard.defId !== HIDDEN_DEF_ID
+          ? `<div class="banner-card-showcase">${renderVisualCard(getCardDef(revealedCard.defId), { badge: 'การ์ดที่เปิดเจอ' })}</div>`
+          : '';
       return `
-        <div class="action-banner">
+        <div class="action-banner action-banner-visual">
           <div class="action-banner-title">${escapeHtml(ch.prompt)}</div>
+          ${cardVisual}
           <div class="action-banner-btns">
             <button class="btn btn-primary" data-action="choice-yes">${escapeHtml(ch.yesLabel)}</button>
             <button class="btn" data-action="choice-no">${escapeHtml(ch.noLabel)}</button>
@@ -1335,9 +1487,16 @@ function renderActionBanner(): string {
       `;
     }
     if (ch.type === 'choose_trigger_discard') {
+      const actorP = state.players[ch.actor];
+      const trigCard = findCardByUid(actorP, ch.cardUid);
+      const cardVisual =
+        trigCard && trigCard.defId !== HIDDEN_DEF_ID
+          ? `<div class="banner-card-showcase">${renderVisualCard(getCardDef(trigCard.defId))}</div>`
+          : '';
       return `
-        <div class="action-banner">
+        <div class="action-banner action-banner-visual">
           <div class="action-banner-title">${escapeHtml(ch.prompt)}</div>
+          ${cardVisual}
           <div class="action-banner-btns">
             <button class="btn btn-primary" data-action="trigger-soul">รับ Soul +5</button>
             <button class="btn btn-gold" data-action="trigger-draw">จั่วการ์ด 1 ใบ</button>
@@ -1347,9 +1506,14 @@ function renderActionBanner(): string {
       `;
     }
     if (ch.type === 'choose_revealed_order') {
+      const cardVisual =
+        ch.card.defId !== HIDDEN_DEF_ID
+          ? `<div class="banner-card-showcase">${renderVisualCard(getCardDef(ch.card.defId), { badge: 'หัวกองที่เปิดดู' })}</div>`
+          : '';
       return `
-        <div class="action-banner">
+        <div class="action-banner action-banner-visual">
           <div class="action-banner-title">${escapeHtml(ch.prompt)}</div>
+          ${cardVisual}
           <div class="action-banner-btns">
             <button class="btn btn-primary" data-action="reveal-top">วางบนสุดของกอง</button>
             <button class="btn btn-gold" data-action="reveal-bottom">วางใต้กอง</button>
@@ -1359,18 +1523,43 @@ function renderActionBanner(): string {
     }
     if (ch.type === 'choose_grave_spell') {
       const p = state.players[ch.actor];
-      const btns = ch.cardUids
+      const cardsHtml = ch.cardUids
         .map((uid) => {
           const c = p.graveyard.find((g) => g.uid === uid);
           if (!c) return '';
           const def = getCardDef(c.defId);
-          return `<button class="btn btn-primary" data-action="pick-grave-spell" data-uid="${uid}">${escapeHtml(def.name)}</button>`;
+          return renderVisualCard(def, {
+            action: 'pick-grave-spell',
+            uid,
+            badge: 'คลิกเพื่อร่าย',
+            clickable: true,
+          });
         })
         .join('');
       return `
-        <div class="action-banner">
+        <div class="action-banner action-banner-visual">
           <div class="action-banner-title">${escapeHtml(ch.prompt)}</div>
-          <div class="action-banner-btns">${btns}</div>
+          <div class="banner-card-grid">${cardsHtml}</div>
+        </div>
+      `;
+    }
+    if (ch.type === 'choose_heal_damage') {
+      const p = state.players[ch.actor];
+      const cardsHtml = p.damage
+        .map((c) => {
+          const def = getCardDef(c.defId);
+          return renderVisualCard(def, {
+            action: 'pick-heal-damage',
+            uid: c.uid,
+            badge: c.faceDown ? 'คว่ำ · คลิกเพื่อ Heal' : 'หงาย · คลิกเพื่อ Heal',
+            clickable: true,
+          });
+        })
+        .join('');
+      return `
+        <div class="action-banner action-banner-visual">
+          <div class="action-banner-title">${escapeHtml(ch.prompt)}</div>
+          <div class="banner-card-grid">${cardsHtml}</div>
         </div>
       `;
     }
@@ -1816,6 +2005,7 @@ function render(): void {
     </div>
 
     ${renderActionBanner()}
+    ${renderZoneInspectorModal()}
     ${renderContextMenu()}
     ${onlineToastHtml}
     ${winnerHtml}
@@ -1890,6 +2080,20 @@ document.addEventListener('click', (e) => {
   const slot = target.dataset.slot as SlotKey | 'leader';
 
   switch (action) {
+    // ===== ZONE INSPECTOR MODAL =====
+    case 'inspect-zone': {
+      const z = target.dataset.zone;
+      if (z === 'graveyard' || z === 'exile') {
+        inspectingZone = { player, zone: z };
+        render();
+      }
+      return;
+    }
+    case 'close-zone-modal':
+      inspectingZone = null;
+      render();
+      return;
+
     // ===== MENU & LOBBY ACTIONS =====
     case 'go-practice':
       enterPracticeMode();
@@ -2116,11 +2320,16 @@ document.addEventListener('click', (e) => {
 // Hover preview updates ONLY the zoom panel (no full re-render flicker!)
 document.addEventListener('mouseover', (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>(
-    '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg]'
+    '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg], [data-hover-def]'
   );
   if (!el) return;
 
-  if (el.dataset.hoverLeader !== undefined) {
+  if (el.dataset.hoverDef) {
+    const defId = el.dataset.hoverDef;
+    if (defId !== HIDDEN_DEF_ID) {
+      hoveredCard = { def: getCardDef(defId) };
+    }
+  } else if (el.dataset.hoverLeader !== undefined) {
     const pid = Number(el.dataset.hoverLeader) as PlayerId;
     const p = state.players[pid];
     hoveredCard = {
@@ -2345,7 +2554,10 @@ document.addEventListener('contextmenu', (e) => {
 document.addEventListener('keydown', (e) => {
   if (screen !== 'game') return;
   if (e.key === 'Escape') {
-    if (contextMenu) {
+    if (inspectingZone) {
+      inspectingZone = null;
+      render();
+    } else if (contextMenu) {
       contextMenu = null;
       render();
     } else if (selectedAttacker !== null) {

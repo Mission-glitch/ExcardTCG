@@ -1476,3 +1476,25 @@ export function animateVengeanceCinematic(opts: {
     });
   }, impactMs);
 }
+
+// ===== REVEAL CARD FROM DECK SPOTLIGHT =====
+
+export function spawnRevealSpotlight(opts: {
+  kicker: string;
+  cardHtml: string;
+  color: string;
+}): void {
+  const layer = getVfxLayer();
+  const dur = Math.round(2100 * speedScale());
+
+  const wrap = document.createElement('div');
+  wrap.className = 'vfx-reveal-spotlight';
+  wrap.style.setProperty('--rev-c', opts.color);
+  wrap.style.setProperty('--rev-dur', `${dur}ms`);
+  wrap.innerHTML = `
+    <div class="vfx-reveal-kicker">${opts.kicker}</div>
+    ${opts.cardHtml}
+  `;
+  layer.appendChild(wrap);
+  setTimeout(() => wrap.remove(), dur + 60);
+}
