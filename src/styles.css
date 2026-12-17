@@ -70,8 +70,17 @@ body {
 }
 
 .portrait-box.excarded {
-  border-color: #d946ef;
-  box-shadow: 0 0 18px rgba(217, 70, 239, 0.75);
+  border-color: #e879f9;
+  animation: excardPortraitPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes excardPortraitPulse {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(217, 70, 239, 0.75), 0 0 28px rgba(250, 204, 21, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(232, 121, 249, 1), 0 0 44px rgba(250, 204, 21, 0.75);
+  }
 }
 
 .portrait-box.active-turn {
@@ -1104,6 +1113,216 @@ body {
   100% {
     transform: scale(1);
     filter: brightness(1);
+  }
+}
+
+/* ===== PERSISTENT EXCARDED LEADER AURA ===== */
+.slot.leader-slot.excard-aura {
+  --aura-main: #d946ef;
+  --aura-sub: #fde047;
+  border-color: var(--aura-sub);
+  overflow: visible;
+  animation: excardAuraPulse 2.2s ease-in-out infinite;
+}
+
+.slot.leader-slot.excard-aura.aura-krov {
+  --aura-main: #f59e0b;
+  --aura-sub: #e0f2fe;
+}
+
+.slot.leader-slot.excard-aura::before,
+.slot.leader-slot.excard-aura::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 16px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.slot.leader-slot.excard-aura::before {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--aura-main) 60deg,
+    var(--aura-sub) 120deg,
+    transparent 180deg,
+    var(--aura-main) 240deg,
+    var(--aura-sub) 300deg,
+    transparent 360deg
+  );
+  filter: blur(7px);
+  opacity: 0.9;
+  animation: excardAuraSpin 3.6s linear infinite;
+}
+
+.slot.leader-slot.excard-aura::after {
+  inset: -3px;
+  border: 2px solid var(--aura-sub);
+  box-shadow: 0 0 18px var(--aura-main), inset 0 0 16px var(--aura-main);
+  opacity: 0.85;
+}
+
+.slot.leader-slot.excard-aura .card-mini {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes excardAuraSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes excardAuraPulse {
+  0%, 100% {
+    box-shadow: 0 0 18px var(--aura-main), 0 0 36px rgba(250, 204, 21, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 34px var(--aura-main), 0 0 58px rgba(250, 204, 21, 0.7);
+  }
+}
+
+/* ===== GRAND EXCARD TRANSFORMATION CINEMATIC (~2.5s) ===== */
+.vfx-excard-flash {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ex-color) 28%, transparent) 0%, rgba(10, 8, 24, 0.58) 72%);
+  animation: vfxExFlash 2.45s ease-out forwards;
+}
+
+@keyframes vfxExFlash {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  75% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+.vfx-excard-ring {
+  position: fixed;
+  width: 90px;
+  height: 90px;
+  margin-left: -45px;
+  margin-top: -45px;
+  border-radius: 50%;
+  border: 4px solid #e879f9;
+  opacity: 0;
+  animation: vfxExRing 1.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes vfxExRing {
+  0% {
+    transform: scale(0.3);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(4.2);
+    opacity: 0;
+  }
+}
+
+.vfx-excard-spark {
+  position: fixed;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: vfxExSpark 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes vfxExSpark {
+  0% {
+    transform: translate(0, 0) scale(1.4);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+    opacity: 0;
+  }
+}
+
+.vfx-excard-banner {
+  position: fixed;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 30px 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(16, 12, 32, 0.96), rgba(38, 16, 64, 0.94));
+  border: 2.5px solid #fde047;
+  box-shadow: 0 0 46px var(--ex-color), 0 18px 46px rgba(0, 0, 0, 0.85);
+  animation: vfxExBanner 2.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.vfx-excard-art {
+  width: 78px;
+  height: 102px;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: center 18%;
+  border: 2px solid #fde047;
+  box-shadow: 0 0 20px var(--ex-color);
+}
+
+.vfx-excard-emblem {
+  width: 78px;
+  height: 102px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 42px;
+  background: radial-gradient(circle, var(--ex-color), #0f172a);
+  border: 2px solid #fde047;
+}
+
+.vfx-excard-kicker {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #fde047;
+  text-shadow: 0 0 12px var(--ex-color);
+}
+
+.vfx-excard-name {
+  font-size: 24px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-top: 4px;
+  text-shadow: 0 2px 12px var(--ex-color);
+}
+
+@keyframes vfxExBanner {
+  0% {
+    transform: translate(-50%, -50%) scale(0.65);
+    opacity: 0;
+  }
+  14% {
+    transform: translate(-50%, -50%) scale(1.06);
+    opacity: 1;
+  }
+  22% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(-50%, -50%) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -58%) scale(0.95);
+    opacity: 0;
   }
 }
 

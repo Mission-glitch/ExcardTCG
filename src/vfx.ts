@@ -121,9 +121,12 @@ export function playSfx(kind: SfxKind): void {
       tone('triangle', 784, 1046, 0.28, 0.1, 0.14);
       break;
     case 'excard':
-      tone('sawtooth', 261, 523, 0.45, 0.09, 0);
-      tone('triangle', 392, 784, 0.45, 0.09, 0.06);
-      tone('sine', 523, 1046, 0.55, 0.1, 0.12);
+      // Grand, longer (~1.35s) multi-voice fanfare chord
+      tone('sawtooth', 196, 392, 0.9, 0.08, 0);
+      tone('triangle', 261.6, 523.2, 1.0, 0.09, 0.08);
+      tone('triangle', 329.6, 659.2, 1.05, 0.08, 0.16);
+      tone('sine', 392, 784, 1.15, 0.09, 0.24);
+      tone('sine', 523.2, 1046.5, 1.25, 0.08, 0.34);
       break;
   }
 }
@@ -264,4 +267,69 @@ export function spawnCenterToast(
   `;
   layer.appendChild(toast);
   setTimeout(() => toast.remove(), 1450);
+}
+
+export function spawnExcardCinematic(
+  leaderSelector: string,
+  exName: string,
+  color = '#d946ef',
+  exArt?: string
+): void {
+  const layer = getVfxLayer();
+
+  // 1. Soft full-screen radial flash (non-blocking)
+  const flash = document.createElement('div');
+  flash.className = 'vfx-excard-flash';
+  flash.style.setProperty('--ex-color', color);
+  layer.appendChild(flash);
+  setTimeout(() => flash.remove(), 2500);
+
+  // 2. Slow twin shockwave rings + 32 sparks at Leader slot
+  const pt = getElementCenter(leaderSelector);
+  if (pt) {
+    for (let r = 0; r < 2; r++) {
+      const ring = document.createElement('div');
+      ring.className = 'vfx-excard-ring';
+      ring.style.left = `${pt.x}px`;
+      ring.style.top = `${pt.y}px`;
+      ring.style.borderColor = r === 0 ? color : '#fde047';
+      ring.style.boxShadow = `0 0 28px ${r === 0 ? color : '#fde047'}`;
+      ring.style.animationDelay = `${r * 0.22}s`;
+      layer.appendChild(ring);
+      setTimeout(() => ring.remove(), 1700);
+    }
+
+    for (let i = 0; i < 32; i++) {
+      const angle = (Math.PI * 2 * i) / 32 + (Math.random() - 0.5) * 0.2;
+      const dist = 70 + Math.random() * 110;
+      const p = document.createElement('div');
+      p.className = 'vfx-excard-spark';
+      p.style.left = `${pt.x}px`;
+      p.style.top = `${pt.y}px`;
+      p.style.background = i % 2 === 0 ? color : '#fde047';
+      p.style.boxShadow = `0 0 12px ${i % 2 === 0 ? color : '#fde047'}`;
+      p.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+      p.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
+      p.style.animationDelay = `${Math.random() * 0.18}s`;
+      layer.appendChild(p);
+      setTimeout(() => p.remove(), 1650);
+    }
+  }
+
+  // 3. Grand 2.5s center banner with optional Excard artwork
+  const banner = document.createElement('div');
+  banner.className = 'vfx-excard-banner';
+  banner.style.setProperty('--ex-color', color);
+  const artHtml = exArt
+    ? `<img class="vfx-excard-art" src="${exArt}" alt="" />`
+    : `<div class="vfx-excard-emblem">👑</div>`;
+  banner.innerHTML = `
+    ${artHtml}
+    <div class="vfx-excard-text">
+      <div class="vfx-excard-kicker">★ EXCARD AWAKENING ★</div>
+      <div class="vfx-excard-name">${exName}</div>
+    </div>
+  `;
+  layer.appendChild(banner);
+  setTimeout(() => banner.remove(), 2550);
 }

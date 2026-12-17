@@ -7,6 +7,7 @@ import {
   spawnAttackBeam,
   spawnBurstAt,
   spawnCenterToast,
+  spawnExcardCinematic,
   spawnFloatingTextAt,
   toggleSound,
 } from './vfx';
@@ -105,12 +106,17 @@ function renderWithVfx(prev: GameState): void {
       const pPrev = prev.players[pid];
       const pNext = next.players[pid];
 
-      // 1. Excard flip
+      // 1. Excard flip (grand ~2.5s cinematic)
       if (!pPrev.leader.excarded && pNext.leader.excarded) {
         const lDef = getCardDef(pNext.leader.defId);
+        const exColor = pNext.leader.defId === 'leader-krov' ? '#f59e0b' : '#d946ef';
         playSfx('excard');
-        spawnBurstAt(`[data-slot-id="${pid}:leader"]`, '#e879f9', 24, 2.3);
-        spawnCenterToast('★ EXCARD! ★', lDef.exName ?? lDef.name, '#e879f9');
+        spawnExcardCinematic(
+          `[data-slot-id="${pid}:leader"]`,
+          lDef.exName ?? lDef.name,
+          exColor,
+          lDef.exArt
+        );
         shakeArena();
       }
 
@@ -418,6 +424,9 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
   const bp = getEffectiveBp(state, p.id, 'leader');
 
   let cls = 'slot leader-slot';
+  if (ex) {
+    cls += p.leader.defId === 'leader-krov' ? ' excard-aura aura-krov' : ' excard-aura';
+  }
   let clickAction = '';
 
   if (
