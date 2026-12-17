@@ -1574,4 +1574,396 @@ body {
   transition: transform 0.2s, box-shadow 0.2s;
 }
 
+/* ===== FLASHY DRAW / DISCARD / SUMMON / DESTROY ANIMATIONS ===== */
+
+.vfx-zone-pulse {
+  animation: vfxZonePulse 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes vfxZonePulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 var(--pulse-color, #38bdf8);
+  }
+  35% {
+    transform: scale(1.12);
+    box-shadow: 0 0 22px var(--pulse-color, #38bdf8), inset 0 0 12px var(--pulse-color, #38bdf8);
+    border-color: var(--pulse-color, #38bdf8);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 transparent;
+  }
+}
+
+.vfx-soul-orb {
+  position: fixed;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* 1. 3D Flipping Draw Card */
+.vfx-fly-card-wrap {
+  position: fixed;
+  perspective: 900px;
+  pointer-events: none;
+  z-index: 95;
+  will-change: transform, opacity;
+}
+
+.vfx-fly-card-3d {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.vfx-fly-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  border: 2px solid var(--gold);
+}
+
+.vfx-fly-back {
+  background: radial-gradient(circle at 50% 45%, #1e3a8a 0%, #0f172a 68%, #020617 100%);
+  border-color: #7dd3fc;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.85), inset 0 0 18px rgba(56, 189, 248, 0.45);
+}
+
+.vfx-cardback-sigil {
+  font-size: 26px;
+  color: #7dd3fc;
+  text-shadow: 0 0 14px #38bdf8;
+}
+
+.vfx-cardback-label {
+  font-family: 'Cinzel', serif;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--gold-bright);
+}
+
+.vfx-fly-front {
+  transform: rotateY(180deg);
+}
+
+.vfx-fly-icon {
+  font-size: 28px;
+  line-height: 1;
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.7));
+}
+
+.vfx-fly-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vfx-trail-mote {
+  position: fixed;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: vfxTrailFade 0.34s ease-out forwards;
+}
+
+@keyframes vfxTrailFade {
+  0% {
+    transform: scale(1.25);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(0.1);
+    opacity: 0;
+  }
+}
+
+.card-draw-land {
+  animation: vfxCardLand 0.46s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
+.card-draw-land::after {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(
+    115deg,
+    transparent 25%,
+    rgba(255, 255, 255, 0.78) 48%,
+    rgba(125, 211, 252, 0.55) 54%,
+    transparent 75%
+  );
+  transform: translateX(-130%) skewX(-18deg);
+  animation: vfxCardSheen 0.46s ease-out forwards;
+  pointer-events: none;
+  z-index: 10;
+}
+
+@keyframes vfxCardLand {
+  0% {
+    transform: translateY(-10px) scale(1.12);
+    box-shadow: 0 0 28px rgba(125, 211, 252, 0.95);
+  }
+  60% {
+    transform: translateY(3px) scale(0.98);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vfxCardSheen {
+  0% {
+    transform: translateX(-130%) skewX(-18deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(140%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+/* 2. Discard Soul Burn & Vortex */
+.vfx-discard-ghost {
+  position: fixed;
+  border-radius: 9px;
+  border: 2px solid #46c8ff;
+  box-shadow: 0 0 26px #46c8ff, 0 0 42px rgba(168, 85, 247, 0.8), inset 0 0 20px rgba(70, 200, 255, 0.6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px;
+  pointer-events: none;
+  z-index: 95;
+  will-change: transform, opacity, filter;
+}
+
+.vfx-ember {
+  position: fixed;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  animation: vfxEmberRise 0.62s ease-out forwards;
+}
+
+@keyframes vfxEmberRise {
+  0% {
+    transform: translate(0, 0) scale(1.25);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(0.15);
+    opacity: 0;
+  }
+}
+
+/* 3. Summon Unit: Comet + Magic Circle + Light Pillar + Slam */
+.vfx-summon-comet {
+  position: fixed;
+  border-radius: 9px;
+  border: 2px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 96;
+  will-change: transform, opacity;
+}
+
+.vfx-magic-circle {
+  position: fixed;
+  width: 136px;
+  height: 136px;
+  margin-left: -68px;
+  margin-top: -68px;
+  color: var(--mc-color, #fde047);
+  filter: drop-shadow(0 0 12px var(--mc-color, #fde047));
+  pointer-events: none;
+  z-index: 92;
+  animation: vfxMagicCircleSpin 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.vfx-magic-circle svg {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes vfxMagicCircleSpin {
+  0% {
+    transform: scale(0.28) rotate(0deg);
+    opacity: 0;
+  }
+  22% {
+    transform: scale(1.18) rotate(55deg);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1.36) rotate(135deg);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.62) rotate(195deg);
+    opacity: 0;
+  }
+}
+
+.vfx-summon-pillar {
+  position: fixed;
+  width: 74px;
+  height: 240px;
+  margin-left: -37px;
+  margin-top: -200px;
+  background: linear-gradient(
+    to top,
+    var(--pillar-color, #fde047) 0%,
+    rgba(255, 255, 255, 0.88) 28%,
+    color-mix(in srgb, var(--pillar-color, #fde047) 45%, transparent) 68%,
+    transparent 100%
+  );
+  filter: blur(4px);
+  transform-origin: bottom center;
+  pointer-events: none;
+  z-index: 91;
+  animation: vfxSummonPillar 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes vfxSummonPillar {
+  0% {
+    transform: scaleX(0.3) scaleY(0.1);
+    opacity: 0;
+  }
+  20% {
+    transform: scaleX(1.25) scaleY(1.05);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scaleX(0.15) scaleY(1.35);
+    opacity: 0;
+  }
+}
+
+.card-summon-slam {
+  animation: vfxCardSummonSlam 0.46s cubic-bezier(0.18, 1.32, 0.35, 1);
+}
+
+@keyframes vfxCardSummonSlam {
+  0% {
+    transform: scale(1.52) translateY(-18px);
+    filter: brightness(2.4);
+    box-shadow: 0 0 36px #ffffff;
+  }
+  45% {
+    transform: scale(0.92) translateY(3px);
+    filter: brightness(1.35);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+/* 4. Unit Destroyed: Crimson Cross-Slash + Flash + Shatter Shards */
+.vfx-destroy-flash {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  border-radius: 12px;
+  background: radial-gradient(circle, #ffffff 0%, rgba(239, 68, 68, 0.9) 48%, transparent 80%);
+  pointer-events: none;
+  z-index: 94;
+  animation: vfxDestroyFlash 0.32s ease-out forwards;
+}
+
+@keyframes vfxDestroyFlash {
+  0% {
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 1;
+  }
+  40% {
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.5);
+    opacity: 0;
+  }
+}
+
+.vfx-destroy-slash {
+  position: fixed;
+  width: 170px;
+  height: 10px;
+  margin-left: -85px;
+  margin-top: -5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, #ef4444 22%, #ffffff 50%, #ef4444 78%, transparent 100%);
+  box-shadow: 0 0 20px #ef4444, 0 0 36px #f87171;
+  pointer-events: none;
+  z-index: 97;
+  opacity: 0;
+  animation: vfxSlashCut 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes vfxSlashCut {
+  0% {
+    transform: rotate(var(--slash-rot, 34deg)) scaleX(0.05) scaleY(1.8);
+    opacity: 1;
+  }
+  30% {
+    transform: rotate(var(--slash-rot, 34deg)) scaleX(1.15) scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--slash-rot, 34deg)) scaleX(1.38) scaleY(0.12);
+    opacity: 0;
+  }
+}
+
+.vfx-destroy-shard {
+  position: fixed;
+  pointer-events: none;
+  z-index: 96;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.85);
+  will-change: transform, opacity, filter;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vfx-magic-circle,
+  .vfx-summon-pillar,
+  .vfx-destroy-slash,
+  .vfx-destroy-shard,
+  .vfx-fly-card-wrap,
+  .vfx-discard-ghost {
+    animation-duration: 0.01ms !important;
+  }
+}
+
 

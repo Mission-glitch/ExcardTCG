@@ -95,16 +95,26 @@ export function playSfx(kind: SfxKind): void {
 
   switch (kind) {
     case 'draw':
-      noise(0.11, 0.08, 2200);
-      tone('sine', 520, 760, 0.08, 0.04);
+      // Crisp card-flick whoosh + subtle crystalline chime
+      noise(0.12, 0.11, 2600, 0);
+      noise(0.08, 0.06, 4200, 0.05);
+      tone('triangle', 540, 880, 0.11, 0.05, 0.02);
+      tone('sine', 920, 1280, 0.12, 0.035, 0.1);
       break;
     case 'discard':
-      tone('triangle', 660, 1180, 0.16, 0.08);
-      tone('sine', 990, 1480, 0.18, 0.06, 0.05);
+      // Soul-burn vortex whoosh + shimmering harmonic soul-absorb chime
+      noise(0.18, 0.09, 1400, 0);
+      tone('sawtooth', 420, 180, 0.16, 0.045, 0);
+      tone('triangle', 660, 1180, 0.18, 0.075, 0.05);
+      tone('sine', 990, 1580, 0.22, 0.06, 0.11);
       break;
     case 'summon':
-      tone('triangle', 150, 58, 0.16, 0.16);
-      tone('sine', 440, 660, 0.2, 0.07, 0.03);
+      // Heavy cinematic impact slam + arcane chord shimmer
+      tone('sine', 145, 44, 0.24, 0.2, 0);
+      tone('triangle', 220, 72, 0.18, 0.14, 0.01);
+      noise(0.14, 0.11, 820, 0.02);
+      tone('triangle', 440, 660, 0.26, 0.075, 0.06);
+      tone('sine', 659.2, 987.8, 0.3, 0.055, 0.11);
       break;
     case 'spell':
       tone('sine', 520, 1240, 0.26, 0.08);
@@ -119,8 +129,12 @@ export function playSfx(kind: SfxKind): void {
       tone('sine', 580, 390, 0.16, 0.08, 0.04);
       break;
     case 'destroy':
-      noise(0.24, 0.18, 650);
-      tone('sawtooth', 180, 42, 0.28, 0.14);
+      // Sharp crimson slash + shatter crunch + deep sub-bass boom
+      noise(0.09, 0.16, 3600, 0);
+      tone('sawtooth', 880, 220, 0.1, 0.09, 0);
+      noise(0.28, 0.2, 720, 0.06);
+      tone('sawtooth', 190, 38, 0.34, 0.16, 0.06);
+      tone('triangle', 110, 32, 0.36, 0.14, 0.08);
       break;
     case 'damage':
       tone('sawtooth', 140, 48, 0.24, 0.16);
@@ -166,6 +180,653 @@ function getElementCenter(selector: string): { x: number; y: number } | null {
   const r = el.getBoundingClientRect();
   if (r.width === 0 && r.height === 0) return null;
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+function getElementRect(selector: string): DOMRect | null {
+  const el = document.querySelector<HTMLElement>(selector);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return null;
+  return r;
+}
+
+function speedScale(): number {
+  return fastMode ? 0.55 : 1;
+}
+
+export function pulseZone(selector: string, color: string): void {
+  const el = document.querySelector<HTMLElement>(selector);
+  if (!el) return;
+  el.style.setProperty('--pulse-color', color);
+  el.classList.remove('vfx-zone-pulse');
+  void el.offsetWidth;
+  el.classList.add('vfx-zone-pulse');
+  setTimeout(() => el.classList.remove('vfx-zone-pulse'), 480);
+}
+
+function spawnBurstAtPoint(
+  x: number,
+  y: number,
+  color: string,
+  particleCount = 12,
+  ringScale = 1.4
+): void {
+  const layer = getVfxLayer();
+
+  const ring = document.createElement('div');
+  ring.className = 'vfx-ring';
+  ring.style.left = `${x}px`;
+  ring.style.top = `${y}px`;
+  ring.style.borderColor = color;
+  ring.style.boxShadow = `0 0 18px ${color}`;
+  ring.style.setProperty('--ring-scale', String(ringScale));
+  layer.appendChild(ring);
+  setTimeout(() => ring.remove(), 520);
+
+  for (let i = 0; i < particleCount; i++) {
+    const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.35;
+    const dist = 36 + Math.random() * 52;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist;
+    const p = document.createElement('div');
+    p.className = 'vfx-spark';
+    p.style.left = `${x}px`;
+    p.style.top = `${y}px`;
+    p.style.background = color;
+    p.style.boxShadow = `0 0 8px ${color}`;
+    p.style.setProperty('--dx', `${dx}px`);
+    p.style.setProperty('--dy', `${dy}px`);
+    layer.appendChild(p);
+    setTimeout(() => p.remove(), 560);
+  }
+}
+
+function spawnSoulOrb(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  color: string,
+  delayMs: number,
+  onArrive?: () => void
+): void {
+  const layer = getVfxLayer();
+  const dur = Math.round(460 * speedScale());
+  const orb = document.createElement('div');
+  orb.className = 'vfx-soul-orb';
+  orb.style.left = `${fromX}px`;
+  orb.style.top = `${fromY}px`;
+  orb.style.background = `radial-gradient(circle, #ffffff 15%, ${color} 60%, transparent 100%)`;
+  orb.style.boxShadow = `0 0 14px ${color}, 0 0 28px ${color}`;
+  layer.appendChild(orb);
+
+  const midX = (fromX + toX) / 2 + (Math.random() - 0.5) * 110;
+  const midY = Math.min(fromY, toY) - 55 - Math.random() * 45;
+
+  const anim = orb.animate(
+    [
+      { transform: 'translate(-50%, -50%) scale(0.4)', opacity: 0 },
+      { transform: 'translate(-50%, -50%) scale(1.25)', opacity: 1, offset: 0.18 },
+      {
+        transform: `translate(calc(${midX - fromX}px - 50%), calc(${midY - fromY}px - 50%)) scale(1.05)`,
+        opacity: 1,
+        offset: 0.55,
+      },
+      {
+        transform: `translate(calc(${toX - fromX}px - 50%), calc(${toY - fromY}px - 50%)) scale(0.35)`,
+        opacity: 0.15,
+      },
+    ],
+    {
+      duration: dur,
+      delay: delayMs,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      fill: 'forwards',
+    }
+  );
+  anim.onfinish = () => {
+    orb.remove();
+    onArrive?.();
+  };
+}
+
+// ===== 1. FLASHY DRAW CARD ANIMATION (3D FLIP ARC FROM DECK -> HAND) =====
+
+export function animateCardDraw(opts: {
+  deckSelector: string;
+  targetSelector: string;
+  accentColor: string;
+  icon: string;
+  name: string;
+  delayMs?: number;
+}): void {
+  const deckRect = getElementRect(opts.deckSelector);
+  const targetEl = document.querySelector<HTMLElement>(opts.targetSelector);
+  if (!targetEl) return;
+  const targetRect = targetEl.getBoundingClientRect();
+  if (targetRect.width === 0 && targetRect.height === 0) return;
+
+  const s = speedScale();
+  const delay = Math.round((opts.delayMs ?? 0) * s);
+  const dur = Math.round(460 * s);
+
+  const fromX = deckRect ? deckRect.left + deckRect.width / 2 : targetRect.left - 180;
+  const fromY = deckRect ? deckRect.top + deckRect.height / 2 : targetRect.top - 120;
+  const toX = targetRect.left + targetRect.width / 2;
+  const toY = targetRect.top + targetRect.height / 2;
+
+  // Hide real hand card until the flying card lands
+  targetEl.style.opacity = '0';
+  targetEl.style.pointerEvents = 'none';
+
+  const layer = getVfxLayer();
+
+  // Deck launch glow
+  setTimeout(() => {
+    pulseZone(opts.deckSelector, '#38bdf8');
+    spawnBurstAtPoint(fromX, fromY, '#38bdf8', 7, 1.0);
+  }, delay);
+
+  // 3D flipping card
+  const wrapper = document.createElement('div');
+  wrapper.className = 'vfx-fly-card-wrap';
+  wrapper.style.left = `${fromX}px`;
+  wrapper.style.top = `${fromY}px`;
+  wrapper.style.width = `${Math.max(72, targetRect.width)}px`;
+  wrapper.style.height = `${Math.max(96, targetRect.height)}px`;
+
+  const card3d = document.createElement('div');
+  card3d.className = 'vfx-fly-card-3d';
+
+  const back = document.createElement('div');
+  back.className = 'vfx-fly-face vfx-fly-back';
+  back.innerHTML = `<div class="vfx-cardback-sigil">◆</div><div class="vfx-cardback-label">EXCARD</div>`;
+
+  const front = document.createElement('div');
+  front.className = 'vfx-fly-face vfx-fly-front';
+  front.style.borderColor = opts.accentColor;
+  front.style.boxShadow = `0 0 22px ${opts.accentColor}aa, inset 0 0 18px ${opts.accentColor}55`;
+  front.style.background = `radial-gradient(circle at 50% 35%, ${opts.accentColor}66, #141c2c 72%)`;
+
+  const iconEl = document.createElement('div');
+  iconEl.className = 'vfx-fly-icon';
+  iconEl.textContent = opts.icon;
+  const nameEl = document.createElement('div');
+  nameEl.className = 'vfx-fly-name';
+  nameEl.textContent = opts.name;
+  front.appendChild(iconEl);
+  front.appendChild(nameEl);
+
+  card3d.appendChild(back);
+  card3d.appendChild(front);
+  wrapper.appendChild(card3d);
+  layer.appendChild(wrapper);
+
+  const midX = (fromX + toX) / 2;
+  const midY = Math.min(fromY, toY) - 95;
+
+  // Arc flight motion
+  const moveAnim = wrapper.animate(
+    [
+      {
+        transform: 'translate(-50%, -50%) scale(0.38) rotate(-18deg)',
+        opacity: 0.7,
+      },
+      {
+        transform: `translate(calc(${midX - fromX}px - 50%), calc(${midY - fromY}px - 50%)) scale(1.14) rotate(6deg)`,
+        opacity: 1,
+        offset: 0.52,
+      },
+      {
+        transform: `translate(calc(${toX - fromX}px - 50%), calc(${toY - fromY}px - 50%)) scale(1.03) rotate(0deg)`,
+        opacity: 1,
+      },
+    ],
+    {
+      duration: dur,
+      delay,
+      easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)',
+      fill: 'forwards',
+    }
+  );
+
+  // 3D flip from card-back (0deg) to card-front (180deg)
+  card3d.animate(
+    [
+      { transform: 'rotateY(0deg)' },
+      { transform: 'rotateY(180deg)', offset: 0.72 },
+      { transform: 'rotateY(180deg)' },
+    ],
+    {
+      duration: dur,
+      delay,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      fill: 'forwards',
+    }
+  );
+
+  // Motion-trail sparks along the flight arc
+  for (let i = 0; i < 6; i++) {
+    const t = (i + 1) / 7;
+    const sx = (1 - t) * (1 - t) * fromX + 2 * (1 - t) * t * midX + t * t * toX;
+    const sy = (1 - t) * (1 - t) * fromY + 2 * (1 - t) * t * midY + t * t * toY;
+    setTimeout(() => {
+      const mote = document.createElement('div');
+      mote.className = 'vfx-trail-mote';
+      mote.style.left = `${sx}px`;
+      mote.style.top = `${sy}px`;
+      mote.style.background = i % 2 === 0 ? '#7dd3fc' : opts.accentColor;
+      mote.style.boxShadow = `0 0 10px ${opts.accentColor}`;
+      layer.appendChild(mote);
+      setTimeout(() => mote.remove(), 360);
+    }, delay + Math.round(dur * t * 0.85));
+  }
+
+  const revealCard = () => {
+    wrapper.remove();
+    targetEl.style.opacity = '';
+    targetEl.style.pointerEvents = '';
+  };
+
+  moveAnim.onfinish = () => {
+    revealCard();
+    // Reveal real card with landing bounce + holographic sheen sweep
+    targetEl.classList.remove('card-draw-land');
+    void targetEl.offsetWidth;
+    targetEl.classList.add('card-draw-land');
+    setTimeout(() => targetEl.classList.remove('card-draw-land'), 520);
+
+    spawnBurstAtPoint(toX, toY, '#7dd3fc', 8, 1.05);
+  };
+  moveAnim.oncancel = revealCard;
+}
+
+// ===== 2. FLASHY DISCARD CARD ANIMATION (SOUL BURN + VORTEX TO GRAVE + SOUL ORBS) =====
+
+export function animateCardDiscard(opts: {
+  fromRect: DOMRect;
+  graveSelector: string;
+  soulSelector?: string;
+  soulGain?: number;
+  accentColor: string;
+  icon: string;
+  name: string;
+}): void {
+  const layer = getVfxLayer();
+  const s = speedScale();
+  const dur = Math.round(520 * s);
+
+  const fromX = opts.fromRect.left + opts.fromRect.width / 2;
+  const fromY = opts.fromRect.top + opts.fromRect.height / 2;
+  const gravePt = getElementCenter(opts.graveSelector) ?? { x: fromX - 180, y: fromY - 180 };
+
+  // 1. Dissolve ember burst at origin
+  spawnBurstAtPoint(fromX, fromY, '#46c8ff', 14, 1.35);
+
+  // 2. Burning ghost card that lifts, ignites, spins & streaks into Graveyard
+  const ghost = document.createElement('div');
+  ghost.className = 'vfx-discard-ghost';
+  ghost.style.left = `${fromX}px`;
+  ghost.style.top = `${fromY}px`;
+  ghost.style.width = `${opts.fromRect.width}px`;
+  ghost.style.height = `${opts.fromRect.height}px`;
+  ghost.style.setProperty('--disc-color', opts.accentColor);
+  ghost.style.background = `radial-gradient(circle at 50% 35%, ${opts.accentColor}77, #131b2b 75%)`;
+
+  const iconEl = document.createElement('div');
+  iconEl.className = 'vfx-fly-icon';
+  iconEl.textContent = opts.icon;
+  const nameEl = document.createElement('div');
+  nameEl.className = 'vfx-fly-name';
+  nameEl.textContent = opts.name;
+  ghost.appendChild(iconEl);
+  ghost.appendChild(nameEl);
+  layer.appendChild(ghost);
+
+  const midX = (fromX + gravePt.x) / 2 + (fromX > gravePt.x ? 45 : -45);
+  const midY = fromY - 90;
+
+  const anim = ghost.animate(
+    [
+      {
+        transform: 'translate(-50%, -50%) scale(1) rotate(0deg)',
+        filter: 'brightness(1.2)',
+        opacity: 1,
+      },
+      {
+        transform: 'translate(-50%, calc(-50% - 34px)) scale(1.12) rotate(-7deg)',
+        filter: 'brightness(1.9) drop-shadow(0 0 18px #46c8ff)',
+        opacity: 1,
+        offset: 0.28,
+      },
+      {
+        transform: `translate(calc(${midX - fromX}px - 50%), calc(${midY - fromY}px - 50%)) scale(0.68) rotate(140deg)`,
+        filter: 'brightness(2.2) saturate(1.8) drop-shadow(0 0 22px #a855f7)',
+        opacity: 0.85,
+        offset: 0.65,
+      },
+      {
+        transform: `translate(calc(${gravePt.x - fromX}px - 50%), calc(${gravePt.y - fromY}px - 50%)) scale(0.16) rotate(320deg)`,
+        filter: 'brightness(2.5)',
+        opacity: 0,
+      },
+    ],
+    {
+      duration: dur,
+      easing: 'cubic-bezier(0.32, 0, 0.2, 1)',
+      fill: 'forwards',
+    }
+  );
+
+  anim.onfinish = () => {
+    ghost.remove();
+    pulseZone(opts.graveSelector, '#a855f7');
+    spawnBurstAtPoint(gravePt.x, gravePt.y, '#c084fc', 10, 1.15);
+  };
+
+  // 3. Rising flame embers at discard spot
+  for (let i = 0; i < 10; i++) {
+    const ember = document.createElement('div');
+    ember.className = 'vfx-ember';
+    ember.style.left = `${fromX + (Math.random() - 0.5) * 66}px`;
+    ember.style.top = `${fromY + (Math.random() - 0.5) * 44}px`;
+    ember.style.background = i % 2 === 0 ? '#46c8ff' : '#c084fc';
+    ember.style.boxShadow = `0 0 10px ${i % 2 === 0 ? '#46c8ff' : '#c084fc'}`;
+    ember.style.setProperty('--dx', `${(Math.random() - 0.5) * 60}px`);
+    ember.style.setProperty('--dy', `${-(55 + Math.random() * 75)}px`);
+    ember.style.animationDelay = `${Math.random() * 0.14}s`;
+    layer.appendChild(ember);
+    setTimeout(() => ember.remove(), 700);
+  }
+
+  // 4. Soul Orbs streaking into the Soul Pool!
+  if (opts.soulSelector && (opts.soulGain ?? 0) > 0) {
+    const soulPt = getElementCenter(opts.soulSelector);
+    if (soulPt) {
+      const orbCount = Math.min(5, Math.max(2, opts.soulGain ?? 2));
+      for (let i = 0; i < orbCount; i++) {
+        spawnSoulOrb(
+          fromX + (Math.random() - 0.5) * 24,
+          fromY - 12,
+          soulPt.x,
+          soulPt.y,
+          '#46c8ff',
+          Math.round((70 + i * 55) * s),
+          i === orbCount - 1
+            ? () => {
+                pulseZone(opts.soulSelector!, '#46c8ff');
+                spawnBurstAtPoint(soulPt.x, soulPt.y, '#46c8ff', 10, 1.25);
+              }
+            : undefined
+        );
+      }
+    }
+  }
+}
+
+// ===== 3. FLASHY UNIT SUMMON ANIMATION (ENERGY LAUNCH + MAGIC CIRCLE + LIGHT PILLAR + SLAM) =====
+
+export function animateUnitSummon(opts: {
+  fromRect?: DOMRect | null;
+  slotSelector: string;
+  accentColor: string;
+  icon: string;
+  name: string;
+}): void {
+  const slotEl = document.querySelector<HTMLElement>(opts.slotSelector);
+  if (!slotEl) return;
+  const slotRect = slotEl.getBoundingClientRect();
+  if (slotRect.width === 0 && slotRect.height === 0) return;
+
+  const layer = getVfxLayer();
+  const s = speedScale();
+  const toX = slotRect.left + slotRect.width / 2;
+  const toY = slotRect.top + slotRect.height / 2;
+  const cardMini = slotEl.querySelector<HTMLElement>('.card-mini');
+
+  const triggerImpact = () => {
+    if (cardMini) {
+      cardMini.style.opacity = '';
+      cardMini.classList.remove('card-summon-slam');
+      void cardMini.offsetWidth;
+      cardMini.classList.add('card-summon-slam');
+      setTimeout(() => cardMini.classList.remove('card-summon-slam'), 520);
+    }
+
+    // 1. Rotating Arcane Magic Circle
+    const circle = document.createElement('div');
+    circle.className = 'vfx-magic-circle';
+    circle.style.left = `${toX}px`;
+    circle.style.top = `${toY}px`;
+    circle.style.setProperty('--mc-color', opts.accentColor);
+    circle.innerHTML = `
+      <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+        <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="10 6" />
+        <circle cx="60" cy="60" r="42" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.85" />
+        <polygon points="60,10 103,85 17,85" fill="none" stroke="currentColor" stroke-width="2" opacity="0.9" />
+        <polygon points="60,110 103,35 17,35" fill="none" stroke="currentColor" stroke-width="2" opacity="0.9" />
+      </svg>
+    `;
+    layer.appendChild(circle);
+    setTimeout(() => circle.remove(), Math.round(780 * s));
+
+    // 2. Vertical Light Pillar
+    const pillar = document.createElement('div');
+    pillar.className = 'vfx-summon-pillar';
+    pillar.style.left = `${toX}px`;
+    pillar.style.top = `${toY}px`;
+    pillar.style.setProperty('--pillar-color', opts.accentColor);
+    layer.appendChild(pillar);
+    setTimeout(() => pillar.remove(), Math.round(620 * s));
+
+    // 3. Dual Shockwave Rings + 18 Factor-colored sparks
+    spawnBurstAtPoint(toX, toY, opts.accentColor, 18, 1.85);
+    setTimeout(() => spawnBurstAtPoint(toX, toY, '#ffffff', 6, 1.25), 55);
+
+    // 4. Floating summon callout + subtle impact shake
+    spawnFloatingTextAt(opts.slotSelector, `✦ ${opts.name}`, opts.accentColor);
+    shakeArena();
+  };
+
+  if (opts.fromRect) {
+    // Launch glowing phantom card from hand/origin and slam onto slot!
+    if (cardMini) cardMini.style.opacity = '0';
+
+    const fromX = opts.fromRect.left + opts.fromRect.width / 2;
+    const fromY = opts.fromRect.top + opts.fromRect.height / 2;
+    const flyDur = Math.round(300 * s);
+
+    const comet = document.createElement('div');
+    comet.className = 'vfx-summon-comet';
+    comet.style.left = `${fromX}px`;
+    comet.style.top = `${fromY}px`;
+    comet.style.width = `${Math.max(82, slotRect.width * 0.85)}px`;
+    comet.style.height = `${Math.max(94, slotRect.height * 0.95)}px`;
+    comet.style.borderColor = opts.accentColor;
+    comet.style.boxShadow = `0 0 28px ${opts.accentColor}, 0 0 50px #ffffffaa`;
+    comet.style.background = `radial-gradient(circle, #ffffff 0%, ${opts.accentColor} 55%, #0f172a 100%)`;
+
+    const iconEl = document.createElement('div');
+    iconEl.className = 'vfx-fly-icon';
+    iconEl.textContent = opts.icon;
+    comet.appendChild(iconEl);
+    layer.appendChild(comet);
+
+    const apexX = (fromX + toX) / 2;
+    const apexY = Math.min(fromY, toY) - 115;
+
+    const anim = comet.animate(
+      [
+        {
+          transform: 'translate(-50%, -50%) scale(0.85) rotate(-8deg)',
+          opacity: 0.9,
+        },
+        {
+          transform: `translate(calc(${apexX - fromX}px - 50%), calc(${apexY - fromY}px - 50%)) scale(1.28) rotate(5deg)`,
+          opacity: 1,
+          offset: 0.55,
+        },
+        {
+          transform: `translate(calc(${toX - fromX}px - 50%), calc(${toY - fromY}px - 50%)) scale(1.06) rotate(0deg)`,
+          opacity: 1,
+        },
+      ],
+      {
+        duration: flyDur,
+        easing: 'cubic-bezier(0.35, 0, 0.2, 1)',
+        fill: 'forwards',
+      }
+    );
+
+    anim.onfinish = () => {
+      comet.remove();
+      triggerImpact();
+    };
+    anim.oncancel = () => {
+      comet.remove();
+      if (cardMini) cardMini.style.opacity = '';
+    };
+  } else {
+    triggerImpact();
+  }
+}
+
+// ===== 4. FLASHY UNIT DESTROYED ANIMATION (CROSS-SLASH + GLASS SHATTER + SOUL WISP TO GRAVE) =====
+
+export function animateUnitDestroy(opts: {
+  slotRect: DOMRect;
+  graveSelector: string;
+  accentColor: string;
+  icon: string;
+  name: string;
+}): void {
+  const layer = getVfxLayer();
+  const s = speedScale();
+
+  const cx = opts.slotRect.left + opts.slotRect.width / 2;
+  const cy = opts.slotRect.top + opts.slotRect.height / 2;
+
+  // 1. Brief crimson-white impact flash on the slot
+  const flash = document.createElement('div');
+  flash.className = 'vfx-destroy-flash';
+  flash.style.left = `${cx}px`;
+  flash.style.top = `${cy}px`;
+  flash.style.width = `${opts.slotRect.width * 1.15}px`;
+  flash.style.height = `${opts.slotRect.height * 1.15}px`;
+  layer.appendChild(flash);
+  setTimeout(() => flash.remove(), 340);
+
+  // 2. Razor Crimson Cross-Slash (X)
+  for (const angle of [-34, 34]) {
+    const slash = document.createElement('div');
+    slash.className = 'vfx-destroy-slash';
+    slash.style.left = `${cx}px`;
+    slash.style.top = `${cy}px`;
+    slash.style.setProperty('--slash-rot', `${angle}deg`);
+    slash.style.animationDelay = angle > 0 ? '45ms' : '0ms';
+    layer.appendChild(slash);
+    setTimeout(() => slash.remove(), 420);
+  }
+
+  // 3. Shattering Card Shards (10 polygonal fragments flying out with 3D spin + gravity)
+  const shardClips = [
+    'polygon(0% 0%, 55% 0%, 38% 52%, 0% 40%)',
+    'polygon(55% 0%, 100% 0%, 100% 45%, 38% 52%)',
+    'polygon(0% 40%, 38% 52%, 28% 100%, 0% 100%)',
+    'polygon(38% 52%, 100% 45%, 100% 100%, 28% 100%)',
+    'polygon(15% 10%, 82% 20%, 60% 70%, 10% 55%)',
+    'polygon(30% 0%, 90% 15%, 70% 60%, 20% 40%)',
+  ];
+
+  const shardDur = Math.round(640 * s);
+  for (let i = 0; i < 10; i++) {
+    const shard = document.createElement('div');
+    shard.className = 'vfx-destroy-shard';
+    const w = 22 + Math.random() * 24;
+    const h = 22 + Math.random() * 26;
+    const offsetX = (Math.random() - 0.5) * opts.slotRect.width * 0.65;
+    const offsetY = (Math.random() - 0.5) * opts.slotRect.height * 0.65;
+    shard.style.left = `${cx + offsetX}px`;
+    shard.style.top = `${cy + offsetY}px`;
+    shard.style.width = `${w}px`;
+    shard.style.height = `${h}px`;
+    shard.style.clipPath = shardClips[i % shardClips.length];
+    shard.style.background =
+      i % 3 === 0
+        ? `linear-gradient(135deg, #fecaca, #ef4444)`
+        : `linear-gradient(135deg, ${opts.accentColor}, #1e293b 70%, #ef4444)`;
+    layer.appendChild(shard);
+
+    const angle = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.45;
+    const dist = 55 + Math.random() * 95;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist + 38; // slight gravity fall
+    const rotZ = (Math.random() - 0.5) * 420;
+    const rotX = (Math.random() - 0.5) * 260;
+
+    const anim = shard.animate(
+      [
+        {
+          transform: 'translate(-50%, -50%) scale(1.05) rotateZ(0deg) rotateX(0deg)',
+          opacity: 1,
+          filter: 'brightness(2)',
+        },
+        {
+          transform: `translate(calc(${dx * 0.55}px - 50%), calc(${dy * 0.45 - 16}px - 50%)) scale(0.9) rotateZ(${rotZ * 0.5}deg) rotateX(${rotX * 0.5}deg)`,
+          opacity: 0.95,
+          filter: 'brightness(1.2)',
+          offset: 0.45,
+        },
+        {
+          transform: `translate(calc(${dx}px - 50%), calc(${dy}px - 50%)) scale(0.25) rotateZ(${rotZ}deg) rotateX(${rotX}deg)`,
+          opacity: 0,
+          filter: 'brightness(0.6)',
+        },
+      ],
+      {
+        duration: shardDur,
+        delay: Math.round(35 + Math.random() * 45),
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        fill: 'forwards',
+      }
+    );
+    anim.onfinish = () => shard.remove();
+  }
+
+  // 4. Crimson Shockwave + Sparks + Shake
+  spawnBurstAtPoint(cx, cy, '#ef4444', 20, 1.95);
+  shakeArena();
+
+  // 5. Floating destruction label
+  const textEl = document.createElement('div');
+  textEl.className = 'vfx-float-text';
+  textEl.textContent = `💥 ${opts.name} ถูกทำลาย!`;
+  textEl.style.left = `${cx}px`;
+  textEl.style.top = `${cy - 12}px`;
+  textEl.style.color = '#f87171';
+  layer.appendChild(textEl);
+  setTimeout(() => textEl.remove(), 950);
+
+  // 6. Soul wisps streaming from wreckage into Graveyard
+  const gravePt = getElementCenter(opts.graveSelector);
+  if (gravePt) {
+    for (let i = 0; i < 3; i++) {
+      spawnSoulOrb(
+        cx + (Math.random() - 0.5) * 30,
+        cy + (Math.random() - 0.5) * 20,
+        gravePt.x,
+        gravePt.y,
+        i === 0 ? '#ef4444' : '#a855f7',
+        Math.round((130 + i * 70) * s),
+        i === 2
+          ? () => {
+              pulseZone(opts.graveSelector, '#ef4444');
+              spawnBurstAtPoint(gravePt.x, gravePt.y, '#ef4444', 10, 1.2);
+            }
+          : undefined
+      );
+    }
+  }
 }
 
 export function spawnBurstAt(

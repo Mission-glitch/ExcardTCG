@@ -1,11 +1,16 @@
 import './styles.css';
 import { initAmbientBackground } from './bg3d';
 import {
+  animateCardDiscard,
+  animateCardDraw,
+  animateUnitDestroy,
+  animateUnitSummon,
   clearCutInQueue,
   enqueueCutIn,
   isFastMode,
   isSoundEnabled,
   playSfx,
+  pulseZone,
   shakeArena,
   skipCurrentCutIn,
   spawnAttackBeam,
@@ -91,10 +96,34 @@ function renderWithVfx(prev: GameState): void {
   newlyDrawnUids.clear();
   newlySummonedSlots.clear();
 
+  // Capture exact pre-render screen rects for hand cards and board slots
+  const handRects = new Map<string, DOMRect>();
+  document.querySelectorAll<HTMLElement>('[data-hand-uid]').forEach((el) => {
+    const uid = el.dataset.handUid;
+    if (uid) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) handRects.set(uid, r);
+    }
+  });
+
+  const slotRects = new Map<string, DOMRect>();
+  document.querySelectorAll<HTMLElement>('[data-slot-id]').forEach((el) => {
+    const sid = el.dataset.slotId;
+    if (sid) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) slotRects.set(sid, r);
+    }
+  });
+
+  const drawnCards: { pid: PlayerId; card: CardInstance }[] = [];
+
   for (const pid of [0, 1] as PlayerId[]) {
     const prevHandUids = new Set(prev.players[pid].hand.map((c) => c.uid));
     for (const c of state.players[pid].hand) {
-      if (!prevHandUids.has(c.uid)) newlyDrawnUids.add(c.uid);
+      if (!prevHandUids.has(c.uid)) {
+        newlyDrawnUids.add(c.uid);
+        drawnCards.push({ pid, card: c });
+      }
     }
     for (const s of ALL_SLOTS) {
       if (!prev.players[pid].board[s] && state.players[pid].board[s]) {
@@ -107,11 +136,11 @@ function renderWithVfx(prev: GameState): void {
 
   const next = state;
   requestAnimationFrame(() => {
-    let playedDraw = false;
-
     for (const pid of [0, 1] as PlayerId[]) {
       const pPrev = prev.players[pid];
       const pNext = next.players[pid];
+      const graveSel = `[data-grave-zone="${pid}"]`;
+      const soulSel = `[data-soul-zone="${pid}"]`;
 
       // 1. Excard flip (grand ~2.5s cinematic) & Revert (~1.85s power-down)
       if (!pPrev.leader.excarded && pNext.leader.excarded) {
@@ -132,38 +161,96 @@ function renderWithVfx(prev: GameState): void {
         spawnExcardRevert(`[data-slot-id="${pid}:leader"]`, lDef.name, revColor);
       }
 
-      // 2. Board summon & destroy
+      // 2. Board summon & destroy (flashy slam + magic circle / crimson cross-slash + shatter)
       for (const s of ALL_SLOTS) {
         const oldC = pPrev.board[s];
         const newC = pNext.board[s];
         const sel = `[data-slot-id="${pid}:${s}"]`;
         if (!oldC && newC) {
           const def = getCardDef(newC.defId);
+          const meta = FACTOR_META[def.factor];
+          const fromRect =
+            handRects.get(newC.uid) ??
+            (def.kind === 'token' ? slotRects.get(`${pid}:leader`) ?? null : null);
           playSfx('summon');
-          spawnBurstAt(sel, def.accentColor, 14, 1.5);
-          spawnFloatingTextAt(sel, `✦ ${def.name}`, def.accentColor);
+          animateUnitSummon({
+            fromRect,
+            slotSelector: sel,
+            accentColor: def.accentColor,
+            icon: meta.icon,
+            name: def.name,
+          });
         } else if (oldC && !newC) {
           const def = getCardDef(oldC.defId);
+          const meta = FACTOR_META[def.factor];
+          const rect =
+            slotRects.get(`${pid}:${s}`) ??
+            document.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
           playSfx('destroy');
-          spawnBurstAt(sel, '#ef4444', 18, 1.8);
-          spawnFloatingTextAt(sel, `💥 ${def.name} ถูกทำลาย!`, '#f87171');
-          shakeArena();
+          if (rect) {
+            animateUnitDestroy({
+              slotRect: rect,
+              graveSelector: graveSel,
+              accentColor: def.accentColor,
+              icon: meta.icon,
+              name: def.name,
+            });
+          } else {
+            spawnBurstAt(sel, '#ef4444', 18, 1.8);
+            spawnFloatingTextAt(sel, `💥 ${def.name} ถูกทำลาย!`, '#f87171');
+            shakeArena();
+          }
         }
       }
 
       // 3. Spell cast
-      if (pNext.spellsCastThisTurn > pPrev.spellsCastThisTurn) {
+      const castSpell = pNext.spellsCastThisTurn > pPrev.spellsCastThisTurn;
+      if (castSpell) {
         playSfx('spell');
         spawnBurstAt(`[data-slot-id="${pid}:leader"]`, '#38bdf8', 16, 1.7);
         spawnFloatingTextAt(`[data-slot-id="${pid}:leader"]`, '✨ ร่ายเวท!', '#7dd3fc');
       }
 
-      // 4. Soul gain (discard / SB)
+      // 4. Discard card animation (hand -> graveyard) & Soul gain
       const soulDiff = pNext.soulPool - pPrev.soulPool;
+      const prevGraveUids = new Set(pPrev.graveyard.map((c) => c.uid));
+      const newGraveUids = new Set(
+        pNext.graveyard.filter((c) => !prevGraveUids.has(c.uid)).map((c) => c.uid)
+      );
+      const discardedCards = pPrev.hand.filter((c) => {
+        if (!newGraveUids.has(c.uid)) return false;
+        const def = getCardDef(c.defId);
+        if (castSpell && (def.kind === 'spell' || def.kind === 'quick')) return false;
+        return true;
+      });
+
+      let playedDiscardAnim = false;
+      for (const dc of discardedCards) {
+        const def = getCardDef(dc.defId);
+        const meta = FACTOR_META[def.factor];
+        const fromRect = handRects.get(dc.uid);
+        if (fromRect) {
+          playedDiscardAnim = true;
+          playSfx('discard');
+          animateCardDiscard({
+            fromRect,
+            graveSelector: graveSel,
+            soulSelector: soulDiff > 0 ? soulSel : undefined,
+            soulGain: soulDiff > 0 ? soulDiff : 0,
+            accentColor: def.accentColor,
+            icon: meta.icon,
+            name: def.name,
+          });
+        }
+      }
+
       if (soulDiff > 0) {
-        playSfx('discard');
-        spawnBurstAt(`[data-soul-zone="${pid}"]`, '#46c8ff', 12, 1.4);
-        spawnFloatingTextAt(`[data-soul-zone="${pid}"]`, `+${soulDiff} Soul ◆`, '#46c8ff');
+        if (!playedDiscardAnim) {
+          playSfx('discard');
+          pulseZone(soulSel, '#46c8ff');
+          spawnBurstAt(soulSel, '#46c8ff', 12, 1.4);
+        }
+        spawnFloatingTextAt(soulSel, `+${soulDiff} Soul ◆`, '#46c8ff');
       }
 
       // 5. Damage check & Triggers (shown via Dear Days Cut-In Queue below + zone burst)
@@ -180,16 +267,23 @@ function renderWithVfx(prev: GameState): void {
           shakeArena();
         }
       }
-
-      // 6. Newly drawn cards
-      if (newlyDrawnUids.size > 0 && !playedDraw) {
-        playedDraw = true;
-        playSfx('draw');
-        for (const uid of newlyDrawnUids) {
-          spawnFloatingTextAt(`[data-hand-uid="${uid}"]`, '+จั่ว!', '#7dd3fc');
-        }
-      }
     }
+
+    // 6. Newly drawn cards (3D arc flip from Deck -> Hand with stagger)
+    drawnCards.forEach(({ pid, card }, idx) => {
+      const def = getCardDef(card.defId);
+      const meta = FACTOR_META[def.factor];
+      const delayMs = idx * 95;
+      setTimeout(() => playSfx('draw'), Math.round(delayMs * (isFastMode() ? 0.55 : 1)));
+      animateCardDraw({
+        deckSelector: `[data-deck-zone="${pid}"]`,
+        targetSelector: `[data-hand-uid="${card.uid}"]`,
+        accentColor: def.accentColor,
+        icon: meta.icon,
+        name: def.name,
+        delayMs,
+      });
+    });
 
     // 7. Attack beam declared
     if (!prev.combat && next.combat) {
@@ -414,7 +508,7 @@ function renderHandCard(
 
   return `
     <div
-      class="hand-card ${isBottom ? '' : 'opp-card'} ${playable ? 'playable' : ''} ${newlyDrawnUids.has(inst.uid) ? 'card-draw-anim' : ''}"
+      class="hand-card ${isBottom ? '' : 'opp-card'} ${playable ? 'playable' : ''}"
       data-action="${isBottom ? 'play-hand' : 'noop'}"
       data-player="${p.id}"
       data-uid="${inst.uid}"
@@ -515,7 +609,7 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
       : `<div class="card-mini-top"><span class="stat-bp">Domain</span></div>`;
 
     inner = `
-      <div class="card-mini ${inst.rested ? 'rested' : ''} ${newlySummonedSlots.has(`${p.id}:${slot}`) ? 'card-summon-anim' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
+      <div class="card-mini ${inst.rested ? 'rested' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
         ${topStats}
         <div style="text-align:center;font-size:18px;line-height:1;">${meta.icon}</div>
         <div class="card-mini-name">${escapeHtml(def.name)}</div>
@@ -597,11 +691,11 @@ function renderSideZonesLeft(p: PlayerState): string {
         <span class="soul-val">${p.soulPool}</span>
       </div>
       <div class="pile-row">
-        <div class="pile-box">
+        <div class="pile-box" data-deck-zone="${p.id}">
           <div>กอง</div>
           <div class="pile-num">${p.deck.length}</div>
         </div>
-        <div class="pile-box">
+        <div class="pile-box" data-grave-zone="${p.id}">
           <div>สุสาน</div>
           <div class="pile-num">${p.graveyard.length}</div>
         </div>
