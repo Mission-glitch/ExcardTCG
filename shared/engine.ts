@@ -1590,8 +1590,9 @@ function endTurn(state: GameState): void {
     if (nextP.board[s]) nextP.board[s]!.rested = false;
   }
 
-  // Draw phase: normal draw +1 extra in Falsion (damage >= 6)
-  const baseDraw = state.turn === 2 ? 2 : 1; // Player 2 gets +1 bonus draw on their first turn
+  // Draw phase: normal draw 1 (+1 extra in Falsion when damage >= 6)
+  // First player does not draw on Turn 1; second player draws 1 normally on Turn 2.
+  const baseDraw = 1;
   const drawCount = baseDraw + (falsion ? 1 : 0);
   if (state.winner === null) {
     drawCards(state, state.activePlayer, drawCount);

@@ -402,4 +402,17 @@ describe('Excard automated rules engine', () => {
     expect(p0.graveyard.some((c) => c.uid === 'occ_0')).toBe(true);
     expect(p0.hand.some((c) => c.uid === 'new_unit_1')).toBe(false);
   });
+
+  it('first player does not draw on Turn 1, second player draws 1 card on Turn 2', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 42);
+    expect(state.turn).toBe(1);
+    expect(state.players[0].hand.length).toBe(5);
+    expect(state.players[1].hand.length).toBe(5);
+
+    advancePhase(state); // P0 Battle
+    advancePhase(state); // -> Turn 2 P1 Showdown
+    expect(state.turn).toBe(2);
+    expect(state.activePlayer).toBe(1);
+    expect(state.players[1].hand.length).toBe(6); // 5 starting + 1 normal draw
+  });
 });
