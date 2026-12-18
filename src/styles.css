@@ -608,6 +608,166 @@ body {
   color: #e2e8f0;
 }
 
+/* ===== 5-MODE MAIN MENU, BOT SETUP & TUTORIAL COACH ===== */
+.menu-mode-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 860px) {
+  .menu-mode-grid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mode-card.mode-bot {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: linear-gradient(155deg, rgba(127, 29, 29, 0.35), rgba(15, 23, 42, 0.9));
+}
+
+.mode-card.mode-bot:hover {
+  border-color: #f87171;
+  box-shadow: 0 12px 30px rgba(239, 68, 68, 0.28);
+}
+
+.mode-card.mode-tutorial {
+  border-color: rgba(56, 189, 248, 0.6);
+  background: linear-gradient(155deg, rgba(12, 74, 110, 0.4), rgba(15, 23, 42, 0.9));
+}
+
+.mode-card.mode-tutorial:hover {
+  border-color: #38bdf8;
+  box-shadow: 0 12px 30px rgba(56, 189, 248, 0.28);
+}
+
+.bot-diff-section {
+  margin-top: 14px;
+}
+
+.bot-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bot-diff-card {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.8);
+  color: #e2e8f0;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+
+.bot-diff-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(203, 213, 225, 0.7);
+}
+
+.bot-diff-card.selected.normal {
+  border-color: #38bdf8;
+  background: linear-gradient(145deg, rgba(14, 116, 144, 0.35), rgba(15, 23, 42, 0.92));
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.32);
+}
+
+.bot-diff-card.selected.hard {
+  border-color: #f87171;
+  background: linear-gradient(145deg, rgba(153, 27, 27, 0.42), rgba(15, 23, 42, 0.92));
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
+}
+
+.bot-diff-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 4px;
+}
+
+.bot-diff-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.tutorial-coach {
+  position: fixed;
+  right: 16px;
+  bottom: 132px;
+  z-index: 42;
+  width: min(320px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(9, 15, 32, 0.96);
+  border: 1.5px solid #38bdf8;
+  border-left: 4px solid #facc15;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.8), 0 0 20px rgba(56, 189, 248, 0.25);
+  pointer-events: none;
+}
+
+.tutorial-coach.is-done {
+  border-color: #4ade80;
+  border-left-color: #4ade80;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.8), 0 0 22px rgba(74, 222, 128, 0.3);
+}
+
+.tc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.tc-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(250, 204, 21, 0.18);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.55);
+}
+
+.tc-topic {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.tc-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 5px;
+}
+
+.tc-inst {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #e2e8f0;
+  margin-bottom: 7px;
+}
+
+.tc-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 11px;
+  line-height: 1.45;
+  color: #93c5fd;
+}
+
 /* ===== SIDE ZONES (DECK, DAMAGE, GRAVE, EXILE, SOUL) ===== */
 .side-zones {
   display: flex;

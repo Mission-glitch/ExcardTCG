@@ -73,6 +73,8 @@ import {
 } from './deckbuilder';
 import { getAllDecks, getDeckById, savedDeckToRecipe, validateDeck } from './decks';
 import { formatCardTextWithKeywords, hideKeywordTooltip, initKeywordTooltips } from './keywords';
+import { BotDifficulty, chooseBotAction } from '../shared/bot';
+import { createTutorialGame, getTutorialStep } from '../shared/tutorial';
 import {
   ALL_SLOTS,
   BACK_SLOTS,
@@ -91,8 +93,8 @@ const bgCanvas = document.getElementById('bg-canvas') as HTMLCanvasElement;
 initAmbientBackground(bgCanvas);
 
 // App UI state
-type Screen = 'menu' | 'lobby' | 'deckbuilder' | 'practice-setup' | 'game';
-type GameMode = 'practice' | 'online';
+type Screen = 'menu' | 'lobby' | 'deckbuilder' | 'practice-setup' | 'bot-setup' | 'game';
+type GameMode = 'practice' | 'online' | 'bot' | 'tutorial';
 
 let screen: Screen = 'menu';
 let mode: GameMode = 'practice';
@@ -100,6 +102,11 @@ let deckBuilder: DeckBuilderState = createDeckBuilderState();
 let practiceDeck0Id = localStorage.getItem('excard-practice-d0') || 'builtin-illusia';
 let practiceDeck1Id = localStorage.getItem('excard-practice-d1') || 'builtin-krov';
 let pickingPracticeSide: PlayerId | null = null;
+let botDeck0Id = localStorage.getItem('excard-bot-d0') || 'builtin-illusia';
+let botDeck1Id = localStorage.getItem('excard-bot-d1') || 'builtin-krov';
+let botDifficulty: BotDifficulty = localStorage.getItem('excard-bot-diff') === 'hard' ? 'hard' : 'normal';
+let pickingBotSide: PlayerId | null = null;
+let botTimer: number | null = null;
 let state: GameState = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
 let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
@@ -112,7 +119,12 @@ let deckFilter: 'all' | 'trigger' | 'unit' | 'spell' = 'all';
 let conn: GameConnection | null = null;
 let netStatus: NetStatus = 'closed';
 let playerName = localStorage.getItem('excard-player-name') || 'ผู้เล่น';
-let selectedDeck: DeckKey = (localStorage.getItem('excard-deck') as DeckKey) === 'krov' ? 'krov' : 'illusia';
+let selectedDeck: DeckKey =
+  localStorage.getItem('excard-deck') === 'krov'
+    ? 'krov'
+    : localStorage.getItem('excard-deck') === 'vera'
+      ? 'vera'
+      : 'illusia';
 let joinCode = '';
 let roomCode: string | null = null;
 let lobbyPlayers: LobbyPlayer[] = [];
@@ -222,7 +234,41 @@ function handleServerMessage(msg: ServerMsg): void {
   }
 }
 
+function stopBotLoop(): void {
+  if (botTimer !== null) {
+    clearTimeout(botTimer);
+    botTimer = null;
+  }
+}
+
+function scheduleBotTurnIfNeeded(): void {
+  stopBotLoop();
+  if (screen !== 'game') return;
+  if (mode !== 'bot' && mode !== 'tutorial') return;
+  if (state.winner !== null) return;
+
+  const diff: BotDifficulty = mode === 'tutorial' ? 'normal' : botDifficulty;
+  const nextAct = chooseBotAction(state, 1, diff);
+  if (!nextAct) return;
+
+  // Give the player a comfortable beat to read every bot action & animation
+  const delayMs = isFastMode() ? 320 : 720;
+  botTimer = window.setTimeout(() => {
+    botTimer = null;
+    if (screen !== 'game' || (mode !== 'bot' && mode !== 'tutorial') || state.winner !== null) return;
+    const action = chooseBotAction(state, 1, diff);
+    if (!action) return;
+    const prev = structuredClone(state);
+    const res = applyAction(state, action, 1, { trusted: true });
+    if (!res.ok) return;
+    syncAutoView();
+    renderWithVfx(prev);
+    scheduleBotTurnIfNeeded();
+  }, delayMs);
+}
+
 function enterPracticeMode(): void {
+  stopBotLoop();
   leaveOnlineRoom(false);
   const d0 = getDeckById(practiceDeck0Id);
   const d1 = getDeckById(practiceDeck1Id);
@@ -239,6 +285,50 @@ function enterPracticeMode(): void {
   clearCutInQueue();
   cancelPhaseSequence();
   render();
+}
+
+function enterBotMode(): void {
+  stopBotLoop();
+  leaveOnlineRoom(false);
+  const d0 = getDeckById(botDeck0Id);
+  const d1 = getDeckById(botDeck1Id);
+  const r0 = savedDeckToRecipe(d0);
+  const r1 = savedDeckToRecipe(d1);
+  r0.name = `${playerName || 'ผู้เล่น'} (${d0.name.split(' ')[0]})`;
+  r1.name = `บอท${botDifficulty === 'hard' ? ' (ยาก)' : ' (ธรรมดา)'} · ${d1.name.split(' ')[0]}`;
+  mode = 'bot';
+  screen = 'game';
+  state = createGame(r0, r1, undefined, { mulligan: true });
+  undoStack = [];
+  viewingSide = 0;
+  selectedAttacker = null;
+  selectedAttackForceSync = null;
+  mulliganSelected.clear();
+  hoveredCard = null;
+  contextMenu = null;
+  clearCutInQueue();
+  cancelPhaseSequence();
+  render();
+  scheduleBotTurnIfNeeded();
+}
+
+function enterTutorialMode(): void {
+  stopBotLoop();
+  leaveOnlineRoom(false);
+  mode = 'tutorial';
+  screen = 'game';
+  state = createTutorialGame();
+  undoStack = [];
+  viewingSide = 0;
+  selectedAttacker = null;
+  selectedAttackForceSync = null;
+  mulliganSelected.clear();
+  hoveredCard = null;
+  contextMenu = null;
+  clearCutInQueue();
+  cancelPhaseSequence();
+  render();
+  scheduleBotTurnIfNeeded();
 }
 
 function leaveOnlineRoom(sendLeave = true): void {
@@ -275,6 +365,7 @@ function dispatchAction(action: GameAction, actor: PlayerId): void {
   if (action.type === 'mulligan') mulliganSelected.clear();
   syncAutoView();
   renderWithVfx(prev);
+  scheduleBotTurnIfNeeded();
 }
 
 function saveUndoSnapshot(): void {
@@ -1047,6 +1138,10 @@ function syncAutoView(): void {
     viewingSide = mySeat;
     return;
   }
+  if (mode === 'bot' || mode === 'tutorial') {
+    viewingSide = 0;
+    return;
+  }
   if (!autoSwitch) return;
   if (state.phase === 'Mulligan') {
     if (!state.mulliganDone?.[0]) viewingSide = 0;
@@ -1109,8 +1204,8 @@ function renderHandCard(
   inst: CardInstance,
   isBottom: boolean
 ): string {
-  // Hidden opponent cards in Online Mode -> render sleek card back
-  if (inst.defId === HIDDEN_DEF_ID) {
+  // Hidden opponent cards in Online / Bot / Tutorial Mode -> render sleek card back
+  if (inst.defId === HIDDEN_DEF_ID || (!isBottom && (mode === 'bot' || mode === 'tutorial'))) {
     return `
       <div class="hand-card opp-card card-back" data-hand-uid="${inst.uid}">
         <div class="card-back-sigil">${uiIcon('soul', 18)}</div>
@@ -1741,10 +1836,10 @@ function renderActionBanner(): string {
   // Pending choice banner
   if (state.pendingChoice) {
     const ch = state.pendingChoice;
-    if (mode === 'online' && ch.actor !== viewingSide) {
+    if ((mode === 'online' || mode === 'bot' || mode === 'tutorial') && ch.actor !== viewingSide) {
       return `
         <div class="action-banner">
-          <div class="action-banner-title">${uiIcon('clock', 15)} รอคู่แข่งตัดสินใจ...</div>
+          <div class="action-banner-title">${uiIcon('clock', 15)} ${mode === 'online' ? 'รอคู่แข่งตัดสินใจ...' : 'บอทกำลังคิด...'}</div>
         </div>
       `;
     }
@@ -1862,13 +1957,13 @@ function renderActionBanner(): string {
     const targetingLeader = state.combat.targetSlot === 'leader';
     const defName = state.players[state.combat.targetOwner].name;
 
-    if (mode === 'online' && state.combat.targetOwner !== viewingSide) {
+    if ((mode === 'online' || mode === 'bot' || mode === 'tutorial') && state.combat.targetOwner !== viewingSide) {
       return `
         <div class="action-banner">
           <div class="action-banner-title">
             ${uiIcon('swords', 15)} กำลังโจมตี ${targetingLeader ? `Leader (${escapeHtml(defName)})` : 'ยูนิต/Domain'} — พลังโจมตี ${stats.power} · BP ${stats.bp}
           </div>
-          <div style="font-size:11px;color:#cbd5e1;">${uiIcon('clock', 13)} รอคู่แข่งตั้งรับ / รับแทน...</div>
+          <div style="font-size:11px;color:#cbd5e1;">${uiIcon('clock', 13)} ${mode === 'online' ? 'รอคู่แข่งตั้งรับ / รับแทน...' : 'บอทกำลังตัดสินใจตั้งรับ...'}</div>
         </div>
       `;
     }
@@ -1990,31 +2085,49 @@ function renderMenu(): string {
           <p class="menu-subtitle">เลือกโหมดการเล่น</p>
         </div>
 
-        <div class="menu-mode-grid menu-mode-grid-3">
+        <div class="menu-mode-grid menu-mode-grid-5">
           <button class="mode-card mode-online" data-action="go-lobby">
-            <div class="mode-icon">${uiIcon('swords', 34)}</div>
+            <div class="mode-icon">${uiIcon('swords', 32)}</div>
             <div class="mode-name">เล่นกับเพื่อนออนไลน์</div>
             <div class="mode-desc">
-              เลือกเด็คเริ่มต้น · สร้างห้องรับรหัส 4 ตัว หรือใส่รหัสเพื่อเข้าห้อง<br/>
-              โหมดเล่นจริง (ซ่อนมือคู่แข่ง · ไม่มีย้อนกลับ · ความเร็วมาตรฐาน)
+              สร้างห้องรับรหัส 4 ตัว หรือใส่รหัสเพื่อเข้าห้อง<br/>
+              โหมดเล่นจริง (ซ่อนมือคู่แข่ง · ไม่มีย้อนกลับ)
+            </div>
+          </button>
+
+          <button class="mode-card mode-bot" data-action="go-bot-setup">
+            <div class="mode-icon">${uiIcon('crown', 32)}</div>
+            <div class="mode-name">สู้กับบอท (VS Bot)</div>
+            <div class="mode-desc">
+              เลือกเด็คเอง + เลือกระดับความยากได้ 2 ระดับ<br/>
+              ธรรมดา (รักษาทรัพยากร) · ยาก (เน้นหาวิธีปิดเกม)
+            </div>
+          </button>
+
+          <button class="mode-card mode-tutorial" data-action="start-tutorial">
+            <div class="mode-icon">${uiIcon('spark', 32)}</div>
+            <div class="mode-name">โหมดสอนเล่น (Tutorial)</div>
+            <div class="mode-desc">
+              สอนครบทุกพื้นฐานทีละขั้น (ล็อกการสุ่มการ์ด)<br/>
+              ลำดับเทิร์น · การ์ด · สกิล · Trigger · โจมตี · ป้องกัน · Excard
             </div>
           </button>
 
           <button class="mode-card mode-practice" data-action="go-practice-setup">
-            <div class="mode-icon">${uiIcon('flask', 34)}</div>
+            <div class="mode-icon">${uiIcon('flask', 32)}</div>
             <div class="mode-name">โหมดทดลอง (Practice)</div>
             <div class="mode-desc">
-              เลือกเด็คทั้ง 2 ฝั่งก่อนเริ่ม (ใช้เด็คที่จัดเองได้!)<br/>
-              คุมเอง 2 ฝั่ง · ย้อนกลับ · จัดเรียงกองการ์ด · ปรับความเร็วเอฟเฟค
+              คุมเองทั้ง 2 ฝั่ง · ใช้เด็คที่จัดเองได้<br/>
+              ย้อนกลับ · จัดเรียงกองการ์ด · ปรับความเร็วเอฟเฟค
             </div>
           </button>
 
           <button class="mode-card mode-builder" data-action="go-deckbuilder">
-            <div class="mode-icon">${uiIcon('cards', 34)}</div>
+            <div class="mode-icon">${uiIcon('cards', 32)}</div>
             <div class="mode-name">จัดเด็ค (Deck Builder)</div>
             <div class="mode-desc">
               จัดเด็ค 60 ใบ + ทริกเกอร์ 15 ใบตามกติกาจริง<br/>
-              ค้นหาและกรองการ์ดครบทุกเงื่อนไข (ประเภท / Factor / คอส / Soul / เอฟเฟค)
+              ค้นหาและกรองการ์ดครบทุกเงื่อนไข
             </div>
           </button>
         </div>
@@ -2148,8 +2261,151 @@ function renderPracticeSetup(): string {
   `;
 }
 
+function renderBotSetup(): string {
+  const decks = getAllDecks();
+  const d0 = getDeckById(botDeck0Id);
+  const d1 = getDeckById(botDeck1Id);
+  const v0 = validateDeck(d0);
+  const v1 = validateDeck(d1);
+  const canStart = v0.valid && v1.valid;
+
+  const renderSelectedDeckShowcase = (side: 0 | 1, d: typeof d0, val: typeof v0) => {
+    const lDef = getCardDef(d.leaderId);
+    return `
+      <div class="ps-selected-box ${val.valid ? '' : 'invalid'}">
+        <div class="ps-selected-art">
+          ${lDef.art ? `<img src="${lDef.art}" alt="" />` : `<div class="deck-choice-fallback">${uiIcon('shield', 34)}</div>`}
+        </div>
+        <div class="ps-deck-info">
+          <div class="ps-deck-name" style="font-size:16px;">${escapeHtml(d.name)}</div>
+          <div class="ps-deck-meta">
+            <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
+            <span>·</span>
+            <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+          </div>
+          <div class="ps-deck-status ${val.valid ? 'ok' : 'bad'}">
+            ${val.valid ? `${uiIcon('check', 12)} พร้อมเล่น (${val.totalCards} ใบ)` : `${uiIcon('warning', 12)} ${escapeHtml(val.errors[0] ?? 'ไม่ครบเงื่อนไข')}`}
+          </div>
+          <div class="ps-selected-actions">
+            <button class="btn btn-gold" data-action="bot-open-picker" data-side="${side}" style="width:auto;padding:6px 14px;">
+              ${uiIcon('cards', 13)} เปลี่ยนเด็ค
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  const pickerModalHtml =
+    pickingBotSide !== null
+      ? (() => {
+          const side = pickingBotSide;
+          const activeId = side === 0 ? botDeck0Id : botDeck1Id;
+          const listHtml = decks
+            .map((d) => {
+              const lDef = getCardDef(d.leaderId);
+              const val = validateDeck(d);
+              const selected = d.id === activeId;
+              return `
+                <button class="ps-deck-card ${selected ? 'selected' : ''} ${val.valid ? '' : 'invalid'}"
+                  data-action="bot-pick-deck" data-side="${side}" data-deck-id="${escapeHtml(d.id)}">
+                  <div class="ps-deck-art">
+                    ${lDef.art ? `<img src="${lDef.art}" alt="" />` : `<div class="deck-choice-fallback">${uiIcon('shield', 24)}</div>`}
+                  </div>
+                  <div class="ps-deck-info">
+                    <div class="ps-deck-name">${escapeHtml(d.name)}</div>
+                    <div class="ps-deck-meta">
+                      <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
+                      <span>·</span>
+                      <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+                    </div>
+                    <div class="ps-deck-status ${val.valid ? 'ok' : 'bad'}">
+                      ${val.valid ? `${uiIcon('check', 12)} พร้อมเล่น (${val.totalCards} ใบ)` : `${uiIcon('warning', 12)} ${escapeHtml(val.errors[0] ?? 'ไม่ครบเงื่อนไข')}`}
+                    </div>
+                  </div>
+                  ${selected ? `<div class="ps-selected-badge">${uiIcon('check', 13)} เลือกอยู่</div>` : ''}
+                </button>
+              `;
+            })
+            .join('');
+          return `
+            <div class="zone-modal-backdrop" data-action="bot-close-picker">
+              <div class="zone-modal" style="width:min(560px,92vw);" data-action="noop">
+                <div class="zone-modal-header">
+                  <div class="zone-modal-title">${uiIcon('cards', 17)} <span>${side === 0 ? 'เลือกเด็คของคุณ' : 'เลือกเด็คให้บอท'}</span></div>
+                  <button class="btn" data-action="bot-close-picker" style="width:auto;padding:5px 14px;">${uiIcon('close', 13)} ปิด</button>
+                </div>
+                <div class="zone-modal-body">
+                  <div class="ps-deck-list" style="max-height:58vh;">${listHtml}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        })()
+      : '';
+
+  return `
+    <div class="menu-screen" style="max-width: 920px;">
+      <div class="lobby-card">
+        <div class="lobby-header">
+          <button class="btn" data-action="back-menu" style="width:auto;padding:6px 14px;">← กลับหน้าหลัก</button>
+          <h2 class="lobby-title">${uiIcon('crown', 20)} สู้กับบอท (VS Bot)</h2>
+          <button class="btn btn-gold" data-action="go-deckbuilder" style="width:auto;padding:6px 14px;">${uiIcon('cards', 14)} จัดเด็คใหม่ / แก้ไข</button>
+        </div>
+
+        <div class="ps-grid">
+          <div class="ps-col">
+            <div class="ps-col-title">เด็คของคุณ (เริ่มก่อน)</div>
+            ${renderSelectedDeckShowcase(0, d0, v0)}
+          </div>
+          <div class="ps-col">
+            <div class="ps-col-title">เด็คของบอท</div>
+            ${renderSelectedDeckShowcase(1, d1, v1)}
+          </div>
+        </div>
+
+        <div class="bot-diff-section">
+          <div class="ps-col-title" style="margin-bottom:8px;">เลือกระดับความยากของบอท</div>
+          <div class="bot-diff-grid">
+            <button class="bot-diff-card ${botDifficulty === 'normal' ? 'selected normal' : ''}" data-action="bot-set-diff" data-diff="normal">
+              <div class="bot-diff-title">${uiIcon('shield', 16)} ระดับธรรมดา (Normal)</div>
+              <div class="bot-diff-desc">เล่นอย่างรอบคอบ เน้นรักษาทรัพยากรบนมือ ป้องกันสมดุล เหมาะสำหรับฝึกเล่นและลองเด็ค</div>
+            </button>
+            <button class="bot-diff-card ${botDifficulty === 'hard' ? 'selected hard' : ''}" data-action="bot-set-diff" data-diff="hard">
+              <div class="bot-diff-title">${uiIcon('swords', 16)} ระดับยาก (Hard)</div>
+              <div class="bot-diff-desc">เล่นดุดัน เน้นคำนวณหาทางปิดเกม ใช้ Soulbreak / Excard / บูสต์พลัง และป้องกันแม่นยำ</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="ps-footer">
+          <button class="btn btn-primary lobby-big-btn" data-action="start-bot" ${canStart ? '' : 'disabled'} style="max-width:360px;">
+            ${uiIcon('swords', 16)} เริ่มสู้กับบอท (${botDifficulty === 'hard' ? 'ระดับยาก' : 'ระดับธรรมดา'})
+          </button>
+        </div>
+      </div>
+    </div>
+    ${pickerModalHtml}
+  `;
+}
+
+function renderTutorialCoach(): string {
+  const step = getTutorialStep(state);
+  return `
+    <div class="tutorial-coach ${step.completed ? 'is-done' : ''}">
+      <div class="tc-head">
+        <span class="tc-step-pill">${uiIcon('spark', 12)} บทที่ ${step.step}/${step.total}</span>
+        <span class="tc-topic">${escapeHtml(step.topic)}</span>
+      </div>
+      <div class="tc-title">${escapeHtml(step.title)}</div>
+      <div class="tc-inst">${escapeHtml(step.instruction)}</div>
+      <div class="tc-tip">${uiIcon('bolt', 12)} <span>${escapeHtml(step.tip)}</span></div>
+    </div>
+  `;
+}
+
 function renderDeckPicker(): string {
-  const keys: DeckKey[] = ['illusia', 'krov'];
+  const keys: DeckKey[] = ['illusia', 'krov', 'vera'];
   return `
     <div class="deck-picker-grid">
       ${keys
@@ -2303,9 +2559,18 @@ function render(): void {
     app.innerHTML = renderPracticeSetup();
     return;
   }
+  if (screen === 'bot-setup') {
+    clearCombatTargetingArrows();
+    app.className = 'screen-full';
+    app.innerHTML = renderBotSetup();
+    return;
+  }
 
   app.className = '';
   const isOnline = mode === 'online';
+  const isBotMode = mode === 'bot';
+  const isTutorial = mode === 'tutorial';
+  const isSingleSeat = isOnline || isBotMode || isTutorial;
   const bottomP = state.players[viewingSide];
   const topP = state.players[opponentOf(viewingSide)];
   const activeP = state.players[state.activePlayer];
@@ -2321,7 +2586,7 @@ function render(): void {
     state.pendingChoice !== null ||
     state.combat !== null ||
     state.phase === 'Mulligan' ||
-    (isOnline && state.activePlayer !== viewingSide);
+    (isSingleSeat && state.activePlayer !== viewingSide);
 
   const leaderSkillReady = canUseLeaderSkill(state, viewingSide);
   const leaderSkillLabel =
@@ -2360,13 +2625,35 @@ function render(): void {
         <span class="online-opp-status ${opponentConnected ? 'opp-on' : 'opp-off'}">${statusDot(opponentConnected ? 'online' : 'offline')} ${opponentConnected ? 'คู่แข่งพร้อม' : 'คู่แข่งหลุด'}</span>
       </div>
     `
-    : '';
+    : isBotMode
+      ? `
+      <div class="online-room-bar">
+        <span>${uiIcon('crown', 13)} <strong>VS Bot</strong></span>
+        <span class="online-opp-status ${botDifficulty === 'hard' ? 'opp-off' : 'opp-on'}">${botDifficulty === 'hard' ? 'ระดับยาก (ปิดเกม)' : 'ระดับธรรมดา'}</span>
+      </div>
+    `
+      : isTutorial
+        ? `
+      <div class="online-room-bar">
+        <span>${uiIcon('spark', 13)} <strong>Tutorial</strong></span>
+        <span class="online-opp-status opp-on">โหมดสอนเล่น</span>
+      </div>
+    `
+        : '';
 
   const leftExtraControls = isOnline
     ? `
       <button class="btn btn-danger" data-action="leave-online">${uiIcon('exit', 14)} ออกจากห้อง</button>
     `
-    : `
+    : isBotMode || isTutorial
+      ? `
+      <button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
+        ${uiIcon('fast', 14)} เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ'}
+      </button>
+      <button class="btn" data-action="restart">${isTutorial ? 'เริ่มบทสอนใหม่' : 'เริ่มสู้ใหม่'}</button>
+      <button class="btn" data-action="back-menu">${uiIcon('home', 14)} เมนูหลัก</button>
+    `
+      : `
       <button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
         ${uiIcon('fast', 14)} เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ (Dear Days)'}
       </button>
@@ -2377,7 +2664,7 @@ function render(): void {
       <button class="btn" data-action="back-menu">${uiIcon('home', 14)} เมนูหลัก</button>
     `;
 
-  const rightTopControls = isOnline
+  const rightTopControls = isSingleSeat
     ? ''
     : `
       <button class="btn btn-primary" data-action="switch-side">Switch Side (P${viewingSide + 1})</button>
@@ -2385,6 +2672,8 @@ function render(): void {
         Auto-Switch: ${autoSwitch ? 'ON' : 'OFF'}
       </button>
     `;
+
+  const tutorialCoachHtml = isTutorial ? renderTutorialCoach() : '';
 
   const onlineToastHtml = onlineToast
     ? `<div class="online-toast">${onlineToast.iconHtml}<span>${escapeHtml(onlineToast.text)}</span></div>`
@@ -2480,6 +2769,7 @@ function render(): void {
     </div>
 
     ${renderActionBanner()}
+    ${tutorialCoachHtml}
     ${renderZoneInspectorModal()}
     ${renderContextMenu()}
     ${onlineToastHtml}
@@ -2676,6 +2966,57 @@ document.addEventListener('click', (e) => {
       playSfx('ui_click');
       enterPracticeMode();
       return;
+    case 'go-bot-setup':
+      playSfx('ui_click');
+      pickingBotSide = null;
+      screen = 'bot-setup';
+      render();
+      return;
+    case 'bot-set-diff': {
+      const diff = target.dataset.diff === 'hard' ? 'hard' : 'normal';
+      playSfx('ui_click');
+      botDifficulty = diff;
+      localStorage.setItem('excard-bot-diff', diff);
+      render();
+      return;
+    }
+    case 'bot-open-picker': {
+      const side = Number(target.dataset.side) as PlayerId;
+      playSfx('ui_click');
+      pickingBotSide = side;
+      render();
+      return;
+    }
+    case 'bot-close-picker':
+      playSfx('ui_click');
+      pickingBotSide = null;
+      render();
+      return;
+    case 'bot-pick-deck': {
+      const side = Number(target.dataset.side);
+      const id = target.dataset.deckId;
+      if (id) {
+        playSfx('ui_click');
+        if (side === 0) {
+          botDeck0Id = id;
+          localStorage.setItem('excard-bot-d0', id);
+        } else {
+          botDeck1Id = id;
+          localStorage.setItem('excard-bot-d1', id);
+        }
+        pickingBotSide = null;
+        render();
+      }
+      return;
+    }
+    case 'start-bot':
+      playSfx('ui_click');
+      enterBotMode();
+      return;
+    case 'start-tutorial':
+      playSfx('ui_click');
+      enterTutorialMode();
+      return;
     // ===== ZONE INSPECTOR MODAL =====
     case 'inspect-zone': {
       const z = target.dataset.zone;
@@ -2734,13 +3075,14 @@ document.addEventListener('click', (e) => {
       render();
       return;
     case 'back-menu':
+      stopBotLoop();
       leaveOnlineRoom(true);
       screen = 'menu';
       render();
       return;
     case 'pick-deck': {
       const dk = target.dataset.deck as DeckKey | undefined;
-      if (dk === 'illusia' || dk === 'krov') {
+      if (dk === 'illusia' || dk === 'krov' || dk === 'vera') {
         selectedDeck = dk;
         localStorage.setItem('excard-deck', dk);
         render();
@@ -2808,7 +3150,9 @@ document.addEventListener('click', (e) => {
     // ===== PRACTICE-ONLY & LOCAL UI CONTROLS =====
     case 'restart':
       if (mode === 'online') return;
-      enterPracticeMode();
+      if (mode === 'bot') enterBotMode();
+      else if (mode === 'tutorial') enterTutorialMode();
+      else enterPracticeMode();
       return;
     case 'undo':
       if (mode === 'online') return;
