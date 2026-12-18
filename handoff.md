@@ -47,6 +47,7 @@
 - [x] **เสียงตามสถานการณ์** (`src/soundscape.ts`, `setBgmMood` ใน `src/bgm.ts`): เสียงประจำ Leader, เสียงหัวใจตอน Falsion, เพลงอู้ตอน Mulligan
 - [x] **ปุ่มเฟือง** รวมปุ่มตั้งค่า (`renderSettings` ใน `src/main.ts`)
 - [x] **สัญลักษณ์ใหม่ทั้งเกม** (`src/icons.ts`, `slotCrest()` สำหรับวงช่องว่าง): ไอคอน 32 แบบ ป้ายพลัง/เลือด/ค่าร่าย เม็ด Soul กองการ์ด เมนู · รูป Factor PNG ของเจ้าของไม่ได้แก้
+- [x] **ป้าย Factor แยกสี** (`src/factors.ts`): Leader แสดง 2 ป้าย 2 สี ชี้เมาส์แล้วบอกสไตล์การเล่น (ข้อความมาจากตารางใน `spec.md`) · สีอยู่ที่ `FACTOR_META` ใน `shared/cards.ts`
 - [x] **เว็บจริง:** https://excard-online.onrender.com · push `master` ไปที่ `origin/main` แล้ว Render อัปเดตเอง (`git push origin master:main`)
 - [x] **ภาพการ์ดครบทุกใบ**: 50 ใบวาดด้วยโค้ดจาก `scripts/make-card-art.ts` เป็นไฟล์ `.svg` · มีภาพจริงเมื่อไร วางไฟล์แล้วเปลี่ยน `art` ใน `shared/cards.ts`
 - [x] สร้าง `START_GAME.bat` ดับเบิลคลิกเปิดเล่นในเบราว์เซอร์ได้ทันที (รันทั้งเซิร์ฟเวอร์ออนไลน์และตัวเกมพร้อมกัน)

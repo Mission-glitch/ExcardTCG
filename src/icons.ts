@@ -73,6 +73,16 @@ const FACTOR_ART_ASSETS: Partial<Record<Factor, string>> = {
   Requiem: '/assets/factors/requiem.png',
 };
 
+/**
+ * Small flat emblem in the current text colour: the artwork's shape is used as a mask,
+ * so it stays readable on dark panels without a backing plate.
+ */
+export function factorGlyph(factor: Factor, size = 14): string {
+  const src = FACTOR_ART_ASSETS[factor];
+  if (!src) return svgWrap('factor-glyph-none', size, NONE_CREST);
+  return `<i class="factor-glyph" style="--icon-size:${size}px;--glyph:url('${src}')" aria-hidden="true"></i>`;
+}
+
 export function factorIcon(factor: Factor, size = 18): string {
   const src = FACTOR_ART_ASSETS[factor];
   if (src) {

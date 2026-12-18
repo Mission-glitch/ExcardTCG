@@ -5149,9 +5149,8 @@ body {
   line-height: 1.15;
 }
 
-.db-leader-pill small {
-  font-size: 9.5px;
-  color: #93c5fd;
+.db-leader-pill .factor-tags {
+  margin-top: 2px;
 }
 
 .db-leader-pill.active {
@@ -5939,24 +5938,47 @@ body {
   justify-content: center;
 }
 
-/* The factor artwork is dark, so small emblems sit on a pale seal to stay readable */
-.hc-banner .factor-crest,
-.vc-banner .factor-crest,
-.dmg-icon .factor-crest,
-.zoom-tag .factor-crest {
-  color: #ffffff;
-  box-sizing: content-box;
-  padding: 1px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #ffffff, #d3dcf2);
-  box-shadow: 0 0 0 1px rgba(8, 12, 30, 0.55);
+/* Small factor emblems: the artwork's shape filled with the text colour */
+.factor-glyph {
+  display: inline-block;
+  flex: none;
+  width: var(--icon-size, 14px);
+  height: var(--icon-size, 14px);
+  vertical-align: middle;
+  background: currentColor;
+  -webkit-mask: var(--glyph) center / contain no-repeat;
+  mask: var(--glyph) center / contain no-repeat;
 }
 
-.hc-banner .factor-none,
-.vc-banner .factor-none,
-.dmg-icon .factor-none,
-.zoom-tag .factor-none {
-  background: #0d1330;
+/* One chip per Factor, coloured by --kw-accent (hover text comes from .kw-chip) */
+.factor-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.factor-tag.kw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--kw-accent) 60%, transparent);
+  border-radius: 5px;
+  color: color-mix(in srgb, var(--kw-accent) 78%, #ffffff);
+  white-space: nowrap;
+}
+
+.factor-tags-sm {
+  gap: 4px;
+}
+
+.factor-tags-sm .factor-tag.kw-chip {
+  gap: 3px;
+  padding: 1px 5px 1px 4px;
+  font-size: 10.5px;
+  line-height: 1.35;
 }
 
 .mode-icon {

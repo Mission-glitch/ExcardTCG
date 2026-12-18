@@ -1768,7 +1768,8 @@ export interface MatchIntroSide {
   leaderName: string;
   art?: string;
   accentColor: string;
-  factors: string;
+  /** Trusted markup from factorTags(). */
+  factorsHtml: string;
 }
 
 export function playOnlineMatchIntro(opts: {
@@ -1798,7 +1799,7 @@ export function playOnlineMatchIntro(opts: {
       <div class="mi-info">
         <div class="mi-player-name">${escapeVfxText(side.playerName)}</div>
         <div class="mi-leader-name">${escapeVfxText(side.leaderName)}</div>
-        <div class="mi-factors">${escapeVfxText(side.factors)}</div>
+        <div class="mi-factors">${side.factorsHtml}</div>
       </div>
     </div>
   `;

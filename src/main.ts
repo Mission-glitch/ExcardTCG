@@ -12,7 +12,8 @@ import {
   toggleBgmMute,
 } from './bgm';
 import { cancelFinisher, playFinisher, skipFinisher } from './finisher';
-import { factorIcon, IconName, slotCrest, statusDot, stripLogEmojis, uiIcon } from './icons';
+import { factorTags } from './factors';
+import { factorGlyph, factorIcon, IconName, slotCrest, statusDot, stripLogEmojis, uiIcon } from './icons';
 import {
   animateCardDiscard,
   animateCardDraw,
@@ -244,7 +245,7 @@ function handleServerMessage(msg: ServerMsg): void {
               leaderName: l1.name,
               art: l1.art,
               accentColor: l1.accentColor,
-              factors: l1.factors ? l1.factors.join(' / ') : l1.factor,
+              factorsHtml: factorTags(l1, 'sm'),
             },
             p2: {
               label: 'P2',
@@ -252,7 +253,7 @@ function handleServerMessage(msg: ServerMsg): void {
               leaderName: l2.name,
               art: l2.art,
               accentColor: l2.accentColor,
-              factors: l2.factors ? l2.factors.join(' / ') : l2.factor,
+              factorsHtml: factorTags(l2, 'sm'),
             },
             winnerSide: p1IsSeat0 ? 'P1' : 'P2',
             winnerPlayerName: pFirst.name,
@@ -1386,7 +1387,7 @@ function renderHandCard(
         ${def.art ? `<img class="hc-art-img" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : factorIcon(def.factor, 28)}
       </div>
       <div class="hc-banner" style="background: linear-gradient(90deg, ${meta.bg}, ${def.accentColor});">
-        ${factorIcon(def.factor, 11)}
+        ${factorGlyph(def.factor, 13)}
         <span>${escapeHtml(def.name)}</span>
       </div>
       ${isBottom ? `<div class="hc-text">${escapeHtml(def.text)}</div>` : ''}
@@ -1674,7 +1675,7 @@ function renderVisualCard(
         ${def.art ? `<img class="vc-art-img" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : factorIcon(def.factor, 32)}
       </div>
       <div class="vc-banner" style="background: linear-gradient(90deg, ${meta.bg}, ${def.accentColor});">
-        ${factorIcon(def.factor, 13)}
+        ${factorGlyph(def.factor, 15)}
         <span>${escapeHtml(def.name)}</span>
       </div>
       <div class="vc-text">${escapeHtml(def.text)}</div>
@@ -1882,7 +1883,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
           ${
             c.faceDown
               ? `<span class="dmg-fd-mark">${uiIcon('close', 11)}</span>`
-              : `<span class="dmg-icon">${factorIcon(def.factor, 13)}</span><span class="dmg-soul">${uiIcon('soul', 11)}${soulVal}</span>`
+              : `<span class="dmg-icon">${factorGlyph(def.factor, 16)}</span><span class="dmg-soul">${uiIcon('soul', 11)}${soulVal}</span>`
           }
         </div>
       `);
@@ -2232,7 +2233,7 @@ function renderZoomPanel(): string {
     }
     <div style="font-size:13px;font-weight:700;color:var(--gold-bright);">${escapeHtml(name)}</div>
     <div class="zoom-stat-row">
-      <span class="zoom-tag" style="border-color:${meta.color};color:${meta.color};">${factorIcon(def.factor, 13)} ${def.factors ? def.factors.join(' / ') : def.factor}</span>
+      ${factorTags(def)}
       ${stats.map((s) => `<span class="zoom-tag">${s}</span>`).join('')}
     </div>
     <div class="zoom-card-meta">${formatCardTextWithKeywords(text)}</div>
@@ -2354,7 +2355,7 @@ function renderPracticeSetup(): string {
           <div class="ps-deck-meta">
             <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
             <span>·</span>
-            <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+            ${factorTags(lDef, 'sm')}
           </div>
           <div class="ps-deck-badge ${val.valid ? 'ok' : 'bad'}">
             ${val.valid ? `${uiIcon('check', 12)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 12)} ${val.totalCards}/60 · Phenomenon ${val.triggerCount}/15`}
@@ -2395,7 +2396,7 @@ function renderPracticeSetup(): string {
                     <div class="ps-deck-meta">
                       <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
                       <span>·</span>
-                      <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+                      ${factorTags(lDef, 'sm')}
                     </div>
                     <div class="ps-deck-badge ${val.valid ? 'ok' : 'bad'}">
                       ${val.valid ? `${uiIcon('check', 11)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 11)} ${val.totalCards}/60 · Phenomenon ${val.triggerCount}/15`}
@@ -2479,7 +2480,7 @@ function renderBotSetup(): string {
           <div class="ps-deck-meta">
             <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
             <span>·</span>
-            <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+            ${factorTags(lDef, 'sm')}
           </div>
           <div class="ps-deck-status ${val.valid ? 'ok' : 'bad'}">
             ${val.valid ? `${uiIcon('check', 12)} พร้อมเล่น (${val.totalCards} ใบ)` : `${uiIcon('warning', 12)} ${escapeHtml(val.errors[0] ?? 'ไม่ครบเงื่อนไข')}`}
@@ -2515,7 +2516,7 @@ function renderBotSetup(): string {
                     <div class="ps-deck-meta">
                       <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
                       <span>·</span>
-                      <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+                      ${factorTags(lDef, 'sm')}
                     </div>
                     <div class="ps-deck-status ${val.valid ? 'ok' : 'bad'}">
                       ${val.valid ? `${uiIcon('check', 12)} พร้อมเล่น (${val.totalCards} ใบ)` : `${uiIcon('warning', 12)} ${escapeHtml(val.errors[0] ?? 'ไม่ครบเงื่อนไข')}`}
@@ -2638,7 +2639,7 @@ function renderDeckPicker(): string {
               </div>
               <div class="deck-choice-info">
                 <div class="deck-choice-name">${escapeHtml(d.short)}</div>
-                <div class="deck-choice-factors">${escapeHtml(d.factors)}</div>
+                <div class="deck-choice-factors">${factorTags(getCardDef(d.recipe.leaderId), 'sm')}</div>
               </div>
               ${active ? `<div class="deck-choice-check">${uiIcon('check', 12)} เลือกแล้ว</div>` : ''}
             </button>

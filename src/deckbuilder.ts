@@ -18,6 +18,7 @@ import {
   upsertCustomDeck,
   validateDeck,
 } from './decks';
+import { factorTags } from './factors';
 import { factorIcon, uiIcon } from './icons';
 import { formatCardTextWithKeywords } from './keywords';
 import { playSfx } from './sfx';
@@ -245,7 +246,7 @@ function renderHoverPreview(defId: string | null): string {
     <div class="db-preview-info">
       <div class="db-preview-head">
         <span class="db-preview-name">${escapeHtml(def.name)}</span>
-        <span class="zoom-tag" style="border-color:${meta.color};color:${meta.color};">${factorIcon(def.factor, 13)} ${def.factors ? def.factors.join(' / ') : def.factor}</span>
+        ${factorTags(def)}
         ${tags.map((t) => `<span class="zoom-tag">${t}</span>`).join('')}
       </div>
       <div class="db-preview-text">${formatCardTextWithKeywords(def.text)}</div>
@@ -292,7 +293,7 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
         ${l.art ? `<img src="${l.art}" alt="" />` : ''}
         <span>
           <strong>${escapeHtml(l.name.split(',')[0])}</strong>
-          <small>${l.factors ? l.factors.join(' / ') : l.factor}</small>
+          ${factorTags(l, 'sm')}
         </span>
       </button>
     `;

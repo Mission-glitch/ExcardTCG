@@ -1,3 +1,5 @@
+import { factorTooltip } from './factors';
+
 export interface KeywordInfo {
   id: string;
   label: string;
@@ -198,7 +200,7 @@ function ensureTooltip(): HTMLDivElement {
 function showKeywordTooltip(target: HTMLElement): void {
   const kwId = target.dataset.kwId;
   if (!kwId) return;
-  const info = KEYWORD_GLOSSARY[kwId];
+  const info = factorTooltip(kwId) ?? KEYWORD_GLOSSARY[kwId];
   if (!info) return;
 
   const tip = ensureTooltip();
@@ -249,6 +251,9 @@ export function initKeywordTooltips(): void {
     const chip = (e.target as HTMLElement | null)?.closest<HTMLElement>('.kw-chip');
     if (chip) {
       showKeywordTooltip(chip);
+    } else {
+      // A re-render can remove the hovered chip, and then no mouseout is fired
+      hideKeywordTooltip();
     }
   });
 
