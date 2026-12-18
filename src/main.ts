@@ -1292,12 +1292,18 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
         ? `<button class="unit-skill-pill" data-action="unit-skill" data-player="${p.id}" data-slot="${slot}" title="ใช้สกิลยูนิต SB(1): พลัง +3">SB(1) +3</button>`
         : '';
 
+    const readyAttackBadge =
+      clickAction === 'select-attacker'
+        ? `<div class="ready-attack-badge" title="พร้อมโจมตี">${uiIcon('swords', 13)}</div>`
+        : '';
+
     inner = `
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : inst.rested ? 'rested' : ''} ${def.art ? 'has-art' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
         ${def.art ? `<img class="card-mini-bg" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : ''}
         ${topStats}
         ${syncBadge}
         ${unitSkillBtn}
+        ${readyAttackBadge}
         ${def.art ? '' : `<div class="card-mini-crest" style="color:${meta.color};">${factorIcon(def.factor, 22)}</div>`}
         <div class="card-mini-name">${escapeHtml(def.name)}</div>
       </div>
@@ -1381,6 +1387,11 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
     ? `<button class="excard-btn-on-leader" data-action="activate-excard" data-player="${p.id}" title="กดเพื่อปลุกพลัง Excard!">${uiIcon('spark', 11)} EXCARD ${uiIcon('spark', 11)}</button>`
     : '';
 
+  const leaderReadyAttackBadge =
+    clickAction === 'select-attacker'
+      ? `<div class="ready-attack-badge" title="พร้อมโจมตี">${uiIcon('swords', 13)}</div>`
+      : '';
+
   return `
     <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="leader" data-slot-id="${p.id}:leader" data-hover-leader="${p.id}">
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
@@ -1389,6 +1400,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
           ${isVera ? `<span class="stat-hex-power">${uiIcon('sword', 11)}${leaderPow}</span>` : `<span class="stat-bp">${ex ? `${uiIcon('crown', 10)} EX` : 'LEADER'}</span>`}
           <span class="stat-bp">${ex ? `${uiIcon('crown', 10)} ` : ''}BP ${bp}</span>
         </div>
+        ${leaderReadyAttackBadge}
         <div class="card-mini-name">${escapeHtml(name)}</div>
       </div>
       ${exBtnHtml}
