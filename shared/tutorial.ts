@@ -1,7 +1,7 @@
-// Deterministic (Fixed-RNG) Interactive Tutorial Mode for Excard
+// Deterministic (Fixed-RNG) Hand-Holding Interactive Tutorial Mode for Excard
 import { ILLUSIA_DECK, KROV_DECK } from './cards';
 import { canActivateExcard, createGame, getUnitSlots } from './engine';
-import { CardInstance, FRONT_SLOTS, GameState, PlayerState } from './types';
+import { CardInstance, FRONT_SLOTS, GameState, getBackSlotForFront, PlayerState } from './types';
 
 export interface TutorialStepInfo {
   step: number;
@@ -9,6 +9,7 @@ export interface TutorialStepInfo {
   topic: string;
   title: string;
   instruction: string;
+  deepExplain?: string;
   tip: string;
   focusSelector?: string;
   completed?: boolean;
@@ -45,7 +46,6 @@ function arrangeCards(p: PlayerState, desiredHand: string[], desiredTopDeck: str
  * - P1 (Tutor Bot): Illusia (Hex / Lore) with predictable early plays so P0 can practice Defense & Triggers
  */
 export function createTutorialGame(): GameState {
-  // Skip Mulligan in tutorial so player immediately sees the exact curated 5-card hand
   const state = createGame(KROV_DECK, ILLUSIA_DECK, 7777, { mulligan: false });
   const p0 = state.players[0];
   const p1 = state.players[1];
@@ -53,12 +53,11 @@ export function createTutorialGame(): GameState {
   p0.name = 'ผู้เล่น (ฝึกหัด)';
   p1.name = 'คู่ฝึก Illusia';
 
-  // Curated hand & deck order for Player (P0)
   arrangeCards(
     p0,
     [
       'krov-spearman', // คอส 0 แถวหน้า
-      'krov-archer', // คอส 0 แถวหลัง (Synchronize)
+      'krov-archer', // คอส 0 แถวหลัง (Synchronize +1)
       'krov-cavalry', // คอส 2 แถวหน้า (Synchronize -> BP 2)
       'trig-haunted', // ทริกเกอร์ (ทิ้งรับ Soul 5 หรือจั่ว 1)
       'krov-raise-shield', // เวท Quick คอส 1 (ใช้ป้องกัน)
@@ -72,14 +71,13 @@ export function createTutorialGame(): GameState {
     ]
   );
 
-  // Give P0 1 face-up damage card so SB(1) Leader Skill [เรียกพล] is guaranteed teachable
+  // Give P0 1 face-up damage card so Soulbreak / SB(1) Leader Skill [เรียกพล] is guaranteed teachable
   const starterDmg = p0.deck.pop();
   if (starterDmg) {
     starterDmg.faceDown = false;
     p0.damage.push(starterDmg);
   }
 
-  // Curated hand & deck order for Tutor Bot (P1)
   arrangeCards(
     p1,
     [
@@ -99,18 +97,19 @@ export function createTutorialGame(): GameState {
   );
 
   state.log = [
-    '[Tutorial] ยินดีต้อนรับสู่โหมดสอนเล่น Excard! (สุ่มการ์ดแบบล็อกค่าเพื่อสอนทีละขั้น)',
-    '[Tutorial] ลำดับเทิร์น: Beginning → Awakening → Draw → Showdown → Battle → End',
+    '[Tutorial] ยินดีต้อนรับสู่โหมดสอนเล่นแบบจับมือทำ! (ล็อกการสุ่มการ์ดทุกใบ)',
+    '[Tutorial] ลำดับ 6 เฟส: Beginning → Awakening → Draw → Showdown → Battle → End',
   ];
 
   return state;
 }
 
 /**
- * Computes the live Tutorial Coach step based on current game state.
+ * Computes the live hand-holding Tutorial Coach step based on current game state.
+ * Designed so it NEVER gets stuck even if the player picks a different slot.
  */
 export function getTutorialStep(state: GameState): TutorialStepInfo {
-  const total = 7;
+  const total = 10;
   const p0 = state.players[0];
 
   if (state.winner !== null) {
@@ -118,212 +117,335 @@ export function getTutorialStep(state: GameState): TutorialStepInfo {
       step: total,
       total,
       topic: 'จบการฝึกซ้อม',
-      title: state.winner === 0 ? 'ยอดเยี่ยม! คุณชนะการฝึกซ้อมแล้ว!' : 'จบการฝึกซ้อมแล้ว!',
+      title: state.winner === 0 ? 'ยอดเยี่ยม! คุณผ่านโหมดฝึกสอนแล้ว!' : 'จบการฝึกซ้อมแล้ว!',
       instruction:
-        'คุณได้เรียนรู้ครบทั้งลำดับเทิร์น, การลงการ์ด, ความสามารถ, Trigger, โจมตี, ป้องกัน และ Excard แล้ว ลองไปลุยโหมดสู้กับบอทหรือเล่นออนไลน์กับเพื่อนได้เลย!',
-      tip: 'สามารถกด "เริ่มบทสอนใหม่" หรือ "กลับหน้าหลัก" ได้ตลอดเวลา',
+        'คุณได้เรียนรู้ครบทั้ง 6 เฟส, การหา Soul (ทิ้งการ์ด/Soulbreak), Synchronize, Trigger, การป้องกัน, Falsion และ Excard แล้ว ลองไปลุยโหมดสู้กับบอทหรือออนไลน์กับเพื่อนได้เลย!',
+      tip: 'กด "เริ่มบทสอนใหม่" หรือ "เมนูหลัก" ด้านซ้ายได้ตลอดเวลา',
       completed: true,
     };
   }
 
-  // Step 4: Defense window during opponent's turn (Intercept + Quick spell + Trigger)
+  // ===== OPPONENT'S TURN: DEFENSE & TRIGGER LESSONS =====
   if (state.combat !== null && state.combat.targetOwner === 0) {
     return {
-      step: 5,
+      step: 6,
       total,
-      topic: 'การป้องกัน (Intercept & Quick)',
-      title: 'คู่แข่งกำลังโจมตี! ลองตั้งรับดู',
+      topic: 'การป้องกัน (Intercept & เวท Quick)',
+      title: 'คู่ฝึกกำลังโจมตี! ลองเลือกวิธีป้องกันดู',
       instruction:
-        'คลิกยูนิตแถวหน้าสีฟ้า (ที่มีไอคอนโล่) เพื่อ "รับแทน (Intercept)" หรือกดใช้เวท Quick "ตั้งโล่!" บนมือเพื่อเพิ่มเลือด +3 ก่อนรับแทน (หรือกดปล่อยเข้า Leader เพื่อดู Trigger จากดาเมจเช็ค)',
-      tip: 'ถ้าพลังโจมตี < เลือด ยูนิตจะรอด · ถ้าพลัง = เลือด ตายแต่ไม่ทะลุ · ถ้าพลัง > เลือด จะทะลุเข้า Leader!',
+        'คลิกยูนิตแถวหน้าสีฟ้า (ที่มีไอคอนโล่) เพื่อ "รับแทน (Intercept)" หรือใช้เวท Quick "ตั้งโล่!" บนมือ (+เลือด 3) ก่อนรับแทน — หรือกด "ไม่รับแทน" เพื่อดู Trigger จากดาเมจเช็ค!',
+      deepExplain:
+        'กฎรับแทน: ถ้าพลังตี < เลือด ยูนิตจะรอด · พลังตี = เลือด ตายแต่กันพอดีไม่ทะลุ · พลังตี > เลือด จะทะลุเข้า Leader ตาม BP! (ยูนิตที่ตีไปแล้วก็รับแทนได้ไม่จำกัดครั้งจนกว่าจะตาย)',
+      tip: 'เลือดที่ลดไปของยูนิตทุกตัวฝั่งเราจะฟื้นเต็มอัตโนมัติใน Beginning Phase เทิร์นถัดไปของเรา!',
       focusSelector: '.slot.highlight-intercept, [data-hand-def="krov-raise-shield"], .action-banner',
     };
   }
 
   if (state.pendingChoice?.type === 'choose_revealed_order' || state.pendingChoice?.type === 'choose_heal_damage') {
     return {
-      step: 5,
+      step: 6,
       total,
-      topic: 'การใช้งาน Trigger',
-      title: 'เปิดเจอ Trigger จากดาเมจเช็ค!',
+      topic: 'การใช้งาน Trigger จากดาเมจเช็ค',
+      title: 'เปิดเจอการ์ด Trigger แล้ว!',
       instruction:
-        'เมื่อโดนดาเมจแล้วเปิดเจอการ์ด Trigger ความสามารถพิเศษจะทำงานทันที! เลือกคำสั่งบนแถบด้านบนได้เลย',
-      tip: 'Trigger ในเด็คมี 15 ใบเสมอ (Haunted, Revealed, Heal, Vengeance, Liar)',
+        'เมื่อ Leader โดนดาเมจ เราจะเปิดการ์ดหัวกองวางในโซนดาเมจ (ครบ 10 ใบ = แพ้) ถ้าเปิดเจอ Trigger เอฟเฟคจะทำงานทันที! กดเลือกคำสั่งบนแถบด้านบนได้เลย',
+      deepExplain:
+        'ทริกเกอร์ทั้ง 5 แบบ: Haunted (SB ได้ Soul 6) · Revealed (ดูหัวกองวางบน/ล่าง) · Heal (ลดดาเมจ 1 ใบ) · Vengeance (ทำลายตัวที่ตีมา) · Liar (ลงแถวหน้าเป็น 0/8)',
+      tip: 'ในทุกเด็ค 60 ใบ จะมีทริกเกอร์ 15 ใบเสมอ',
       focusSelector: '.action-banner',
     };
   }
 
   if (state.activePlayer === 1) {
     return {
-      step: 5,
+      step: 6,
       total,
       topic: 'ลำดับเทิร์น (เทิร์นคู่แข่ง)',
       title: 'คู่ฝึกกำลังเล่นเทิร์นของตัวเอง...',
       instruction:
-        'สังเกตลำดับเฟส: Beginning → Awakening (ยูนิตตั้งขึ้น) → Draw (จั่ว) → Showdown (ลงการ์ด) → Battle (โจมตี) เตรียมตั้งรับเมื่อคู่ฝึกสั่งโจมตี!',
-      tip: 'ในเทิร์นศัตรู เราจะเล่นการ์ดได้เฉพาะช่วงที่ถูกโจมตี (เวท Quick / ทิ้งการ์ดรับ Soul / Soulbreak)',
+        'รอดูคู่ฝึกเล่นสักครู่ เตรียมฝึกการป้องกัน (Intercept / เวท Quick) เมื่อคู่ฝึกสั่งโจมตีเข้ามา!',
+      deepExplain:
+        'ในเทิร์นศัตรู เราจะทำแอ็กชันได้เฉพาะช่วงที่ถูกโจมตี (ใช้เวท Quick, ทิ้งการ์ดรับ Soul, หรือ Soulbreak เพื่อหา Soul มาร่ายเวท Quick)',
+      tip: 'สังเกตแถบเฟส: Beginning → Awakening → Draw → Showdown → Battle → End',
       focusSelector: '.turn-status',
     };
   }
 
-  // Player's own turn (P0)
+  // ===== PLAYER'S TURN (P0) =====
   const myUnits = getUnitSlots(p0);
   const myFrontUnits = getUnitSlots(p0, FRONT_SLOTS);
+  const hasSpearmanInHand = p0.hand.some((c) => c.defId === 'krov-spearman');
+  const hasArcherInHand = p0.hand.some((c) => c.defId === 'krov-archer');
+  const hasHauntedInHand = p0.hand.some((c) => c.defId === 'trig-haunted');
+  const hasCavalryInHand = p0.hand.some((c) => c.defId === 'krov-cavalry');
 
-  // Step 7: Already Excarded!
+  // Step 10: Already Excarded! Free play to finish
   if (p0.leader.excarded) {
     return {
-      step: 7,
+      step: 10,
       total,
-      topic: 'Excard & ปิดเกม',
-      title: 'แปลงร่าง General Krov Lans สำเร็จ!',
+      topic: 'ผ่านบทสอนครบทุกพื้นฐานแล้ว!',
+      title: 'แปลงร่าง General Krov Lans สำเร็จ — ลุยปิดเกมเลย!',
       instruction:
-        'ยูนิตคอสต่ำกว่า 4 ทุกตัวได้พลัง +2 / เลือด +2 แล้ว! ลองเข้าเฟส Battle แล้วบุกโจมตีพร้อม Synchronize เพื่อปิดเกมได้เลย',
-      tip: 'ร่าง Excard จะอยู่ยาวไปจนจบเทิร์นถัดไปของคู่แข่ง (ช่วยเสริมพลังตอนตั้งรับด้วย!)',
+        'ยูนิตคอสต่ำกว่า 4 ทุกตัวได้พลัง +2 / เลือด +2 แล้ว! ลองเข้าเฟส Battle แล้วบุกโจมตีปิดเกมใส่คู่ฝึกได้เลย (หน้าจอสว่างเต็มที่แล้ว)',
+      deepExplain:
+        'ร่าง Excard จะคงอยู่จนจบเทิร์นถัดไปของคู่แข่ง (ช่วยเสริมพลังทั้งตอนบุกและตอนตั้งรับ!) และอย่าลืมระบบ Falsion เมื่อดาเมจถึง 6 ใบจะได้จั่ว 2 ใบทุกเทิร์น!',
+      tip: 'หลังจบเกมนี้ ลองไปจัดเด็คเองใน Deck Builder หรือท้าดวลบอทระดับยากดูครับ!',
       completed: true,
     };
   }
 
-  // Step 6: Excard is ready right now!
+  // Step 9: Excard is ready right now!
   if (canActivateExcard(state, 0)) {
     return {
-      step: 6,
+      step: 9,
       total,
       topic: 'การใช้งาน Excard',
       title: 'เงื่อนไข Excard ครบแล้ว! กดแปลงร่างเลย',
       instruction:
-        'ตอนนี้เรามียูนิตคอสต่ำกว่า 4 ครบ 4 ตัวแล้ว — กดปุ่มสีทอง "EXCARD" บนตัว Leader Krov Lans เพื่อปลุกพลังร่าง Ex!',
-      tip: 'Leader แต่ละตัวมีเงื่อนไข Excard ต่างกัน (Illusia ร่ายเวท 3 ใบ · Krov มียูนิต 4 ตัว · Vera พลังถึง 10)',
+        'ตอนนี้เรามียูนิตคอสต่ำกว่า 4 ครบ 4 ตัวแล้ว! คลิกปุ่มสีทอง "EXCARD" บนตัว Leader Krov Lans เพื่อปลุกพลังร่าง Ex!',
+      deepExplain:
+        'เงื่อนไข Excard ของแต่ละ Leader: Krov Lans (ยูนิตคอส <4 ครบ 4 ตัว) · Illusia (ร่ายเวท 3 ใบในเทิร์นเดียว) · Vera (Leader หรือยูนิตพลังถึง 10)',
+      tip: 'Krov Lans ร่าง Ex จะให้พลัง +2 / เลือด +2 กับยูนิตคอส <4 ทุกตัว และกันได้เหนียวขึ้นมาก!',
       focusSelector: '.leader-slot.excard-ready, .excard-btn-on-leader',
     };
   }
 
-  // If player is currently choosing a board slot or trigger discard choice, spotlight those!
+  // ===== HAND-HOLDING PENDING CHOICES (EXACT SLOT GUIDANCE!) =====
   if (state.pendingChoice?.actor === 0) {
     if (state.pendingChoice.type === 'choose_slot') {
+      const choiceCardUid = state.pendingChoice.cardUid;
+      const playingCard = choiceCardUid
+        ? p0.hand.find((c) => c.uid === choiceCardUid)
+        : null;
+
+      // Exact slot guidance for พลหอกสีเงิน -> ช่อง หน้า 1 (front0)
+      if (playingCard?.defId === 'krov-spearman') {
+        return {
+          step: 1,
+          total,
+          topic: 'ลงยูนิตแถวหน้า',
+          title: 'คลิกช่อง "หน้า 1" เพื่อวางพลหอกสีเงิน!',
+          instruction:
+            'คลิกที่ช่อง "หน้า 1" (กรอบสีทอง) เพื่อลงพลหอกสีเงินไว้แถวหน้า — แถวหน้าคือแนวรบที่ใช้ "โจมตี" และ "รับแทน (Intercept)"',
+          deepExplain:
+            'สนามมี 6 ช่อง: แถวหน้า 3 ช่อง (หน้า 1–3) ใช้โจมตีและป้องกัน · แถวหลัง 3 ช่อง (หลัง 1–3) ใช้ช่วย Synchronize บวกพลังให้ตัวหน้า',
+          tip: 'หากช่องมีตัวเดิมอยู่แล้ว เรายังสามารถลงทับ (Overcall) ได้ โดยตัวเก่าจะลงสุสานทันที',
+          focusSelector: '[data-slot-id="0:front0"]',
+        };
+      }
+
+      // Exact slot guidance for นักธนูแนวหลัง -> ช่องหลังที่ตรงกับยูนิตแถวหน้า (default หลัง 1)
+      if (playingCard?.defId === 'krov-archer') {
+        const occupiedFront = FRONT_SLOTS.find((s) => p0.board[s] !== null) ?? 'front0';
+        const targetBack = getBackSlotForFront(occupiedFront);
+        const colNum = Number(targetBack.slice(-1)) + 1;
+        return {
+          step: 2,
+          total,
+          topic: 'ลงยูนิตแถวหลัง (Synchronize)',
+          title: `คลิกช่อง "หลัง ${colNum}" ด้านหลังยูนิตแถวหน้า!`,
+          instruction: `คลิกช่อง "หลัง ${colNum}" เพื่อวางนักธนูแนวหลังไว้คอลัมน์เดียวกัน — เวลาตัวหน้าโจมตี ตัวหลังจะช่วย Synchronize บวกพลังโจมตีให้ทันที!`,
+          deepExplain:
+            'นักธนูแนวหลังมีพลัง 2 + ความสามารถพิเศษ "เมื่อ Synchronize ให้พลังเพิ่มอีก +1" รวมเป็นบวกพลังให้ตัวหน้าถึง +3!',
+          tip: 'Synchronize ใช้ได้เฉพาะยูนิตแถวหลังที่อยู่คอลัมน์เดียวกับตัวโจมตีแถวหน้าเท่านั้น',
+          focusSelector: `[data-slot-id="0:${targetBack}"]`,
+        };
+      }
+
+      // Exact slot guidance for ทหารม้าสีเงิน -> empty front slot (prefer front1, or front0)
+      if (playingCard?.defId === 'krov-cavalry') {
+        const bestFront = FRONT_SLOTS.find((s) => p0.board[s] === null) ?? 'front1';
+        const colNum = Number(bestFront.slice(-1)) + 1;
+        return {
+          step: 4,
+          total,
+          topic: 'ลงยูนิตแถวหน้าด้วย Soul',
+          title: `คลิกช่อง "หน้า ${colNum}" เพื่อลงทหารม้าสีเงิน!`,
+          instruction: `คลิกช่อง "หน้า ${colNum}" เพื่อลงทหารม้าสีเงิน (จ่าย 2 Soul จากพูล) ไว้เตรียมบุกในเฟส Battle!`,
+          deepExplain:
+            'ทหารม้าสีเงิน (4/2) มีความสามารถพิเศษ: ถ้าโจมตีแบบมีตัว Synchronize อยู่ด้านหลัง BP จะกลายเป็น 2 ทันที!',
+          tip: 'ตอนนี้พูล Soul จะเหลือ 3 (และ Soul ที่เหลือจะหายไปตอนจบเทิร์น)',
+          focusSelector: `[data-slot-id="0:${bestFront}"]`,
+        };
+      }
+
       return {
-        step: state.turn === 1 ? (myUnits.length < 2 ? 1 : 2) : 6,
+        step: state.turn === 1 ? 4 : 7,
         total,
         topic: 'เลือกช่องลงสนาม',
         title: 'คลิกช่องที่เรืองแสงเพื่อลงการ์ด!',
         instruction: state.pendingChoice.prompt,
-        tip: 'แถวหน้าใช้โจมตีและรับแทน · แถวหลังใช้ช่วย Synchronize บวกพลังให้ตัวแถวหน้าในคอลัมน์เดียวกัน',
+        tip: 'เลือกช่องว่างสีเขียว/ทองได้เลย',
         focusSelector: '.slot.highlight-valid, .slot.highlight-overwrite, .action-banner',
       };
     }
+
+    if (state.pendingChoice.type === 'choose_trigger_discard') {
+      return {
+        step: 3,
+        total,
+        topic: 'การใช้ Trigger บนมือ',
+        title: 'กดปุ่ม "รับ Soul +5" ด้านบน!',
+        instruction:
+          'การ์ด Trigger ที่อยู่บนมือจะพิเศษกว่าการ์ดทั่วไป คือตอนทิ้งสามารถเลือกได้ว่าจะ "รับ Soul 5" หรือ "จั่วการ์ด 1 ใบ" — ตอนนี้กด "รับ Soul +5" เพื่อหา Soul มาลงการ์ดกัน!',
+        deepExplain:
+          'แหล่งหา Soul มี 2 ทาง: (1) ทิ้งการ์ดบนมือรับค่า Soul สีฟ้าของใบนั้น (2) Soulbreak คว่ำการ์ดหงายในโซนดาเมจเพื่อรับค่า Soul (Haunted ได้ถึง 6!)',
+        tip: 'ถ้ามือมี Soul พอแล้วแต่การ์ดหมด สามารถทิ้ง Trigger เพื่อจั่วการ์ด 1 ใบแทนได้',
+        focusSelector: '.action-banner',
+      };
+    }
+
     return {
-      step: state.turn === 1 ? 2 : 6,
+      step: state.turn === 1 ? 3 : 8,
       total,
       topic: 'เลือกคำสั่ง',
-      title: 'เลือกตัวเลือกบนแถบด้านบน',
+      title: 'เลือกตัวเลือกที่สว่างอยู่',
       instruction: state.pendingChoice.prompt,
-      tip: 'เลือกตามคำสั่งที่ไฮไลต์ได้เลย',
+      tip: 'คลิกตามจุดที่ไฮไลต์สีทองได้เลย',
       focusSelector: '.action-banner, .slot.highlight-valid',
     };
   }
 
-  // Turn 1 Showdown: Step 1 (Free units) -> Step 2 (Trigger discard & Soul) -> Step 3 (Battle & Synchronize)
+  // ===== TURN 1 SHOWDOWN: STEP 1 -> 2 -> 3 -> 4 -> 5 =====
   if (state.turn === 1 && state.phase === 'Showdown') {
-    if (myUnits.length < 2) {
+    // Step 1: Play พลหอกสีเงิน (cost 0)
+    if (hasSpearmanInHand) {
       return {
         step: 1,
         total,
-        topic: 'ลำดับเทิร์น & การลงการ์ด',
-        title: 'เฟส Showdown: ลงยูนิตคอส 0 ฟรี!',
+        topic: 'ลำดับ 6 เฟส & การเรียกยูนิตฟรี',
+        title: 'ขั้นที่ 1: คลิก "พลหอกสีเงิน" (คอส 0) บนมือ!',
         instruction:
-          'คลิก "พลหอกสีเงิน" (คอส 0) ลงช่องแถวหน้า แล้วคลิก "นักธนูแนวหลัง" (คอส 0) ลงช่องแถวหลังในคอลัมน์เดียวกัน (เพื่อเตรียม Synchronize)',
-        tip: 'ลำดับเทิร์นคือ Beginning → Awakening → Draw (คนเริ่มก่อนเทิร์นแรกไม่จั่ว) → Showdown → Battle → End',
-        focusSelector: '[data-hand-def="krov-spearman"], [data-hand-def="krov-archer"]',
+          'เริ่มจากคลิกการ์ด "พลหอกสีเงิน" ที่สว่างอยู่ด้านล่าง — การ์ดนี้มี คอส 0 (เลขมุมซ้ายบน) จึงเรียกได้ฟรีโดยไม่ต้องจ่าย Soul!',
+        deepExplain:
+          'ลำดับเทิร์นมี 6 เฟส: (1) Beginning ฟื้นเลือด → (2) Awakening รีเซ็ตตัวตี → (3) Draw จั่ว 1 ใบ (คนเริ่มก่อนเทิร์นแรกไม่จั่ว) → (4) Showdown ลงการ์ด → (5) Battle โจมตี → (6) End จบเทิร์น',
+        tip: 'การเรียกยูนิตหรือร่ายเวทที่มีคอส 1 ขึ้นไป จะต้องจ่ายด้วย "Soul" จากพูลสีฟ้าด้านซ้ายบนของสนาม',
+        focusSelector: '[data-hand-def="krov-spearman"]',
       };
     }
-    const hasTriggerInHand = p0.hand.some((c) => c.defId === 'trig-haunted');
-    if (hasTriggerInHand && p0.soulPool < 2 && myUnits.length < 3) {
+
+    // Step 2: Play นักธนูแนวหลัง (cost 0)
+    if (hasArcherInHand) {
       return {
         step: 2,
         total,
-        topic: 'การใช้งาน Trigger & Soul',
-        title: 'ทิ้งการ์ด Trigger เพื่อรับ Soul 5',
+        topic: 'แถวหลัง & ระบบ Synchronize',
+        title: 'ขั้นที่ 2: คลิก "นักธนูแนวหลัง" (คอส 0) บนมือ!',
         instruction:
-          'กดปุ่ม "ทิ้งรับ Soul" ที่การ์ด "Haunted Trigger" บนมือ → เลือก "รับ Soul 5" จากนั้นลง "ทหารม้าสีเงิน" (คอส 2) ไว้ที่แถวหน้า!',
-        tip: 'การ์ดทุกใบในเกมจ่ายคอสด้วย Soul · พิเศษสำหรับ Trigger บนมือ สามารถเลือกทิ้งรับ Soul 5 หรือทิ้งเพื่อจั่ว 1 ใบก็ได้',
+          'คลิกการ์ด "นักธนูแนวหลัง" ที่สว่างอยู่ด้านล่าง แล้วนำไปวางไว้ที่แถวหลังด้านหลังพลหอกสีเงิน เพื่อเตรียมใช้ระบบ Synchronize!',
+        deepExplain:
+          'ยูนิตแถวหลังไม่สามารถโจมตีตรงๆ ได้ แต่เมื่อตัวหน้าในคอลัมน์เดียวกันโจมตี ตัวแถวหลังจะช่วยบวกพลังโจมตีให้ (Synchronize)',
+        tip: 'จำง่ายๆ: ตัวหน้า = บุกและกัน · ตัวหลัง = คอยบูสต์พลังและใช้เอฟเฟคซัพพอร์ต',
+        focusSelector: '[data-hand-def="krov-archer"]',
+      };
+    }
+
+    // Step 3: Discard Haunted Trigger for +5 Soul
+    if (hasHauntedInHand && p0.soulPool < 2 && hasCavalryInHand) {
+      return {
+        step: 3,
+        total,
+        topic: 'วิธีหา Soul & ทริกเกอร์บนมือ',
+        title: 'ขั้นที่ 3: กดปุ่ม "+5" มุมขวาล่างของการ์ด Haunted Trigger!',
+        instruction:
+          'ตอนนี้พูล Soul เป็น 0 ยังลง "ทหารม้าสีเงิน" (คอส 2) ไม่ได้ — ให้กดปุ่มสีฟ้า "+5" มุมขวาล่างของการ์ด "Haunted Trigger" เพื่อทิ้งรับ Soul 5!',
+        deepExplain:
+          'เราหา Soul ได้ 2 ทางหลัก: (1) กดปุ่ม +Soul มุมขวาล่างเพื่อทิ้งการ์ดบนมือลงสุสาน (2) คลิกการ์ดที่หงายอยู่ใน "โซนดาเมจ" ทางขวาเพื่อคว่ำหน้า (Soulbreak) รับ Soul!',
+        tip: 'Soul ที่เหลือในพูลจะหายไปเป็น 0 ตอนจบเทิร์น (End Phase) จึงควรทิ้งการ์ดเท่าที่จำเป็นต้องใช้ในเทิร์นนั้น',
         focusSelector: '[data-hand-def="trig-haunted"]',
       };
     }
-    if (p0.hand.some((c) => c.defId === 'krov-cavalry') && p0.soulPool >= 2) {
+
+    // Step 4: Play ทหารม้าสีเงิน (cost 2)
+    if (hasCavalryInHand && p0.soulPool >= 2) {
       return {
-        step: 2,
+        step: 4,
         total,
-        topic: 'การใช้งานการ์ด',
-        title: 'ลงยูนิตด้วย Soul ในพูล',
+        topic: 'จ่าย Soul ลงยูนิต',
+        title: 'ขั้นที่ 4: คลิก "ทหารม้าสีเงิน" (คอส 2) เพื่อลงสนาม!',
         instruction:
-          'ตอนนี้มี Soul พอแล้ว! คลิกการ์ด "ทหารม้าสีเงิน" (คอส 2) เพื่อลงช่องแถวหน้า (คอลัมน์เดียวกับนักธนูแนวหลังยิ่งดี!)',
-        tip: 'Soul ที่เหลือในพูลจะหายไปตอนจบเทิร์น (End Phase) ดังนั้นวางแผนใช้ให้คุ้ม!',
+          'ตอนนี้มี Soul ในพูลพอแล้ว! คลิกการ์ด "ทหารม้าสีเงิน" (คอส 2) เพื่อจ่าย 2 Soul เรียกลงช่องแถวหน้าได้เลย',
+        deepExplain:
+          'ทุกการ์ดที่ลงสนามสามารถโจมตีได้ทันทีในเทิร์นที่ลง (ไม่ต้องรอเทิร์นหน้า!) — ตอนนี้เราพร้อมบุกแล้ว',
+        tip: 'ลองเอาเมาส์ชี้การ์ดใบไหนก็ได้ เพื่ออ่านรายละเอียดและชี้ที่คำไฮไลต์คีย์เวิร์ดในช่องด้านขวา',
         focusSelector: '[data-hand-def="krov-cavalry"]',
       };
     }
+
+    // Step 5a: Enter Battle Phase
     return {
-      step: 3,
+      step: 5,
       total,
       topic: 'การโจมตี & Synchronize',
-      title: 'พร้อมบุกแล้ว! เข้าสู่เฟส Battle',
+      title: 'ขั้นที่ 5: กดปุ่ม "เข้าสู่เฟส Battle" ด้านซ้าย!',
       instruction:
-        'กดปุ่มสีฟ้า "เข้าสู่เฟส Battle" ด้านซ้าย เพื่อเริ่มสั่งยูนิตแถวหน้าโจมตี!',
-      tip: 'ในเฟส Battle จะลงยูนิตหรือร่ายเวทปกติไม่ได้แล้ว (ใช้ได้เฉพาะเวท Quick)',
+        'ลงยูนิตครบแล้ว! กดปุ่มสีฟ้า "เข้าสู่เฟส Battle" ทางซ้าย เพื่อเข้าสู่ช่วงโจมตี!',
+      deepExplain:
+        'ในเฟส Battle จะลงยูนิตหรือร่ายเวทปกติไม่ได้แล้ว จะสั่งโจมตีได้เฉพาะยูนิตแถวหน้า (และใช้เวท Quick ได้)',
+      tip: 'การชนะเกมนี้คือทำดาเมจใส่ Leader คู่แข่งให้ครบ 10 ใบ (หรือทำให้คู่แข่งการ์ดหมดกอง)',
       focusSelector: '[data-action="next-phase"]',
     };
   }
 
-  // Battle Phase
+  // ===== BATTLE PHASE =====
   if (state.phase === 'Battle') {
     const canAnyAttack = myFrontUnits.some((s) => !p0.board[s]?.rested);
     if (canAnyAttack) {
       return {
-        step: 3,
+        step: 5,
         total,
         topic: 'การโจมตี & Synchronize',
-        title: 'คลิกยูนิตที่เรืองแสงสีทองเพื่อโจมตี!',
+        title: 'คลิกยูนิตแถวหน้าสีทอง → เลือกตี Leader ฝั่งตรงข้าม!',
         instruction:
-          'คลิกยูนิตแถวหน้าที่มีไอคอนดาบสีทอง → เลือก "โจมตี + Synchronize" (ให้ตัวแถวหลังช่วยบวกพลัง) หรือ "โจมตีเดี่ยว" → คลิก Leader หรือยูนิตฝั่งตรงข้าม!',
-        tip: 'ทหารม้าสีเงินถ้าโจมตีพร้อม Synchronize จะเปลี่ยน BP เป็น 2 (ทำดาเมจ 2 ใบทันทีถ้าตีเข้า Leader!)',
+          'คลิกยูนิตแถวหน้าที่มีไอคอนดาบสีทอง → ด้านบนจะมีปุ่มเลือก "โจมตี + Synchronize" หรือ "โจมตีเดี่ยว" → จากนั้นคลิกที่ Leader Illusia (กรอบแดง) เพื่อโจมตี!',
+        deepExplain:
+          'เมื่อโจมตีเข้า Leader จะเกิด "ดาเมจเช็ค" เท่ากับค่า BP ของตัวโจมตี (Synchronize บวกเฉพาะพลังโจมตี ไม่บวก BP ของตัวหลัง!)',
+        tip: 'ตัวที่โจมตีแล้วจะหรี่แสงลง (โจมตีได้ 1 ครั้ง/เทิร์น) และจะกลับมามีแสงอีกครั้งใน Awakening Phase เทิร์นถัดไป',
         focusSelector: '.slot.highlight-attack, .slot.selected-attacker, .slot.highlight-target, .action-banner',
       };
     }
     return {
-      step: 4,
+      step: 6,
       total,
-      topic: 'ลำดับเทิร์น (จบเทิร์น)',
-      title: 'โจมตีครบแล้ว กดจบเทิร์น',
+      topic: 'จบเทิร์น (End Phase)',
+      title: 'โจมตีครบแล้ว! กดปุ่ม "จบเทิร์น" ด้านซ้าย',
       instruction:
-        'กดปุ่ม "จบเทิร์น" ด้านซ้าย เพื่อให้คู่ฝึกเล่นเทิร์นของตัวเอง (เตรียมฝึกการป้องกันในเทิร์นถัดไป!)',
-      tip: 'เมื่อจบเทิร์น Soul ที่เหลือจะรีเซ็ตเป็น 0 และเทิร์นถัดไปของเรา ยูนิตทุกตัวจะฟื้นเลือดเต็ม + ตั้งพร้อมโจมตีใหม่',
+        'กดปุ่ม "จบเทิร์น" ทางซ้าย เพื่อให้คู่ฝึกเล่นเทิร์นของตัวเอง — เตรียมฝึกการป้องกัน (Intercept + เวท Quick) ในเทิร์นถัดไป!',
+      deepExplain:
+        'เมื่อเข้า End Phase: Soul ที่เหลือในพูลจะหายไปเป็น 0 และบัฟ "จนจบเทิร์น" จะหมดลง',
+      tip: 'คอยดูจังหวะคู่ฝึกสั่งโจมตีเข้ามาในเทิร์นหน้าได้เลย',
       focusSelector: '[data-action="next-phase"]',
     };
   }
 
-  // Turn 3+ Showdown: Teach Leader Skill SB(1) & Unit Enter Skill -> Unlock Excard!
+  // ===== TURN 3+ SHOWDOWN: STEP 7 (Soulbreak + Leader Skill) & STEP 8 (Falsion + 4th Unit) =====
   if (!p0.leader.skill2UsedThisTurn && p0.damage.some((d) => !d.faceDown)) {
     return {
-      step: 6,
+      step: 7,
       total,
-      topic: 'การใช้งานความสามารถ (Leader Skill)',
-      title: 'ลองใช้สกิล Leader [เรียกพล] SB(1)',
+      topic: 'โซนดาเมจ, Soulbreak & สกิล Leader',
+      title: 'ขั้นที่ 7: กดปุ่ม "[เรียกพล] SB(1)" ด้านซ้าย!',
       instruction:
-        'กดปุ่มสีทอง "[เรียกพล] SB(1)" ด้านซ้าย เพื่อคว่ำการ์ดในโซนดาเมจ 1 ใบ (Soulbreak) แล้วสร้างโทเคนพลทหารสีเงินลงสนาม — และลงยูนิตให้ครบ 4 ตัวเพื่อปลดล็อก EXCARD!',
-      tip: 'SB(1) คือการคว่ำการ์ดหงายในโซนดาเมจ 1 ใบเพื่อจ่ายค่าสกิล · การ์ด "ทหารใหม่ผู้กล้า" เมื่อลงตอนมียูนิต 3 ตัวขึ้นไปจะจั่วการ์ดฟรี 1 ใบด้วย!',
+        'กดปุ่มสีทอง "[เรียกพล] SB(1)" ทางซ้าย เพื่อคว่ำการ์ดหงายในโซนดาเมจ 1 ใบ (Soulbreak) แล้วสร้างโทเคน "พลทหารสีเงิน" ลงสนามฟรี 1 ตัว!',
+      deepExplain:
+        'การ์ดที่หงายอยู่ในโซนดาเมจทางขวาใช้งานได้ 2 แบบ: (1) ใช้จ่ายค่าสกิล SB(1) เช่นสกิล Leader (2) คลิกที่การ์ดหงายโดยตรงเพื่อคว่ำหน้ารับ Soul เข้าพูล!',
+      tip: 'การ์ดที่คว่ำหน้าไปแล้วจะใช้ SB ซ้ำไม่ได้ ยกเว้นมีการ์ดที่มีคีย์เวิร์ด Invoke(n) มาหงายกลับขึ้นมา',
       focusSelector: '[data-action="leader-skill"]',
     };
   }
 
+  // Step 8: Explain Falsion + summon 4th unit to unlock Excard!
   return {
-    step: 6,
+    step: 8,
     total,
-    topic: 'เตรียมปลดล็อก Excard',
-    title: 'ลงยูนิตให้ครบ 4 ตัวเพื่อเปิด EXCARD!',
+    topic: 'ระบบ Falsion & ปลดล็อก Excard',
+    title: `ขั้นที่ 8: ลงยูนิตให้ครบ 4 ตัว (ตอนนี้ ${myUnits.length}/4 ตัว)!`,
     instruction:
-      'ลงยูนิตคอสต่ำกว่า 4 ให้ครบ 4 ตัวบนสนาม (ตอนนี้มี ' +
-      myUnits.length +
-      '/4 ตัว) แล้วปุ่ม EXCARD จะปรากฏบนตัว Leader ทันที!',
-    tip: 'หาก Soul ไม่พอ สามารถทิ้งการ์ดบนมือ หรือคลิกการ์ดหงายในโซนดาเมจ (Soulbreak) เพื่อรับ Soul ได้',
-    focusSelector: '.my-hand-bar .hand-card',
+      'ลงยูนิตจากมือ (เช่น "ทหารใหม่ผู้กล้า" คอส 1 — ลงตอนมียูนิต 3 ตัวจะได้จั่วฟรี 1 ใบ!) ให้ครบ 4 ตัวบนสนามเพื่อปลดล็อก Excard — ถ้า Soul ไม่พอ กดทิ้งการ์ดบนมือ หรือคลิกการ์ดหงายในโซนดาเมจได้เลย!',
+    deepExplain:
+      'ระบบ Falsion (ช่องเลข 6 สีส้มในโซนดาเมจ): เมื่อเราโดนดาเมจถึง 6 ใบขึ้นไป จะเข้าสู่โหมด "Falsion" อัตโนมัติ ทำให้เฟส Draw จั่วเพิ่มเป็น 2 ใบทุกเทิร์น (ไม่หมดมือในเลทเกม!) และเปิดเงื่อนไขการ์ดสาย Havoc ด้วย!',
+    tip: 'พอลงยูนิตคอสต่ำกว่า 4 ครบ 4 ตัวเมื่อไหร่ ปุ่มสีทอง EXCARD จะเด้งขึ้นบนตัว Leader ทันที!',
+    focusSelector: '.my-hand-bar .hand-card, .damage-grid',
   };
 }

@@ -2401,14 +2401,17 @@ function renderBotSetup(): string {
 
 function renderTutorialCoach(): string {
   const step = getTutorialStep(state);
+  const pct = Math.min(100, Math.round((step.step / step.total) * 100));
   return `
     <div class="tutorial-coach ${step.completed ? 'is-done' : ''}">
       <div class="tc-head">
         <span class="tc-step-pill">${uiIcon('spark', 12)} บทที่ ${step.step}/${step.total}</span>
         <span class="tc-topic">${escapeHtml(step.topic)}</span>
       </div>
+      <div class="tc-progress"><div class="tc-progress-bar" style="width:${pct}%;"></div></div>
       <div class="tc-title">${escapeHtml(step.title)}</div>
       <div class="tc-inst">${escapeHtml(step.instruction)}</div>
+      ${step.deepExplain ? `<div class="tc-deep">${escapeHtml(step.deepExplain)}</div>` : ''}
       <div class="tc-tip">${uiIcon('bolt', 12)} <span>${escapeHtml(step.tip)}</span></div>
     </div>
   `;

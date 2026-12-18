@@ -57,7 +57,7 @@ describe('AI Bot & Fixed-RNG Tutorial Mode', () => {
 
     const step1 = getTutorialStep(t1);
     expect(step1.step).toBe(1);
-    expect(step1.total).toBe(7);
+    expect(step1.total).toBe(10);
   });
 
   it('plays complete Normal vs Hard bot matches across Illusia, Krov Lans, and Vera without soft-locks', () => {
