@@ -28,6 +28,7 @@ export const STARTER_DECKS: Record<DeckKey, { recipe: DeckRecipe; short: string;
     recipe: ALICE_DECK,
     short: 'Alice',
     factors: 'Solace / Requiem',
+    art: '/assets/cards/leader-alice.jpg',
   },
 };
 

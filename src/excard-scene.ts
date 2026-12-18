@@ -590,8 +590,9 @@ const dream: StyleDef = {
       const k = t - FLIP;
       const out = easeOut(Math.min(1, k / 1.1));
       seeds.slice(0, 34).forEach(([a, b, c, d], i) => {
-        const angle = a * TAU;
-        const dist = out * (0.3 + 0.75 * b) * w * 0.62;
+        // Fly out to the sides so no card covers the Leader's face
+        const angle = (a - 0.5) * 1.7 + (i % 2) * Math.PI;
+        const dist = out * (0.58 + 0.5 * b) * w * 0.62;
         ctx.save();
         ctx.globalAlpha = span(k, 0, 0.12);
         ctx.translate(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist * 0.72 + k * 16 * (0.5 + c));
