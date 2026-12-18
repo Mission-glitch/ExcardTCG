@@ -5,6 +5,7 @@ import {
   adjustBgmVolume,
   getBgmVolume,
   isBgmMuted,
+  setBgmMood,
   setBgmVolume,
   startBattleBgm,
   stopBattleBgm,
@@ -75,6 +76,7 @@ import {
   opponentOf,
   shuffle,
 } from '../shared/engine';
+import { setSoundscapeMood } from './soundscape';
 import { DeckKey, LobbyPlayer, ServerMsg, STARTER_DECKS } from '../shared/protocol';
 import { GameConnection, loadSession, NetStatus, saveSession } from './net';
 import {
@@ -133,6 +135,7 @@ let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
 let mySeat: PlayerId = 0;
 let mulliganSelected = new Set<string>();
+let settingsOpen = false;
 let inspectingZone: { player: PlayerId; zone: 'graveyard' | 'exile' | 'deck' } | null = null;
 let deckFilter: 'all' | 'trigger' | 'unit' | 'spell' = 'all';
 
@@ -2239,8 +2242,47 @@ function renderZoomPanel(): string {
   `;
 }
 
+/** Gear button contents: everything that is not a game move lives here. */
+function renderSettings(): string {
+  if (!settingsOpen) return '';
+  const inGame = screen === 'game';
+  const speedBtn =
+    inGame && mode !== 'online'
+      ? `<button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
+        ${uiIcon('fast', 14)} เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ'}
+      </button>`
+      : '';
+  const leaveBtns = !inGame
+    ? ''
+    : mode === 'online'
+      ? `<button class="btn btn-danger" data-action="leave-online">${uiIcon('exit', 14)} ออกจากห้อง</button>`
+      : `<button class="btn" data-action="restart">${uiIcon('undo', 14)} ${mode === 'tutorial' ? 'เริ่มบทสอนใหม่' : 'เริ่มเกมใหม่'}</button>
+      <button class="btn" data-action="back-menu">${uiIcon('home', 14)} เมนูหลัก</button>`;
+  return `
+    <div class="settings-pop ${inGame ? '' : 'settings-pop-menu'}" data-action="settings-hold" role="dialog" aria-label="ตั้งค่า">
+      <div class="settings-title">${uiIcon('gear', 15)} ตั้งค่า</div>
+      <button class="btn btn-toggle ${isSoundEnabled() ? 'on' : ''}" data-action="toggle-sound">
+        ${isSoundEnabled() ? uiIcon('soundOn', 14) : uiIcon('soundOff', 14)} เสียงเอฟเฟค: ${isSoundEnabled() ? 'เปิด' : 'ปิด'}
+      </button>
+      <div class="bgm-control-bar" title="ปรับระดับเสียงเพลงประกอบ (BGM)">
+        <button class="bgm-mini-btn ${isBgmMuted() ? 'muted' : ''}" data-action="bgm-toggle" title="${isBgmMuted() ? 'เปิดเพลง' : 'ปิดเสียงเพลง'}">
+          ${isBgmMuted() ? uiIcon('soundOff', 13) : uiIcon('soundOn', 13)}
+        </button>
+        <button class="bgm-mini-btn" data-action="bgm-down" title="ลดเสียงเพลง">−</button>
+        <input id="bgm-vol-slider" class="bgm-slider" type="range" min="0" max="100" step="1" value="${isBgmMuted() ? 0 : Math.round(getBgmVolume() * 100)}" />
+        <button class="bgm-mini-btn" data-action="bgm-up" title="เพิ่มเสียงเพลง">+</button>
+        <span id="bgm-vol-pct" class="bgm-pct">${isBgmMuted() ? 'ปิด' : `${Math.round(getBgmVolume() * 100)}%`}</span>
+      </div>
+      ${speedBtn}
+      ${leaveBtns}
+    </div>
+  `;
+}
+
 function renderMenu(): string {
   return `
+    <button class="btn settings-btn settings-btn-menu" data-action="toggle-settings" title="ตั้งค่า" aria-label="ตั้งค่า">${uiIcon('gear', 18)}</button>
+    ${renderSettings()}
     <div class="menu-screen">
       <div class="menu-card-wrap">
         <div class="menu-logo">
@@ -2707,6 +2749,11 @@ function render(): void {
   const app = document.getElementById('app')!;
   const mood = screen === 'game' ? moodFromGame(state, viewingSide) : MENU_MOOD;
   setAmbientMood(mood);
+  setSoundscapeMood(mood);
+  setBgmMood({
+    muffled: screen === 'game' && (state.phase === 'Mulligan' || state.winner !== null),
+    tension: Math.max(mood.bottom.tension, mood.top.tension),
+  });
   dangerVignette.style.setProperty('--danger', String(mood.bottom.tension));
   dangerVignette.classList.toggle('on', mood.bottom.tension > 0);
   if (screen !== 'game' || state.winner === null) stopFinisher();
@@ -2827,28 +2874,12 @@ function render(): void {
     `
         : '';
 
-  const leftExtraControls = isOnline
-    ? `
-      <button class="btn btn-danger" data-action="leave-online">${uiIcon('exit', 14)} ออกจากห้อง</button>
-    `
-    : isBotMode || isTutorial
-      ? `
-      <button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
-        ${uiIcon('fast', 14)} เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ'}
-      </button>
-      <button class="btn" data-action="restart">${isTutorial ? 'เริ่มบทสอนใหม่' : 'เริ่มสู้ใหม่'}</button>
-      <button class="btn" data-action="back-menu">${uiIcon('home', 14)} เมนูหลัก</button>
-    `
-      : `
-      <button class="btn btn-toggle ${isFastMode() ? '' : 'on'}" data-action="toggle-speed">
-        ${uiIcon('fast', 14)} เอฟเฟค: ${isFastMode() ? 'เร็ว' : 'ปกติ (Dear Days)'}
-      </button>
-      <button class="btn" data-action="undo" ${undoStack.length === 0 ? 'disabled' : ''}>
+  const undoBtn =
+    mode === 'practice'
+      ? `<button class="btn" data-action="undo" ${undoStack.length === 0 ? 'disabled' : ''}>
         ${uiIcon('undo', 14)} ย้อนกลับ (Undo${undoStack.length > 0 ? ` ${undoStack.length}` : ''})
-      </button>
-      <button class="btn" data-action="restart">Restart Game</button>
-      <button class="btn" data-action="back-menu">${uiIcon('home', 14)} เมนูหลัก</button>
-    `;
+      </button>`
+      : '';
 
   const rightTopControls = isSingleSeat
     ? ''
@@ -2902,19 +2933,8 @@ function render(): void {
       <button class="btn btn-toggle ${autoSync ? 'on' : ''}" data-action="toggle-sync">
         Auto-Sync: ${autoSync ? 'ON' : 'OFF'}
       </button>
-      <button class="btn btn-toggle ${isSoundEnabled() ? 'on' : ''}" data-action="toggle-sound">
-        ${isSoundEnabled() ? uiIcon('soundOn', 14) : uiIcon('soundOff', 14)} Sound: ${isSoundEnabled() ? 'ON' : 'OFF'}
-      </button>
-      <div class="bgm-control-bar" title="ปรับระดับเสียงเพลงประกอบ (BGM)">
-        <button class="bgm-mini-btn ${isBgmMuted() ? 'muted' : ''}" data-action="bgm-toggle" title="${isBgmMuted() ? 'เปิดเพลง' : 'ปิดเสียงเพลง'}">
-          ${isBgmMuted() ? uiIcon('soundOff', 13) : uiIcon('soundOn', 13)}
-        </button>
-        <button class="bgm-mini-btn" data-action="bgm-down" title="ลดเสียงเพลง">−</button>
-        <input id="bgm-vol-slider" class="bgm-slider" type="range" min="0" max="100" step="1" value="${isBgmMuted() ? 0 : Math.round(getBgmVolume() * 100)}" />
-        <button class="bgm-mini-btn" data-action="bgm-up" title="เพิ่มเสียงเพลง">+</button>
-        <span id="bgm-vol-pct" class="bgm-pct">${isBgmMuted() ? 'ปิด' : `${Math.round(getBgmVolume() * 100)}%`}</span>
-      </div>
-      ${leftExtraControls}
+      ${undoBtn}
+      <button class="btn settings-btn" data-action="toggle-settings" aria-expanded="${settingsOpen}">${uiIcon('gear', 14)} ตั้งค่า</button>
       <div class="log-box">
         ${state.log.map((l) => `<div class="log-entry">${escapeHtml(stripLogEmojis(l))}</div>`).join('')}
       </div>
@@ -2966,6 +2986,7 @@ function render(): void {
     ${renderActionBanner()}
     ${tutorialCoachHtml}
     ${renderZoneInspectorModal()}
+    ${renderSettings()}
     ${renderContextMenu()}
     ${onlineToastHtml}
     ${winnerHtml}
@@ -3159,6 +3180,7 @@ const UI_CLICK_ACTIONS = new Set([
   'toggle-autoswitch',
   'toggle-sync',
   'toggle-speed',
+  'toggle-settings',
   'select-attacker',
   'set-attack-sync',
   'toggle-selected-sync',
@@ -3168,8 +3190,15 @@ const UI_CLICK_ACTIONS = new Set([
 // Event delegation
 document.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+  if (target?.dataset.action === 'settings-hold') return;
+  // Any click outside the settings panel closes it and still does its normal job
+  const closeSettings =
+    settingsOpen &&
+    target?.dataset.action !== 'toggle-settings' &&
+    !(e.target as HTMLElement).closest('.settings-pop');
+  if (closeSettings) settingsOpen = false;
   if (!target) {
-    if (contextMenu) {
+    if (contextMenu || closeSettings) {
       contextMenu = null;
       render();
     }
@@ -3362,6 +3391,7 @@ document.addEventListener('click', (e) => {
       render();
       return;
     case 'back-menu':
+      settingsOpen = false;
       stopBotLoop();
       leaveOnlineRoom(true);
       screen = 'menu';
@@ -3409,6 +3439,7 @@ document.addEventListener('click', (e) => {
       render();
       return;
     case 'leave-online':
+      settingsOpen = false;
       leaveOnlineRoom(true);
       screen = 'lobby';
       render();
@@ -3436,6 +3467,7 @@ document.addEventListener('click', (e) => {
 
     // ===== PRACTICE-ONLY & LOCAL UI CONTROLS =====
     case 'restart':
+      settingsOpen = false;
       if (mode === 'online') return;
       if (mode === 'bot') enterBotMode();
       else if (mode === 'tutorial') enterTutorialMode();
@@ -3465,6 +3497,10 @@ document.addEventListener('click', (e) => {
       return;
     case 'toggle-sync':
       autoSync = !autoSync;
+      render();
+      return;
+    case 'toggle-settings':
+      settingsOpen = !settingsOpen;
       render();
       return;
     case 'toggle-sound':
@@ -3874,6 +3910,11 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && settingsOpen) {
+    settingsOpen = false;
+    render();
+    return;
+  }
   if (screen !== 'game') return;
   if (e.key === 'Escape') {
     if (inspectingZone) {

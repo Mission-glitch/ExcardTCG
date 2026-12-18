@@ -10,6 +10,18 @@ const DEFAULT_VOLUME = 0.22;
 
 let ctx: AudioContext | null = null;
 let gainNode: GainNode | null = null;
+let toneFilter: BiquadFilterNode | null = null;
+const levelListeners: Array<() => void> = [];
+
+export interface BgmMood {
+  /** Distant and muted, as if heard through a door (before the match and after it ends). */
+  muffled: boolean;
+  /** 0..1, speeds the music up slightly. */
+  tension: number;
+}
+let bgmMood: BgmMood = { muffled: false, tension: 0 };
+const moodCutoff = () => (bgmMood.muffled ? 750 : 20000);
+const moodRate = () => 1 + bgmMood.tension * 0.06;
 let buffer: AudioBuffer | null = null;
 let loadingPromise: Promise<AudioBuffer | null> | null = null;
 let source: AudioBufferSourceNode | null = null;
@@ -37,7 +49,10 @@ function getAudioContext(): AudioContext | null {
     ctx = new AC();
     gainNode = ctx.createGain();
     gainNode.gain.value = bgmMuted ? 0 : bgmVolume;
-    gainNode.connect(ctx.destination);
+    toneFilter = ctx.createBiquadFilter();
+    toneFilter.type = 'lowpass';
+    toneFilter.frequency.value = moodCutoff();
+    gainNode.connect(toneFilter).connect(ctx.destination);
   }
   return ctx;
 }
@@ -142,6 +157,7 @@ function startSourceNow(): void {
   src.loop = true;
   src.loopStart = loopStartSec;
   src.loopEnd = loopEndSec > loopStartSec + 5 ? loopEndSec : buffer.duration;
+  src.playbackRate.value = moodRate();
   src.connect(gainNode);
 
   // Smooth 0.7s fade-in from 0 to target volume
@@ -155,6 +171,27 @@ function startSourceNow(): void {
   src.start(0, 0);
   source = src;
   isPlaying = true;
+}
+
+/** Safe to call on every render: it only acts when the mood changes. */
+export function setBgmMood(next: BgmMood): void {
+  if (next.muffled === bgmMood.muffled && next.tension === bgmMood.tension) return;
+  bgmMood = next;
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  toneFilter?.frequency.cancelScheduledValues(now);
+  toneFilter?.frequency.setTargetAtTime(moodCutoff(), now, 0.5);
+  source?.playbackRate.setTargetAtTime(moodRate(), now, 1.2);
+}
+
+/** Shared with the soundscape so the game uses one audio context for music and ambience. */
+export function getBgmContext(): AudioContext | null {
+  return getAudioContext();
+}
+
+/** Runs the callback whenever the music volume or mute changes. */
+export function onBgmLevelChange(cb: () => void): void {
+  levelListeners.push(cb);
 }
 
 export function startBattleBgm(): void {
@@ -221,6 +258,7 @@ export function toggleBgmMute(): boolean {
 }
 
 function applyCurrentGain(): void {
+  levelListeners.forEach((cb) => cb());
   if (!ctx || !gainNode) return;
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   const now = ctx.currentTime;

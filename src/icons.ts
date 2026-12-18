@@ -29,6 +29,7 @@ export type IconName =
   | 'close'
   | 'clock'
   | 'warning'
+  | 'gear'
   | 'target'
   | 'swords'
   | 'flask';
@@ -287,6 +288,12 @@ const UI_ICON_PATHS: Record<IconName, string> = {
     <path d="M12 3.2L21 19.4H3L12 3.2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="currentColor" fill-opacity="0.22"/>
     <path d="M12 9.4V14.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     <circle cx="12" cy="16.9" r="1.1" fill="currentColor"/>
+  `,
+
+  gear: `
+    <path d="M12 2.6V5.4M12 18.6V21.4M2.6 12H5.4M18.6 12H21.4M5.4 5.4L7.4 7.4M16.6 16.6L18.6 18.6M18.6 5.4L16.6 7.4M7.4 16.6L5.4 18.6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="12" cy="12" r="6.2" stroke="currentColor" stroke-width="1.8" fill="currentColor" fill-opacity="0.2"/>
+    <circle cx="12" cy="12" r="2.3" stroke="currentColor" stroke-width="1.6"/>
   `,
 
   target: `
