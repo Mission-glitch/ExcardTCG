@@ -974,6 +974,24 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
     addLog(state, `[บุกพร้อมกัน] ยูนิตคอสต่ำกว่า 4 ทุกตัวพลัง +1 จนจบเทิร์น!`);
   } else if (def.id === 'krov-reinforce') {
     promptSummonTokens(state, player, 2);
+  } else if (def.id === 'krov-full-assault') {
+    let bpBoosted = 0;
+    let powerBoosted = 0;
+    for (const s of FRONT_SLOTS) {
+      const u = p.board[s];
+      if (isUnitCard(u)) {
+        if (getEffectiveBp(state, player, s) === 1) {
+          u!.tempBpMod += 1;
+          bpBoosted += 1;
+        }
+        u!.tempPowerMod += 2;
+        powerBoosted += 1;
+      }
+    }
+    addLog(
+      state,
+      `[คำสั่งจู่โจมเต็มกำลัง] ยูนิตแถวหน้า ${powerBoosted} ตัวพลัง +2${bpBoosted > 0 ? ` และเพิ่ม BP เป็น 2 ให้ ${bpBoosted} ตัว` : ''} จนจบเทิร์น!`
+    );
   }
 
   // Illusia Excard [ภาพหลอน]: ทุกครั้งที่ร่ายเวท ยูนิตศัตรู 1 ตัวพลัง -2 (if no pendingChoice blocking, prompt now; else auto-apply to strongest enemy)

@@ -515,6 +515,16 @@ export const CARD_DEFS: Record<string, CardDef> = {
     text: 'สร้างโทเคนพลทหารสีเงิน 2 ตัว',
     accentColor: '#10b981',
   },
+  'krov-full-assault': {
+    id: 'krov-full-assault',
+    name: 'คำสั่งจู่โจมเต็มกำลัง',
+    factor: 'Resonance',
+    kind: 'spell',
+    cost: 7,
+    soul: 0,
+    text: 'เมื่อใช้งาน: หากยูนิตแถวหน้าของเรามี BP 1 เพิ่ม BP ให้เป็น 2 และยูนิตแถวหน้าของเราทั้งหมดพลัง +2 จนจบเทิร์น',
+    accentColor: '#eab308',
+  },
   'krov-barracks': {
     id: 'krov-barracks',
     name: 'ค่ายทหารสีเงิน',

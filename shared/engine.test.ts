@@ -9,6 +9,7 @@ import {
   discardForSoul,
   getCurrentHp,
   getDeckCountSummary,
+  getEffectiveBp,
   getEffectivePower,
   getPendingAttackStats,
   getValidInterceptors,
@@ -593,5 +594,48 @@ describe('Excard automated rules engine', () => {
     declareAttack(state, 0, 'front0', 'leader', true);
     resolveCombat(state, null);
     expect(p0.hand.length).toBe(handBefore + 1);
+  });
+
+  it('คำสั่งจู่โจมเต็มกำลัง (krov-full-assault): sets front-row BP 1 units to BP 2 and gives all front-row units +2 power', () => {
+    const state = createGame(KROV_DECK, ILLUSIA_DECK, 101);
+    const p0 = state.players[0];
+    p0.soulPool = 10;
+
+    const mk = (uid: string, defId: string) => ({
+      uid,
+      defId,
+      owner: 0 as const,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    // front0: BP 1 unit (krov-spearman, power 1, bp 1)
+    // front1: BP 2 unit (krov-savior-bearer, power 8, bp 2)
+    // back0: back-row unit (krov-archer, power 2, bp 1) -> should NOT be buffed
+    p0.board.front0 = mk('f0', 'krov-spearman');
+    p0.board.front1 = mk('f1', 'krov-savior-bearer');
+    p0.board.back0 = mk('b0', 'krov-archer');
+    p0.hand.push(mk('spell_assault', 'krov-full-assault'));
+
+    const f0PowBefore = getEffectivePower(state, 0, 'front0');
+    const f1PowBefore = getEffectivePower(state, 0, 'front1');
+    const b0PowBefore = getEffectivePower(state, 0, 'back0');
+
+    playCardFromHand(state, 0, 'spell_assault');
+
+    expect(p0.soulPool).toBe(3); // cost 7
+    expect(getEffectiveBp(state, 0, 'front0')).toBe(2); // BP 1 -> 2
+    expect(getEffectiveBp(state, 0, 'front1')).toBe(2); // BP 2 stays 2
+    expect(getEffectiveBp(state, 0, 'back0')).toBe(1); // back row untouched
+    expect(getEffectivePower(state, 0, 'front0')).toBe(f0PowBefore + 2);
+    expect(getEffectivePower(state, 0, 'front1')).toBe(f1PowBefore + 2);
+    expect(getEffectivePower(state, 0, 'back0')).toBe(b0PowBefore);
   });
 });
