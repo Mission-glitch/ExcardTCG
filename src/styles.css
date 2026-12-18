@@ -824,6 +824,32 @@ body {
   color: #cbd5e1;
 }
 
+/* ===== TUTORIAL SPOTLIGHT DIMMER OVERLAY ===== */
+.tutorial-spotlight-svg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 41;
+  pointer-events: none;
+}
+
+.tut-focus-ring {
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.95));
+  animation: tutRingPulse 1.3s ease-in-out infinite;
+}
+
+@keyframes tutRingPulse {
+  0%, 100% {
+    stroke-opacity: 0.72;
+    stroke-width: 2.2;
+  }
+  50% {
+    stroke-opacity: 1;
+    stroke-width: 3.4;
+  }
+}
+
 /* ===== SIDE ZONES (DECK, DAMAGE, GRAVE, EXILE, SOUL) ===== */
 .side-zones {
   display: flex;

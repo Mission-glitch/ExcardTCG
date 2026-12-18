@@ -1253,6 +1253,7 @@ function renderHandCard(
       data-action="${inMulligan ? 'toggle-mulligan' : isBottom ? 'play-hand' : 'noop'}"
       data-player="${p.id}"
       data-uid="${inst.uid}"
+      data-hand-def="${inst.defId}"
       data-hand-uid="${inst.uid}"
       data-hover-hand="${p.id}:${inst.uid}"
     >
@@ -2540,6 +2541,7 @@ function render(): void {
   const app = document.getElementById('app')!;
   if (screen !== 'game') {
     stopBattleBgm();
+    clearTutorialSpotlight();
   }
   if (screen === 'menu') {
     clearCombatTargetingArrows();
@@ -2810,7 +2812,93 @@ function render(): void {
   } else {
     clearCombatTargetingArrows();
   }
+
+  if (mode === 'tutorial') {
+    requestAnimationFrame(syncTutorialSpotlight);
+  } else {
+    clearTutorialSpotlight();
+  }
 }
+
+function clearTutorialSpotlight(): void {
+  document.getElementById('tutorial-spotlight-svg')?.remove();
+}
+
+function syncTutorialSpotlight(): void {
+  if (screen !== 'game' || mode !== 'tutorial') {
+    clearTutorialSpotlight();
+    return;
+  }
+  const step = getTutorialStep(state);
+  if (step.completed || !step.focusSelector) {
+    clearTutorialSpotlight();
+    return;
+  }
+
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const cutouts: Array<{ x: number; y: number; w: number; h: number; r: number; isTarget: boolean }> = [];
+
+  // Always keep the Tutorial Coach box brightly lit
+  const coachEl = document.querySelector<HTMLElement>('.tutorial-coach');
+  if (coachEl) {
+    const r = coachEl.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      cutouts.push({ x: r.left - 4, y: r.top - 4, w: r.width + 8, h: r.height + 8, r: 14, isTarget: false });
+    }
+  }
+
+  // Spotlight every interactive target for the current step
+  const targets = document.querySelectorAll<HTMLElement>(step.focusSelector);
+  targets.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      cutouts.push({ x: r.left - 5, y: r.top - 5, w: r.width + 10, h: r.height + 10, r: 12, isTarget: true });
+    }
+  });
+
+  if (cutouts.length === 0) {
+    clearTutorialSpotlight();
+    return;
+  }
+
+  let svg = document.getElementById('tutorial-spotlight-svg') as SVGSVGElement | null;
+  if (!svg) {
+    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.id = 'tutorial-spotlight-svg';
+    svg.setAttribute('class', 'tutorial-spotlight-svg');
+    document.body.appendChild(svg);
+  }
+
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const maskRects = cutouts
+    .map((c) => `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="${c.r}" fill="black" />`)
+    .join('');
+  const glowRings = cutouts
+    .filter((c) => c.isTarget)
+    .map(
+      (c) =>
+        `<rect class="tut-focus-ring" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="${c.r}" fill="none" stroke="#fde047" stroke-width="2.5" />`
+    )
+    .join('');
+
+  svg.innerHTML = `
+    <defs>
+      <mask id="tut-spot-mask">
+        <rect x="0" y="0" width="${w}" height="${h}" fill="white" />
+        ${maskRects}
+      </mask>
+    </defs>
+    <rect x="0" y="0" width="${w}" height="${h}" fill="rgba(3, 7, 18, 0.56)" mask="url(#tut-spot-mask)" />
+    ${glowRings}
+  `;
+}
+
+window.addEventListener('resize', () => {
+  if (screen === 'game' && mode === 'tutorial') {
+    syncTutorialSpotlight();
+  }
+});
 
 function renderContextMenu(): string {
   if (!contextMenu || contextMenu.items.length === 0) return '';
