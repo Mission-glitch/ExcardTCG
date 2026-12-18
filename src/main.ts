@@ -1194,6 +1194,21 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
     cls += ' highlight-intercept';
     clickAction = 'pick-intercept';
   }
+  // Battle: toggling back-row Synchronize unit for currently selected attacker
+  else if (
+    selectedAttacker !== null &&
+    selectedAttacker !== slot &&
+    state.phase === 'Battle' &&
+    state.combat === null &&
+    state.pendingChoice === null &&
+    state.activePlayer === p.id &&
+    isBottom &&
+    getValidSyncSlot(state, p.id, selectedAttacker) === slot
+  ) {
+    const willSync = selectedAttackForceSync ?? autoSync;
+    cls += willSync ? ' highlight-sync-on' : ' highlight-sync-off';
+    clickAction = 'toggle-selected-sync';
+  }
   // Battle: selecting attacker on active side
   else if (
     state.phase === 'Battle' &&
@@ -1252,10 +1267,17 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
       state.combat.attackerOwner === p.id &&
       state.combat.attackerSlot === slot;
 
+    const isSyncToggleSlot = clickAction === 'toggle-selected-sync';
+    const syncWillJoin = selectedAttackForceSync ?? autoSync;
+    const syncBadge = isSyncToggleSlot
+      ? `<div class="sync-slot-badge ${syncWillJoin ? 'on' : 'off'}">${syncWillJoin ? `SYNC +${pow}` : 'ไม่ SYNC'}</div>`
+      : '';
+
     inner = `
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : inst.rested ? 'rested' : ''} ${def.art ? 'has-art' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
         ${def.art ? `<img class="card-mini-bg" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : ''}
         ${topStats}
+        ${syncBadge}
         ${def.art ? '' : `<div class="card-mini-crest" style="color:${meta.color};">${factorIcon(def.factor, 22)}</div>`}
         <div class="card-mini-name">${escapeHtml(def.name)}</div>
       </div>
@@ -1823,12 +1845,34 @@ function renderActionBanner(): string {
   if (selectedAttacker !== null) {
     const syncSlot = getValidSyncSlot(state, state.activePlayer, selectedAttacker);
     const willSync = selectedAttackForceSync ?? autoSync;
-    const syncHint = syncSlot
-      ? ` · Synchronize: ${willSync ? 'เปิด (จะบูสต์พร้อมแถวหลัง)' : 'ปิด (โจมตีเดี่ยว)'}`
-      : '';
+    const atkPow =
+      selectedAttacker === 'leader'
+        ? 0
+        : getEffectivePower(state, state.activePlayer, selectedAttacker);
+    if (syncSlot !== null) {
+      const syncInst = state.players[state.activePlayer].board[syncSlot];
+      const syncBonus = syncInst?.defId === 'krov-archer' ? 1 : 0;
+      const syncPow = getEffectivePower(state, state.activePlayer, syncSlot) + syncBonus;
+      return `
+        <div class="action-banner">
+          <div class="action-banner-title">
+            ${uiIcon('target', 15)} คลิกเป้าหมายฝั่งตรงข้ามเพื่อโจมตี · เลือกรูปแบบการโจมตีด้านล่าง (หรือคลิกตัวแถวหลังเพื่อสลับ)
+          </div>
+          <div class="action-banner-btns">
+            <button class="btn sync-choice-btn ${willSync ? 'btn-gold is-selected' : ''}" data-action="set-attack-sync" data-sync="on">
+              ${willSync ? uiIcon('check', 13) : uiIcon('spark', 13)} โจมตี + Synchronize (พลัง ${atkPow + syncPow})
+            </button>
+            <button class="btn sync-choice-btn ${!willSync ? 'btn-primary is-selected' : ''}" data-action="set-attack-sync" data-sync="off">
+              ${!willSync ? uiIcon('check', 13) : uiIcon('sword', 13)} โจมตีเดี่ยว (พลัง ${atkPow})
+            </button>
+            <button class="btn" data-action="cancel-attack">ยกเลิกการเลือก</button>
+          </div>
+        </div>
+      `;
+    }
     return `
       <div class="action-banner">
-        <div class="action-banner-title">${uiIcon('target', 15)} คลิกเป้าหมายที่เรืองแสงสีแดงฝั่งตรงข้ามเพื่อโจมตี${syncHint}</div>
+        <div class="action-banner-title">${uiIcon('target', 15)} คลิกเป้าหมายที่เรืองแสงสีแดงฝั่งตรงข้ามเพื่อโจมตี (พลัง ${atkPow})</div>
         <div class="action-banner-btns">
           <button class="btn" data-action="cancel-attack">ยกเลิกการเลือก</button>
         </div>
@@ -2476,6 +2520,8 @@ const UI_CLICK_ACTIONS = new Set([
   'toggle-sync',
   'toggle-speed',
   'select-attacker',
+  'set-attack-sync',
+  'toggle-selected-sync',
   'cancel-attack',
 ]);
 
@@ -2740,6 +2786,19 @@ document.addEventListener('click', (e) => {
       selectedAttacker = selectedAttacker === slot ? null : slot;
       selectedAttackForceSync = null;
       render();
+      return;
+    case 'set-attack-sync':
+      if (selectedAttacker !== null) {
+        selectedAttackForceSync = target.dataset.sync === 'on';
+        render();
+      }
+      return;
+    case 'toggle-selected-sync':
+      if (selectedAttacker !== null) {
+        const current = selectedAttackForceSync ?? autoSync;
+        selectedAttackForceSync = !current;
+        render();
+      }
       return;
     case 'cancel-attack':
       selectedAttacker = null;
