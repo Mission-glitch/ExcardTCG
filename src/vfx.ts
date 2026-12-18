@@ -759,7 +759,8 @@ export function spawnFloatingTextAt(
 export function spawnAttackBeam(
   fromSelector: string,
   toSelector: string,
-  color = '#f59e0b'
+  color = '#f59e0b',
+  weight = 0.25
 ): void {
   const from = getElementCenter(fromSelector);
   const to = getElementCenter(toSelector);
@@ -784,12 +785,14 @@ export function spawnAttackBeam(
 
   // Impact burst at target
   setTimeout(() => {
-    spawnBurstAt(toSelector, color, 14, 1.6);
-    shakeArena();
+    spawnImpact(to.x, to.y, weight);
   }, 110);
 }
 
 // ===== UNIT ATTACK LUNGE / CHARGE ANIMATION =====
+
+/** Point in the lunge (0..1) where the attacker touches its target. */
+const LUNGE_CONTACT = 0.46;
 
 export function animateUnitAttackLunge(opts: {
   fromSelector: string;
@@ -799,7 +802,10 @@ export function animateUnitAttackLunge(opts: {
   icon: string;
   name: string;
   art?: string;
+  /** From attackWeight(): sets the freeze, shake and burst size. */
+  weight?: number;
 }): void {
+  const weight = opts.weight ?? 0.25;
   const fromEl = document.querySelector<HTMLElement>(opts.fromSelector);
   const toEl = document.querySelector<HTMLElement>(opts.toSelector);
   if (!fromEl || !toEl) return;
@@ -810,7 +816,7 @@ export function animateUnitAttackLunge(opts: {
 
   const layer = getVfxLayer();
   const s = speedScale();
-  const dur = Math.round(480 * s);
+  const dur = Math.round((500 + weight * 160) * s);
 
   const fromX = fromRect.left + fromRect.width / 2;
   const fromY = fromRect.top + fromRect.height / 2;
@@ -880,8 +886,9 @@ export function animateUnitAttackLunge(opts: {
   };
 
   // Pull-back & lunge target points
-  const pullX = -nx * 22;
-  const pullY = -ny * 22;
+  const pull = 18 + weight * 34;
+  const pullX = -nx * pull;
+  const pullY = -ny * pull;
   const hitX = vx * 0.84;
   const hitY = vy * 0.84;
   const tilt = nx >= 0 ? 10 : -10;
@@ -895,21 +902,24 @@ export function animateUnitAttackLunge(opts: {
       {
         transform: 'translate(-50%, -50%) scale(1.02) rotate(0deg)',
         filter: 'brightness(1.15)',
+        easing: 'ease-out',
       },
       {
         transform: `translate(calc(${pullX}px - 50%), calc(${pullY}px - 50%)) scale(1.16) rotate(${-tilt * 0.6}deg)`,
         filter: 'brightness(1.55) drop-shadow(0 0 16px #fde047)',
-        offset: 0.22,
+        offset: 0.3,
+        easing: 'cubic-bezier(0.7, 0, 1, 0.6)',
       },
       {
         transform: `translate(calc(${hitX}px - 50%), calc(${hitY}px - 50%)) scale(1.24) rotate(${tilt}deg)`,
         filter: 'brightness(2.0) drop-shadow(0 0 26px #f59e0b)',
-        offset: 0.48,
+        offset: LUNGE_CONTACT,
+        easing: 'ease-out',
       },
       {
         transform: `translate(calc(${hitX * 0.72}px - 50%), calc(${hitY * 0.72}px - 50%)) scale(1.08) rotate(${tilt * 0.4}deg)`,
         filter: 'brightness(1.2)',
-        offset: 0.64,
+        offset: 0.66,
       },
       {
         transform: 'translate(-50%, -50%) scale(0.84) rotate(90deg)',
@@ -919,7 +929,6 @@ export function animateUnitAttackLunge(opts: {
     ],
     {
       duration: dur,
-      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       fill: 'forwards',
     }
   );
@@ -933,11 +942,16 @@ export function animateUnitAttackLunge(opts: {
       trail.style.top = `${fromY + hitY * t}px`;
       layer.appendChild(trail);
       setTimeout(() => trail.remove(), 220);
-    }, Math.round(dur * (0.24 + i * 0.06)));
+    }, Math.round(dur * (0.36 + i * 0.04)));
   }
 
   // Impact clash burst + diagonal kinetic slash right at peak collision!
   setTimeout(() => {
+    // Hit-stop: hold the card on the target for a moment, longer for heavier blows
+    anim.currentTime = dur * LUNGE_CONTACT;
+    anim.pause();
+    setTimeout(() => anim.play(), Math.round((30 + weight * 130) * s));
+
     const slash = document.createElement('div');
     slash.className = 'vfx-lunge-slash';
     slash.style.left = `${toX}px`;
@@ -946,10 +960,8 @@ export function animateUnitAttackLunge(opts: {
     layer.appendChild(slash);
     setTimeout(() => slash.remove(), 340);
 
-    spawnBurstAtPoint(toX, toY, '#f59e0b', 16, 1.75);
-    spawnBurstAtPoint(toX, toY, '#ffffff', 6, 1.15);
-    shakeArena();
-  }, Math.round(dur * 0.46));
+    spawnImpact(toX, toY, weight);
+  }, Math.round(dur * LUNGE_CONTACT));
 
   const cleanup = () => {
     charger.remove();
@@ -1163,13 +1175,53 @@ export function animateSpellCast(opts: {
   }, flyDur);
 }
 
-export function shakeArena(): void {
+let shakeTimer: number | null = null;
+
+/** strength 1 = the normal shake; about 0.5 is a tap and 3 is a huge blow. */
+export function shakeArena(strength = 1): void {
   const mat = document.querySelector<HTMLElement>('.tabletop-mat');
   if (!mat) return;
+  const ms = Math.round(220 + strength * 70);
+  if (shakeTimer !== null) clearTimeout(shakeTimer);
+  mat.style.setProperty('--shake', strength.toFixed(2));
+  mat.style.setProperty('--shake-ms', `${ms}ms`);
   mat.classList.remove('vfx-shake');
   void mat.offsetWidth;
   mat.classList.add('vfx-shake');
-  setTimeout(() => mat.classList.remove('vfx-shake'), 320);
+  shakeTimer = window.setTimeout(() => {
+    mat.classList.remove('vfx-shake');
+    shakeTimer = null;
+  }, ms + 30);
+}
+
+/** Turns an attack's power and Breakpoint into 0 (light tap) .. 1 (crushing blow). */
+export function attackWeight(power: number, bp: number): number {
+  const raw = Math.max(0, power - 2) / 12 + Math.max(0, bp - 1) * 0.25;
+  return Math.min(1, raw);
+}
+
+/** Flash, shockwave and shake at the moment of contact, all scaled by weight. */
+function spawnImpact(x: number, y: number, weight: number): void {
+  const layer = getVfxLayer();
+  const wave = document.createElement('div');
+  wave.className = 'vfx-shockwave';
+  wave.style.left = `${x}px`;
+  wave.style.top = `${y}px`;
+  wave.style.setProperty('--wave', `${Math.round(130 + weight * 330)}px`);
+  layer.appendChild(wave);
+  setTimeout(() => wave.remove(), 520);
+
+  spawnBurstAtPoint(x, y, '#f59e0b', Math.round(10 + weight * 22), 1.3 + weight * 1.2);
+  spawnBurstAtPoint(x, y, '#ffffff', Math.round(4 + weight * 8), 1 + weight * 0.6);
+  if (weight >= 0.5) {
+    const flash = document.createElement('div');
+    flash.className = 'vfx-impact-flash';
+    flash.style.setProperty('--flash', (weight * 0.4).toFixed(2));
+    layer.appendChild(flash);
+    setTimeout(() => flash.remove(), 260);
+  }
+  if (weight >= 0.35) playSfx('heavy_hit');
+  shakeArena(0.5 + weight * 2.3);
 }
 
 export function spawnCenterToast(

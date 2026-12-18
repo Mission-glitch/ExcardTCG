@@ -1,5 +1,5 @@
 import './styles.css';
-import { MENU_MOOD, moodFromGame } from './ambience';
+import { MENU_MOOD, moodFromGame, themeForLeader } from './ambience';
 import { initAmbientBackground, setAmbientMood } from './bg3d';
 import {
   adjustBgmVolume,
@@ -10,6 +10,7 @@ import {
   stopBattleBgm,
   toggleBgmMute,
 } from './bgm';
+import { cancelFinisher, playFinisher, skipFinisher } from './finisher';
 import { factorIcon, IconName, statusDot, stripLogEmojis, uiIcon } from './icons';
 import {
   animateCardDiscard,
@@ -20,6 +21,7 @@ import {
   animateUnitDestroy,
   animateUnitSummon,
   animateVengeanceCinematic,
+  attackWeight,
   cancelPhaseSequence,
   clearCombatTargetingArrows,
   clearCutInQueue,
@@ -458,7 +460,43 @@ function performUndo(): void {
 let newlyDrawnUids = new Set<string>();
 let newlySummonedSlots = new Set<string>();
 
+/** Holds back the result window while the finishing blow plays. */
+let finisherPlaying = false;
+
+function stopFinisher(): void {
+  cancelFinisher();
+  finisherPlaying = false;
+}
+
+function startFinisher(prev: GameState, next: GameState, winner: PlayerId): void {
+  const winnerP = next.players[winner];
+  const lDef = getCardDef(winnerP.leader.defId);
+  // The unit that landed the last hit gets the spotlight; otherwise the winning Leader does
+  const c = prev.combat;
+  const striker =
+    c && c.attackerOwner === winner && c.attackerSlot !== 'leader'
+      ? prev.players[winner].board[c.attackerSlot]
+      : null;
+  const sDef = striker ? getCardDef(striker.defId) : null;
+  const lost = mode !== 'practice' && winner !== viewingSide;
+  playFinisher({
+    title: lost ? 'DEFEAT' : mode === 'practice' ? 'FINISH' : 'VICTORY',
+    name: sDef?.name ?? (winnerP.leader.excarded ? lDef.exName ?? lDef.name : lDef.name),
+    art: sDef?.art ?? (winnerP.leader.excarded ? lDef.exArt ?? lDef.art : lDef.art),
+    color: themeForLeader(winnerP.leader.defId).glow,
+    tone: lost ? 'lose' : 'win',
+    leadInMs: c ? 750 : 200,
+    onDone: () => {
+      finisherPlaying = false;
+      clearCutInQueue();
+      render();
+    },
+  });
+}
+
 function renderWithVfx(prev: GameState): void {
+  const justWon = prev.winner === null && state.winner !== null;
+  if (justWon) finisherPlaying = true;
   newlyDrawnUids.clear();
   newlySummonedSlots.clear();
 
@@ -1022,6 +1060,8 @@ function renderWithVfx(prev: GameState): void {
       const syncSel = c.syncSlot ? `[data-slot-id="${c.attackerOwner}:${c.syncSlot}"]` : null;
 
       playSfx('attack');
+      const stats = getPendingAttackStats(prev);
+      const weight = justWon ? 1 : attackWeight(stats.power, stats.bp);
       if (c.attackerSlot !== 'leader') {
         const atkCard =
           next.players[c.attackerOwner].board[c.attackerSlot] ??
@@ -1036,12 +1076,13 @@ function renderWithVfx(prev: GameState): void {
             icon: factorIcon(def.factor, 28),
             name: def.name,
             art: def.art,
+            weight,
           });
         } else {
-          spawnAttackBeam(fromSel, toSel, '#f59e0b');
+          spawnAttackBeam(fromSel, toSel, '#f59e0b', weight);
         }
       } else {
-        spawnAttackBeam(fromSel, toSel, '#f59e0b');
+        spawnAttackBeam(fromSel, toSel, '#f59e0b', weight);
       }
     }
 
@@ -1054,6 +1095,13 @@ function renderWithVfx(prev: GameState): void {
       );
     } else {
       clearCombatTargetingArrows();
+    }
+
+    // The finishing blow replaces the queue of small banners
+    if (justWon && next.winner !== null) {
+      clearCutInQueue();
+      startFinisher(prev, next, next.winner);
+      return;
     }
 
     // 8. Dear Days-style sequential Cut-In queue from new log events
@@ -2661,6 +2709,7 @@ function render(): void {
   setAmbientMood(mood);
   dangerVignette.style.setProperty('--danger', String(mood.bottom.tension));
   dangerVignette.classList.toggle('on', mood.bottom.tension > 0);
+  if (screen !== 'game' || state.winner === null) stopFinisher();
   if (screen !== 'game') {
     stopBattleBgm();
     clearTutorialSpotlight();
@@ -2740,7 +2789,7 @@ function render(): void {
       : '';
 
   const winnerHtml =
-    state.winner !== null
+    state.winner !== null && !finisherPlaying
       ? `
       <div class="winner-overlay">
         <div class="winner-card">
@@ -3841,7 +3890,7 @@ document.addEventListener('keydown', (e) => {
       dispatchAction({ type: 'cancel-choice' }, state.pendingChoice!.actor);
     }
   } else if (e.key === ' ') {
-    if (!skipPhaseStep()) {
+    if (!skipFinisher() && !skipPhaseStep()) {
       skipCurrentCutIn();
     }
   } else if (mode === 'practice' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {

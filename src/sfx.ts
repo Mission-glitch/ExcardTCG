@@ -17,6 +17,10 @@ export type SfxKind =
   | 'awaken'
   | 'vengeance'
   | 'vengeance_impale'
+  | 'heavy_hit'
+  | 'finisher'
+  | 'victory'
+  | 'defeat'
   | 'ui_click';
 
 const STORAGE_KEY = 'excard-sound-enabled';
@@ -742,6 +746,40 @@ export function playSfx(kind: SfxKind): void {
         wet: 0.2,
       });
       playSubDrop(eng, now, 175 * p, 52, 0.11, 0.18, 0.048);
+      break;
+    }
+
+    case 'heavy_hit': {
+      // Extra low-end layered on top of 'attack' for strong blows
+      playSubDrop(eng, now, 130 * p, 34, 0.38, 0.4);
+      playNoise(eng, now, { dur: 0.3, gain: 0.22, filterType: 'lowpass', startFreq: 1500, endFreq: 130, attack: 0.002, wet: 0.4 });
+      break;
+    }
+
+    case 'finisher': {
+      // Rising blade, then a deep boom that rings through the hall
+      playNoise(eng, now, { dur: 0.22, gain: 0.2, filterType: 'bandpass', startFreq: 700, endFreq: 6500, q: 2, attack: 0.15, wet: 0.5 });
+      playSubDrop(eng, now, 150, 27, 0.95, 0.5, 0.2);
+      playNoise(eng, now, { dur: 0.75, gain: 0.26, filterType: 'lowpass', startFreq: 2600, endFreq: 90, delay: 0.2, attack: 0.002, wet: 0.7 });
+      playFm(eng, now, { carrierFreq: 196, modRatio: 2.76, modIndex: 3, modDecay: 0.5, dur: 1.7, gain: 0.12, delay: 0.2, wet: 0.8 });
+      break;
+    }
+
+    case 'victory': {
+      // Rising D major fanfare
+      [293.66, 369.99, 440, 587.33].forEach((f, i) => {
+        const last = i === 3;
+        playTone(eng, now, { type: 'sawtooth', startFreq: f, dur: last ? 1.5 : 0.3, gain: 0.085, delay: i * 0.14, attack: 0.02, filterType: 'lowpass', filterStart: 2600, filterEnd: 900, wet: 0.6 });
+        playFm(eng, now, { carrierFreq: f * 2, modRatio: 2, modIndex: 0.8, dur: last ? 1.8 : 0.5, gain: 0.05, delay: i * 0.14, wet: 0.7 });
+      });
+      break;
+    }
+
+    case 'defeat': {
+      // Slow falling minor line
+      [293.66, 261.63, 220, 146.83].forEach((f, i) => {
+        playTone(eng, now, { type: 'triangle', startFreq: f, endFreq: f * 0.985, dur: i === 3 ? 1.9 : 0.6, gain: 0.12, delay: i * 0.3, attack: 0.05, filterType: 'lowpass', filterStart: 1400, filterEnd: 400, wet: 0.8 });
+      });
       break;
     }
 
