@@ -62,6 +62,15 @@ import {
 import { DeckKey, LobbyPlayer, ServerMsg, STARTER_DECKS } from '../shared/protocol';
 import { GameConnection, loadSession, NetStatus, saveSession } from './net';
 import {
+  createDeckBuilderState,
+  DeckBuilderState,
+  DeckSortKey,
+  handleDeckBuilderAction,
+  renderDeckBuilder,
+  updateDeckBuilderHoverPreview,
+} from './deckbuilder';
+import { getAllDecks, getDeckById, savedDeckToRecipe, validateDeck } from './decks';
+import {
   ALL_SLOTS,
   BACK_SLOTS,
   CardDef,
@@ -79,11 +88,14 @@ const bgCanvas = document.getElementById('bg-canvas') as HTMLCanvasElement;
 initAmbientBackground(bgCanvas);
 
 // App UI state
-type Screen = 'menu' | 'lobby' | 'game';
+type Screen = 'menu' | 'lobby' | 'deckbuilder' | 'practice-setup' | 'game';
 type GameMode = 'practice' | 'online';
 
 let screen: Screen = 'menu';
 let mode: GameMode = 'practice';
+let deckBuilder: DeckBuilderState = createDeckBuilderState();
+let practiceDeck0Id = localStorage.getItem('excard-practice-d0') || 'builtin-illusia';
+let practiceDeck1Id = localStorage.getItem('excard-practice-d1') || 'builtin-krov';
 let state: GameState = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
 let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
@@ -208,9 +220,11 @@ function handleServerMessage(msg: ServerMsg): void {
 
 function enterPracticeMode(): void {
   leaveOnlineRoom(false);
+  const d0 = getDeckById(practiceDeck0Id);
+  const d1 = getDeckById(practiceDeck1Id);
   mode = 'practice';
   screen = 'game';
-  state = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
+  state = createGame(savedDeckToRecipe(d0), savedDeckToRecipe(d1), undefined, { mulligan: true });
   undoStack = [];
   viewingSide = 0;
   selectedAttacker = null;
@@ -219,6 +233,7 @@ function enterPracticeMode(): void {
   hoveredCard = null;
   contextMenu = null;
   clearCutInQueue();
+  cancelPhaseSequence();
   render();
 }
 
@@ -1876,23 +1891,110 @@ function renderMenu(): string {
           <p class="menu-subtitle">เลือกโหมดการเล่น</p>
         </div>
 
-        <div class="menu-mode-grid">
+        <div class="menu-mode-grid menu-mode-grid-3">
           <button class="mode-card mode-online" data-action="go-lobby">
             <div class="mode-icon">${uiIcon('swords', 34)}</div>
             <div class="mode-name">เล่นกับเพื่อนออนไลน์</div>
             <div class="mode-desc">
               เลือกเด็คเริ่มต้น · สร้างห้องรับรหัส 4 ตัว หรือใส่รหัสเพื่อเข้าห้อง<br/>
-              โหมดเล่นจริง (ซ่อนมือคู่แข่ง · ไม่มีย้อนกลับ · ความเร็วเอฟเฟคมาตรฐาน)
+              โหมดเล่นจริง (ซ่อนมือคู่แข่ง · ไม่มีย้อนกลับ · ความเร็วมาตรฐาน)
             </div>
           </button>
 
-          <button class="mode-card mode-practice" data-action="go-practice">
+          <button class="mode-card mode-practice" data-action="go-practice-setup">
             <div class="mode-icon">${uiIcon('flask', 34)}</div>
             <div class="mode-name">โหมดทดลอง (Practice)</div>
             <div class="mode-desc">
-              คุมเองทั้ง 2 ฝั่งสำหรับเทสต์เด็คและคอมโบ<br/>
-              หน้าต่างและปุ่มเหมือนเดิมครบ (ย้อนกลับ · ปรับความเร็วเอฟเฟค · สลับฝั่ง)
+              เลือกเด็คทั้ง 2 ฝั่งก่อนเริ่ม (ใช้เด็คที่จัดเองได้!)<br/>
+              คุมเอง 2 ฝั่ง · ย้อนกลับ · จัดเรียงกองการ์ด · ปรับความเร็วเอฟเฟค
             </div>
+          </button>
+
+          <button class="mode-card mode-builder" data-action="go-deckbuilder">
+            <div class="mode-icon">${uiIcon('cards', 34)}</div>
+            <div class="mode-name">จัดเด็ค (Deck Builder)</div>
+            <div class="mode-desc">
+              จัดเด็ค 60 ใบ + ทริกเกอร์ 15 ใบตามกติกาจริง<br/>
+              ค้นหาและกรองการ์ดครบทุกเงื่อนไข (ประเภท / Factor / คอส / Soul / เอฟเฟค)
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPracticeSetup(): string {
+  const decks = getAllDecks();
+  const d0 = getDeckById(practiceDeck0Id);
+  const d1 = getDeckById(practiceDeck1Id);
+  const v0 = validateDeck(d0);
+  const v1 = validateDeck(d1);
+  const canStart = v0.valid && v1.valid;
+
+  const renderDeckListFor = (side: 0 | 1, selectedId: string) =>
+    decks
+      .map((d) => {
+        const lDef = getCardDef(d.leaderId);
+        const val = validateDeck(d);
+        const active = d.id === selectedId;
+        return `
+          <button
+            class="ps-deck-card ${active ? 'selected' : ''} ${!val.valid ? 'invalid' : ''}"
+            data-action="ps-pick-deck"
+            data-side="${side}"
+            data-deck-id="${escapeHtml(d.id)}"
+            type="button"
+          >
+            <div class="deck-choice-art">
+              ${lDef.art ? `<img src="${lDef.art}" alt="" />` : `<div class="deck-choice-fallback">${uiIcon('shield', 28)}</div>`}
+            </div>
+            <div class="ps-deck-info">
+              <div class="ps-deck-name">${escapeHtml(d.name)}</div>
+              <div class="ps-deck-meta">
+                <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
+                <span>·</span>
+                <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+              </div>
+              <div class="ps-deck-badge ${val.valid ? 'ok' : 'bad'}">
+                ${val.valid ? `${uiIcon('check', 11)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 11)} ${val.totalCards}/60 · ทริกเกอร์ ${val.triggerCount}/15`}
+              </div>
+            </div>
+            ${active ? `<div class="deck-choice-check">${uiIcon('check', 12)} เลือกแล้ว</div>` : ''}
+          </button>
+        `;
+      })
+      .join('');
+
+  return `
+    <div class="menu-screen" style="max-width: 960px;">
+      <div class="lobby-card">
+        <div class="lobby-header">
+          <button class="btn" data-action="back-menu" style="width:auto;padding:6px 14px;">← กลับหน้าหลัก</button>
+          <h2 class="lobby-title">${uiIcon('flask', 20)} เลือกเด็คก่อนเริ่มโหมดทดลอง</h2>
+          <button class="btn btn-gold" data-action="go-deckbuilder" style="width:auto;padding:6px 14px;">${uiIcon('cards', 14)} จัดเด็คใหม่ / แก้ไข</button>
+        </div>
+
+        <div class="ps-grid">
+          <div class="ps-col">
+            <div class="ps-col-title">ผู้เล่นฝั่งที่ 1 (P1 · เริ่มก่อน)</div>
+            <div class="ps-deck-list">${renderDeckListFor(0, d0.id)}</div>
+          </div>
+          <div class="ps-col">
+            <div class="ps-col-title">ผู้เล่นฝั่งที่ 2 (P2 · เริ่มหลัง)</div>
+            <div class="ps-deck-list">${renderDeckListFor(1, d1.id)}</div>
+          </div>
+        </div>
+
+        ${
+          !canStart
+            ? `<div class="lobby-error">${uiIcon('warning', 14)} กรุณาเลือกเด็คที่จัดครบ 60 ใบและทริกเกอร์ 15 ใบทั้ง 2 ฝั่ง (หรือเข้าไปเติมการ์ดใน Deck Builder)</div>`
+            : ''
+        }
+
+        <div class="ps-footer">
+          <button class="btn btn-primary lobby-big-btn" data-action="start-practice" ${canStart ? '' : 'disabled'} style="max-width:340px;">
+            ${uiIcon('swords', 16)} เริ่มโหมดทดลอง (P1 vs P2)
           </button>
         </div>
       </div>
@@ -2035,6 +2137,18 @@ function render(): void {
     clearCombatTargetingArrows();
     app.className = 'screen-full';
     app.innerHTML = renderLobby();
+    return;
+  }
+  if (screen === 'deckbuilder') {
+    clearCombatTargetingArrows();
+    app.className = 'screen-deckbuilder';
+    app.innerHTML = renderDeckBuilder(deckBuilder);
+    return;
+  }
+  if (screen === 'practice-setup') {
+    clearCombatTargetingArrows();
+    app.className = 'screen-full';
+    app.innerHTML = renderPracticeSetup();
     return;
   }
 
@@ -2247,7 +2361,7 @@ function renderContextMenu(): string {
   `;
 }
 
-// Input syncing for lobby fields (without re-rendering while typing)
+// Input syncing for lobby & deck builder fields (without losing focus while typing)
 document.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement;
   if (el.id === 'player-name-input') {
@@ -2256,6 +2370,33 @@ document.addEventListener('input', (e) => {
   } else if (el.id === 'room-code-input') {
     joinCode = el.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     el.value = joinCode;
+  } else if (el.id === 'db-deck-name') {
+    deckBuilder.editing.name = el.value;
+    deckBuilder.dirty = true;
+  } else if (el.id === 'db-search-input') {
+    deckBuilder.filter.search = el.value;
+    const cursorPos = el.selectionStart ?? el.value.length;
+    render();
+    const fresh = document.getElementById('db-search-input') as HTMLInputElement | null;
+    if (fresh) {
+      fresh.focus();
+      fresh.setSelectionRange(cursorPos, cursorPos);
+    }
+  }
+});
+
+document.addEventListener('change', (e) => {
+  const el = e.target as HTMLSelectElement;
+  if (el.id === 'db-deck-select') {
+    deckBuilder.editing = structuredClone(getDeckById(el.value));
+    deckBuilder.dirty = false;
+    deckBuilder.hoveredDefId = deckBuilder.editing.leaderId;
+    playSfx('ui_click');
+    render();
+  } else if (el.id === 'db-sort-select') {
+    deckBuilder.filter.sort = el.value as DeckSortKey;
+    playSfx('ui_click');
+    render();
   }
 });
 
@@ -2321,7 +2462,43 @@ document.addEventListener('click', (e) => {
     playSfx('ui_click');
   }
 
+  if (screen === 'deckbuilder' && handleDeckBuilderAction(deckBuilder, action, target, render)) {
+    return;
+  }
+
   switch (action) {
+    // ===== DECK BUILDER & PRACTICE DECK SELECTOR =====
+    case 'go-deckbuilder':
+      playSfx('ui_click');
+      deckBuilder = createDeckBuilderState(deckBuilder.editing.id);
+      screen = 'deckbuilder';
+      render();
+      return;
+    case 'go-practice-setup':
+      playSfx('ui_click');
+      screen = 'practice-setup';
+      render();
+      return;
+    case 'ps-pick-deck': {
+      const side = Number(target.dataset.side);
+      const id = target.dataset.deckId;
+      if (id) {
+        playSfx('ui_click');
+        if (side === 0) {
+          practiceDeck0Id = id;
+          localStorage.setItem('excard-practice-d0', id);
+        } else {
+          practiceDeck1Id = id;
+          localStorage.setItem('excard-practice-d1', id);
+        }
+        render();
+      }
+      return;
+    }
+    case 'start-practice':
+      playSfx('ui_click');
+      enterPracticeMode();
+      return;
     // ===== ZONE INSPECTOR MODAL =====
     case 'inspect-zone': {
       const z = target.dataset.zone;
@@ -2454,18 +2631,7 @@ document.addEventListener('click', (e) => {
     // ===== PRACTICE-ONLY & LOCAL UI CONTROLS =====
     case 'restart':
       if (mode === 'online') return;
-      state = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
-      undoStack = [];
-      viewingSide = 0;
-      selectedAttacker = null;
-      selectedAttackForceSync = null;
-      mulliganSelected.clear();
-      hoveredCard = null;
-      clearCutInQueue();
-      cancelPhaseSequence();
-      newlyDrawnUids.clear();
-      newlySummonedSlots.clear();
-      render();
+      enterPracticeMode();
       return;
     case 'undo':
       if (mode === 'online') return;
@@ -2595,6 +2761,15 @@ document.addEventListener('click', (e) => {
 
 // Hover preview updates ONLY the zoom panel (no full re-render flicker!)
 document.addEventListener('mouseover', (e) => {
+  if (screen === 'deckbuilder') {
+    const dbEl = (e.target as HTMLElement).closest<HTMLElement>('[data-db-hover]');
+    if (dbEl && dbEl.dataset.dbHover && dbEl.dataset.dbHover !== deckBuilder.hoveredDefId) {
+      deckBuilder.hoveredDefId = dbEl.dataset.dbHover;
+      updateDeckBuilderHoverPreview(dbEl.dataset.dbHover);
+    }
+    return;
+  }
+
   const el = (e.target as HTMLElement).closest<HTMLElement>(
     '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg], [data-hover-def]'
   );
@@ -2661,6 +2836,14 @@ render();
 
 // Right-click context menu on any actionable card
 document.addEventListener('contextmenu', (e) => {
+  if (screen === 'deckbuilder') {
+    const tile = (e.target as HTMLElement).closest<HTMLElement>('[data-def-id]');
+    if (tile && tile.dataset.defId) {
+      e.preventDefault();
+      handleDeckBuilderAction(deckBuilder, 'db-remove-card', tile, render);
+    }
+    return;
+  }
   if (screen !== 'game') return;
   const el = (e.target as HTMLElement).closest<HTMLElement>(
     '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg]'
