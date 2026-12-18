@@ -21,7 +21,7 @@ export type CardKind =
 
 export type TriggerType = 'Haunted' | 'Revealed' | 'Heal' | 'Vengeance' | 'Liar';
 
-export type Keyword = 'counter';
+export type Keyword = 'counter' | 'invoke';
 
 export type Phase = 'Mulligan' | 'Beginning' | 'Awakening' | 'Draw' | 'Showdown' | 'Battle' | 'End';
 
@@ -156,7 +156,8 @@ export type PendingChoice =
         | 'trumpeter_buff'
         | 'raise_shield'
         | 'illusia_ex_hallucination'
-        | 'krov_ex_stand';
+        | 'krov_ex_stand'
+        | 'aida_destroy';
       canSkip?: boolean;
     }
   | {

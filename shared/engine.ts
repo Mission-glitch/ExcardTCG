@@ -205,6 +205,30 @@ export function hasKeyword(inst: CardInstance | null, kw: Keyword): boolean {
   return getCardDef(inst.defId).keywords?.includes(kw) === true;
 }
 
+export function leaderHasName(p: PlayerState, keyword: string): boolean {
+  const def = getCardDef(p.leader.defId);
+  return def.name.includes(keyword) || (def.exName ?? '').includes(keyword);
+}
+
+/**
+ * Keyword "Invoke(n)": flip up to `count` face-down (used SB) damage cards back face-up.
+ */
+export function invokeDamage(state: GameState, player: PlayerId, count = 1): number {
+  const p = state.players[player];
+  const faceDown = p.damage.filter((c) => c.faceDown);
+  let flipped = 0;
+  for (let i = 0; i < Math.min(count, faceDown.length); i++) {
+    faceDown[i].faceDown = false;
+    flipped += 1;
+  }
+  if (flipped > 0) {
+    addLog(state, `[Invoke(${count})] ${p.name} หงายการ์ดที่คว่ำในโซนดาเมจกลับมาตั้ง ${flipped} ใบ!`);
+  } else {
+    addLog(state, `[Invoke(${count})] ไม่มีการ์ดคว่ำในโซนดาเมจให้หงาย`);
+  }
+  return flipped;
+}
+
 export function isSpellCard(defId: string): boolean {
   const k = getCardDef(defId).kind;
   return k === 'spell' || k === 'quick';
@@ -814,6 +838,12 @@ function playCardIntoSlot(state: GameState, player: PlayerId, handUid: string, s
   } else if (def.id === 'ill-queen-lies') {
     state.players[opp].allCantInterceptThisTurn = true;
     addLog(state, `[ราชินีแห่งคำลวง] ยูนิตศัตรูทุกตัวรับแทนไม่ได้ในเทิร์นนี้!`);
+  } else if (def.id === 'ill-tragedy-troupe') {
+    if (leaderHasName(p, 'Illusia') && p.leader.excarded) {
+      drawCards(state, player, 1);
+      addLog(state, `[คณะละครโศก] Leader Illusia อยู่ในสภาพ Excard → จั่ว 1 ใบ และ Invoke(1)!`);
+      invokeDamage(state, player, 1);
+    }
   } else if (def.id === 'krov-recruit') {
     if (myUnits.length >= 3) {
       drawCards(state, player, 1);
@@ -1131,7 +1161,7 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
       }
 
       applyCounterStrike();
-      state.combat = null;
+      finishCombat(state);
       return;
     }
 
@@ -1140,7 +1170,7 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
       destroyBoardCard(state, c.targetOwner, interceptSlot);
       addLog(state, `💥 ${intDef.name} ตาย แต่กันพลังได้พอดี (${power} = ${intHp}) — ไม่ทะลุเข้า Leader!`);
       applyCounterStrike();
-      state.combat = null;
+      finishCombat(state);
       return;
     }
 
@@ -1167,7 +1197,7 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
   // Target is a board unit or domain
   const targetInst = defender.board[c.targetSlot];
   if (!targetInst) {
-    state.combat = null;
+    finishCombat(state);
     return;
   }
   const targetDef = getCardDef(targetInst.defId);
@@ -1175,7 +1205,7 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
   if (isDomainCard(targetInst)) {
     destroyBoardCard(state, c.targetOwner, c.targetSlot);
     addLog(state, `💥 Domain "${targetDef.name}" ถูกโจมตีพังทันที!`);
-    state.combat = null;
+    finishCombat(state);
     return;
   }
 
@@ -1187,12 +1217,46 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
     targetInst.damageTaken += power;
     addLog(state, `⚔ ${targetDef.name} รับดาเมจ ${power} (เหลือเลือด ${targetHp - power})`);
   }
+  finishCombat(state);
+}
+
+function finishCombat(state: GameState): void {
+  const c = state.combat;
   state.combat = null;
+  if (!c || state.winner !== null) return;
+
+  // End-of-Synchronize-attack trigger: Aida นักรบผู้ว่องไว
+  if (c.syncSlot) {
+    const atkP = state.players[c.attackerOwner];
+    const syncInst = atkP.board[c.syncSlot];
+    if (syncInst?.defId === 'krov-aida' && leaderHasName(atkP, 'Krov Lans') && atkP.leader.excarded) {
+      const oppId = opponentOf(c.attackerOwner);
+      const oppP = state.players[oppId];
+      const oppBoardSlots = ALL_SLOTS.filter((s) => oppP.board[s] !== null);
+      if (oppBoardSlots.length === 0) {
+        drawCards(state, c.attackerOwner, 1);
+        addLog(state, `[Aida นักรบผู้ว่องไว] ไม่มี Unit/Domain คู่ต่อสู้บนสนาม → จั่วการ์ด 1 ใบ!`);
+      } else if (oppBoardSlots.length === 1) {
+        const s = oppBoardSlots[0];
+        const tName = getCardDef(oppP.board[s]!.defId).name;
+        destroyBoardCard(state, oppId, s);
+        addLog(state, `[Aida นักรบผู้ว่องไว] ทำลาย "${tName}" บนสนามคู่ต่อสู้!`);
+      } else {
+        state.pendingChoice = {
+          type: 'choose_unit',
+          actor: c.attackerOwner,
+          prompt: '[Aida นักรบผู้ว่องไว] เลือกทำลาย Unit/Domain ของคู่ต่อสู้ 1 ใบบนสนาม',
+          targets: oppBoardSlots.map((s) => ({ owner: oppId, slot: s })),
+          effectKey: 'aida_destroy',
+        };
+      }
+    }
+  }
 }
 
 function performDamageChecks(state: GameState, targetOwner: PlayerId, remaining: number): void {
   if (remaining <= 0 || state.winner !== null) {
-    state.combat = null;
+    finishCombat(state);
     return;
   }
   const p = state.players[targetOwner];
@@ -1392,6 +1456,10 @@ export function resolvePendingChoice(
       case 'krov_ex_stand':
         targetInst.rested = false;
         addLog(state, `[แตรศึก] ${tName} ตั้งขึ้นพร้อมลุยต่อ!`);
+        break;
+      case 'aida_destroy':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[Aida นักรบผู้ว่องไว] ทำลาย "${tName}" บนสนามคู่ต่อสู้!`);
         break;
     }
     return;

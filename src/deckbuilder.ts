@@ -22,7 +22,7 @@ import { factorIcon, uiIcon } from './icons';
 import { playSfx } from './sfx';
 
 export type DeckSortKey = 'cost-asc' | 'cost-desc' | 'soul-desc' | 'power-desc' | 'hp-desc' | 'name-asc';
-export type DeckEffectFilter = 'all' | 'quick' | 'sb' | 'draw' | 'destroy' | 'buff' | 'intercept' | 'counter';
+export type DeckEffectFilter = 'all' | 'quick' | 'sb' | 'invoke' | 'draw' | 'destroy' | 'buff' | 'intercept' | 'counter';
 
 export interface DeckFilterState {
   search: string;
@@ -94,6 +94,8 @@ function matchesEffectFilter(def: CardDef, eff: DeckEffectFilter): boolean {
       return def.kind === 'quick' || txt.includes('quick');
     case 'sb':
       return txt.includes('sb(') || txt.includes('soulbreak') || def.triggerType === 'Haunted';
+    case 'invoke':
+      return def.keywords?.includes('invoke') === true || txt.includes('invoke');
     case 'draw':
       return txt.includes('จั่ว');
     case 'destroy':
@@ -235,6 +237,7 @@ function renderHoverPreview(defId: string | null): string {
     tags.push(def.kind === 'quick' ? 'เวท Quick' : def.kind === 'domain' ? 'Domain' : 'เวทปกติ');
   }
   if (def.keywords?.includes('counter')) tags.push('สวนกลับ');
+  if (def.keywords?.includes('invoke')) tags.push('Invoke');
 
   return `
     <div class="db-preview-art" style="border-color:${def.accentColor};">${artHtml}</div>
@@ -345,6 +348,7 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
                 ['all', 'ทั้งหมด'],
                 ['quick', 'Quick'],
                 ['sb', 'SB'],
+                ['invoke', 'Invoke'],
                 ['draw', 'จั่ว'],
                 ['destroy', 'ทำลาย'],
                 ['buff', 'บัฟ/ดีบัฟ'],

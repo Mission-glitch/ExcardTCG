@@ -237,6 +237,20 @@ export const CARD_DEFS: Record<string, CardDef> = {
     text: 'เมื่อลงสนาม: ยูนิตศัตรูทุกตัวรับแทนไม่ได้ในเทิร์นนี้',
     accentColor: '#7e22ce',
   },
+  'ill-tragedy-troupe': {
+    id: 'ill-tragedy-troupe',
+    name: 'คณะละครโศก',
+    factor: 'Hex',
+    kind: 'unit',
+    cost: 6,
+    soul: 0,
+    power: 7,
+    hp: 5,
+    bp: 1,
+    keywords: ['invoke'],
+    text: 'เมื่อลงสนาม: หาก Leader มีคำว่า "Illusia" ในชื่อ และอยู่ในสภาพ Excard → จั่วการ์ด 1 ใบ และ Invoke(1) (หงายการ์ดที่คว่ำในโซนดาเมจ 1 ใบ)',
+    accentColor: '#a21caf',
+  },
 
   // ===== ILLUSIA SPELLS & DOMAIN =====
   'ill-whisper': {
@@ -455,6 +469,19 @@ export const CARD_DEFS: Record<string, CardDef> = {
     bp: 2,
     text: 'เมื่อลงสนาม: ยูนิตคอสต่ำกว่า 4 ของเราทุกตัวพลัง +1 จนจบเทิร์น',
     accentColor: '#059669',
+  },
+  'krov-aida': {
+    id: 'krov-aida',
+    name: 'Aida นักรบผู้ว่องไว',
+    factor: 'Resonance',
+    kind: 'unit',
+    cost: 2,
+    soul: 2,
+    power: 2,
+    hp: 2,
+    bp: 1,
+    text: 'เมื่อจบการโจมตีที่ตัวเอง Synchronize: หาก Leader มีคำว่า "Krov Lans" ในชื่อ และอยู่ในสภาพ Excard → ทำลาย Unit/Domain ของคู่ต่อสู้ 1 ใบบนสนาม (หากไม่มีให้จั่วการ์ด 1 ใบ)',
+    accentColor: '#eab308',
   },
 
   // ===== KROV LANS SPELLS & DOMAIN =====

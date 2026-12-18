@@ -516,4 +516,82 @@ describe('Excard automated rules engine', () => {
     advancePhase(state); // -> Turn 3 P0 Showdown
     expect(getCurrentHp(state, 0, 'front0')).toBe(2);
   });
+
+  it('คณะละครโศก (ill-tragedy-troupe): draws 1 and Invoke(1) when Leader Illusia is Excarded', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 88);
+    const p0 = state.players[0];
+    p0.soulPool = 6;
+    p0.leader.excarded = true;
+    // Put 1 face-down (used SB) card in damage zone
+    const dmgCard = p0.deck.shift()!;
+    dmgCard.faceDown = true;
+    p0.damage.push(dmgCard);
+
+    const handBefore = p0.hand.length;
+    p0.hand.push({
+      uid: 'troupe_1',
+      defId: 'ill-tragedy-troupe',
+      owner: 0,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    playCardFromHand(state, 0, 'troupe_1');
+    resolvePendingChoice(state, { slot: 'front0' });
+
+    expect(p0.board.front0?.defId).toBe('ill-tragedy-troupe');
+    expect(p0.hand.length).toBe(handBefore + 1); // drew 1!
+    expect(p0.damage[0].faceDown).toBe(false); // Invoke(1) flipped face-down damage back up!
+  });
+
+  it('Aida นักรบผู้ว่องไว (krov-aida): destroys enemy unit/domain or draws 1 after Synchronize when Krov Lans is Excarded', () => {
+    const state = createGame(KROV_DECK, ILLUSIA_DECK, 99);
+    const p0 = state.players[0]; // Krov Lans
+    const p1 = state.players[1]; // Illusia
+    p0.leader.excarded = true;
+
+    const mk = (uid: string, defId: string, owner: 0 | 1) => ({
+      uid,
+      defId,
+      owner,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    p0.board.front0 = mk('k_front', 'krov-spearman', 0);
+    p0.board.back0 = mk('k_aida', 'krov-aida', 0);
+    p1.board.back1 = mk('e_dom', 'ill-tower', 1); // enemy Domain on board!
+    // Ensure deterministic non-trigger cards on top of p1.deck for clean damage checks
+    p1.deck.unshift(mk('d1', 'ill-apprentice', 1), mk('d2', 'ill-apprentice', 1));
+
+    advancePhase(state); // Battle
+    declareAttack(state, 0, 'front0', 'leader', true); // Synchronize with Aida!
+    resolveCombat(state, null);
+
+    // Enemy had 1 card (Domain ill-tower) -> Aida destroyed it automatically!
+    expect(p1.board.back1).toBeNull();
+    expect(p1.graveyard.some((c) => c.uid === 'e_dom')).toBe(true);
+
+    // Second test: no enemy cards on board -> Aida draws 1 card!
+    p0.board.front0!.rested = false;
+    p0.board.back0!.rested = false;
+    const handBefore = p0.hand.length;
+    declareAttack(state, 0, 'front0', 'leader', true);
+    resolveCombat(state, null);
+    expect(p0.hand.length).toBe(handBefore + 1);
+  });
 });
