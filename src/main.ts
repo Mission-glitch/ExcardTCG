@@ -268,6 +268,10 @@ function scheduleBotTurnIfNeeded(): void {
     if (screen !== 'game' || (mode !== 'bot' && mode !== 'tutorial') || state.winner !== null) return;
     const action = chooseBotAction(state, 1, diff);
     if (!action) return;
+    // In Tutorial Mode (before completion), Tutor Bot always attacks Player's Leader so player gets to practice Intercept!
+    if (mode === 'tutorial' && !tutorialCompleted && action.type === 'attack') {
+      action.targetSlot = 'leader';
+    }
     const prev = structuredClone(state);
     const res = applyAction(state, action, 1, { trusted: true });
     if (!res.ok) return;
@@ -2864,7 +2868,14 @@ function syncTutorialSpotlight(): void {
   }
 
   // Spotlight every interactive target for the current step
-  const targets = document.querySelectorAll<HTMLElement>(step.focusSelector);
+  let selector = step.focusSelector;
+  if (state.phase === 'Battle' && state.activePlayer === 0 && state.combat === null && state.pendingChoice === null) {
+    selector =
+      selectedAttacker === null
+        ? '.slot.highlight-attack'
+        : '[data-slot-id="1:leader"], .action-banner';
+  }
+  const targets = document.querySelectorAll<HTMLElement>(selector);
   targets.forEach((el) => {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {

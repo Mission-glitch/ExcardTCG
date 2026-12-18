@@ -1,6 +1,12 @@
 // Deterministic (Fixed-RNG) Hand-Holding Interactive Tutorial Mode for Excard
 import { ILLUSIA_DECK, KROV_DECK } from './cards';
-import { canActivateExcard, createGame, getUnitSlots } from './engine';
+import {
+  canActivateExcard,
+  canPlayCardNow,
+  createGame,
+  getUnitSlots,
+  getValidInterceptors,
+} from './engine';
 import { CardInstance, FRONT_SLOTS, GameState, getBackSlotForFront, PlayerState } from './types';
 
 export interface TutorialStepInfo {
@@ -125,19 +131,60 @@ export function getTutorialStep(state: GameState, alreadyCompleted = false): Tut
     };
   }
 
-  // ===== OPPONENT'S TURN: DEFENSE & TRIGGER LESSONS =====
+  // ===== OPPONENT'S TURN: GUIDED DEFENSE & TRIGGER LESSONS =====
   if (state.combat !== null && state.combat.targetOwner === 0) {
+    const targetingLeader = state.combat.targetSlot === 'leader';
+    const validInterceptors = targetingLeader ? getValidInterceptors(state) : [];
+    const shieldCard = p0.hand.find((c) => c.defId === 'krov-raise-shield');
+    const canCastShieldNow = shieldCard ? canPlayCardNow(state, 0, shieldCard) : false;
+
+    // 1. If we can cast Quick spell "ตั้งโล่!" right now (have Soul >= 1 and a unit on board)
+    if (canCastShieldNow && getUnitSlots(p0).length > 0) {
+      return {
+        step: 6,
+        total,
+        topic: 'การป้องกันด้วยเวท Quick',
+        title: 'คลิกเวท Quick "ตั้งโล่!" บนมือเพื่อเพิ่มเลือด +3!',
+        instruction:
+          'คลิกการ์ดเวท Quick "ตั้งโล่!" (คอส 1) ที่สว่างอยู่ด้านล่าง เพื่อเพิ่มเลือดให้ยูนิตแถวหน้าของเรา +3 ก่อนตั้งรับ!',
+        deepExplain:
+          'เวท Quick สามารถร่ายแทรกได้แม้ในเฟส Battle และในเทิร์นคู่แข่งตอนที่ถูกโจมตี!',
+        tip: 'ใช้เวท Quick บัฟเลือดก่อนรับแทน จะช่วยให้ยูนิตเรารอดชีวิตได้',
+        focusSelector: '[data-hand-def="krov-raise-shield"]',
+      };
+    }
+
+    // 2. If Leader is targeted and we have a valid front-row interceptor -> guide to click that exact unit!
+    if (targetingLeader && validInterceptors.length > 0) {
+      const pickSlot = validInterceptors[0];
+      return {
+        step: 6,
+        total,
+        topic: 'การป้องกัน (Intercept รับแทน)',
+        title: 'คลิกยูนิตแถวหน้าสีฟ้าเพื่อ "รับแทน (Intercept)"!',
+        instruction:
+          'คู่ฝึกกำลังโจมตี Leader ของเรา! คลิกยูนิตแถวหน้าที่สว่างสีฟ้า (มีไอคอนโล่) เพื่อเข้ามารับการโจมตีแทน Leader!',
+        deepExplain:
+          'กฎรับแทน: ถ้าพลังตี < เลือด ยูนิตจะรอด · พลังตี = เลือด ตายแต่กันพอดีไม่ทะลุ · พลังตี > เลือด ทะลุเข้า Leader ตาม BP! (รับแทนได้ไม่จำกัดครั้งจนกว่าจะตาย)',
+        tip: 'เลือดที่ลดไปของยูนิตทุกตัวฝั่งเราจะฟื้นเต็มอัตโนมัติเมื่อเข้า Beginning Phase เทิร์นถัดไปของเรา',
+        focusSelector: `[data-slot-id="0:${pickSlot}"]`,
+      };
+    }
+
+    // 3. Otherwise (unit targeted directly or no interceptor left) -> guide to click confirm button ONLY!
     return {
       step: 6,
       total,
-      topic: 'การป้องกัน (Intercept & เวท Quick)',
-      title: 'คู่ฝึกกำลังโจมตี! ลองเลือกวิธีป้องกันดู',
-      instruction:
-        'คลิกยูนิตแถวหน้าสีฟ้า (ที่มีไอคอนโล่) เพื่อ "รับแทน (Intercept)" หรือใช้เวท Quick "ตั้งโล่!" บนมือ (+เลือด 3) ก่อนรับแทน — หรือกด "ไม่รับแทน" เพื่อดู Trigger จากดาเมจเช็ค!',
-      deepExplain:
-        'กฎรับแทน: ถ้าพลังตี < เลือด ยูนิตจะรอด · พลังตี = เลือด ตายแต่กันพอดีไม่ทะลุ · พลังตี > เลือด จะทะลุเข้า Leader ตาม BP! (ยูนิตที่ตีไปแล้วก็รับแทนได้ไม่จำกัดครั้งจนกว่าจะตาย)',
-      tip: 'เลือดที่ลดไปของยูนิตทุกตัวฝั่งเราจะฟื้นเต็มอัตโนมัติใน Beginning Phase เทิร์นถัดไปของเรา!',
-      focusSelector: '.slot.highlight-intercept, [data-hand-def="krov-raise-shield"], .action-banner',
+      topic: targetingLeader ? 'ดาเมจเช็ค & Trigger' : 'รับการโจมตี',
+      title: targetingLeader ? 'กดปุ่ม "ไม่รับแทน" เพื่อดูดาเมจเช็ค!' : 'กดปุ่ม "ยืนยันรับการโจมตี" ด้านบน!',
+      instruction: targetingLeader
+        ? 'กดปุ่มสีแดง "ไม่รับแทน (ปล่อยเข้า Leader)" ด้านบน เพื่อเปิดดาเมจเช็คและดูการทำงานของ Trigger!'
+        : 'คู่ฝึกโจมตีเข้ายูนิตของเราโดยตรง (รับแทนไม่ได้) — กดปุ่มสีแดง "ยืนยันรับการโจมตี" ด้านบนได้เลย!',
+      deepExplain: targetingLeader
+        ? 'เมื่อ Leader โดนตีเข้า จะเปิดการ์ดหัวกองวางในโซนดาเมจเท่ากับค่า BP ของผู้โจมตี (ครบ 10 ใบ = แพ้) ถ้าเจอ Trigger จะทำงานทันที!'
+        : 'ยูนิตที่ถูกโจมตีโดยตรงจะรับดาเมจตามพลังโจมตีของผู้บุก ถ้าพลัง ≥ เลือด จะถูกทำลายลงสุสาน',
+      tip: 'คลิกที่ปุ่มสีแดงด้านบนที่สว่างอยู่ได้เลย',
+      focusSelector: '[data-action="resolve-no-intercept"]',
     };
   }
 
@@ -390,19 +437,19 @@ export function getTutorialStep(state: GameState, alreadyCompleted = false): Tut
 
   // ===== BATTLE PHASE =====
   if (state.phase === 'Battle') {
-    const canAnyAttack = myFrontUnits.some((s) => !p0.board[s]?.rested);
-    if (canAnyAttack) {
+    const readyFront = myFrontUnits.find((s) => !p0.board[s]?.rested);
+    if (readyFront) {
       return {
         step: 5,
         total,
         topic: 'การโจมตี & Synchronize',
         title: 'คลิกยูนิตแถวหน้าสีทอง → เลือกตี Leader ฝั่งตรงข้าม!',
         instruction:
-          'คลิกยูนิตแถวหน้าที่มีไอคอนดาบสีทอง → ด้านบนจะมีปุ่มเลือก "โจมตี + Synchronize" หรือ "โจมตีเดี่ยว" → จากนั้นคลิกที่ Leader Illusia (กรอบแดง) เพื่อโจมตี!',
+          'คลิกยูนิตแถวหน้าที่สว่างสีทอง → ด้านบนจะมีปุ่มเลือก "โจมตี + Synchronize" หรือ "โจมตีเดี่ยว" → จากนั้นคลิกที่ Leader Illusia (กรอบแดง) เพื่อโจมตี!',
         deepExplain:
           'เมื่อโจมตีเข้า Leader จะเกิด "ดาเมจเช็ค" เท่ากับค่า BP ของตัวโจมตี (Synchronize บวกเฉพาะพลังโจมตี ไม่บวก BP ของตัวหลัง!)',
         tip: 'ตัวที่โจมตีแล้วจะหรี่แสงลง (โจมตีได้ 1 ครั้ง/เทิร์น) และจะกลับมามีแสงอีกครั้งใน Awakening Phase เทิร์นถัดไป',
-        focusSelector: '.slot.highlight-attack, .slot.selected-attacker, .slot.highlight-target, .action-banner',
+        focusSelector: '.slot.highlight-target, .slot.selected-attacker, .action-banner',
       };
     }
     return {
@@ -436,16 +483,33 @@ export function getTutorialStep(state: GameState, alreadyCompleted = false): Tut
   }
 
   // Step 8: Explain Falsion + summon 4th unit to unlock Excard!
+  const playableUnit = p0.hand.find((c) => canPlayCardNow(state, 0, c) && c.defId !== 'krov-raise-shield');
+  if (playableUnit) {
+    return {
+      step: 8,
+      total,
+      topic: 'ระบบ Falsion & ปลดล็อก Excard',
+      title: `ขั้นที่ 8: คลิกการ์ดที่สว่างเพื่อลงยูนิตให้ครบ 4 ตัว (${myUnits.length}/4)!`,
+      instruction:
+        'คลิกการ์ดยูนิตที่สว่างอยู่ด้านล่างเพื่อลงสนามให้ครบ 4 ตัว แล้วปุ่ม EXCARD จะปลดล็อกทันที!',
+      deepExplain:
+        'ระบบ Falsion (ช่องเลข 6 สีส้มในโซนดาเมจ): เมื่อเราโดนดาเมจถึง 6 ใบขึ้นไป จะเข้าสู่โหมด "Falsion" อัตโนมัติ ทำให้เฟส Draw จั่วเพิ่มเป็น 2 ใบทุกเทิร์น (ไม่หมดมือในเลทเกม!)',
+      tip: 'พอลงยูนิตคอสต่ำกว่า 4 ครบ 4 ตัวเมื่อไหร่ ปุ่มสีทอง EXCARD จะเด้งขึ้นบนตัว Leader ทันที!',
+      focusSelector: `[data-hand-uid="${playableUnit.uid}"]`,
+    };
+  }
+
+  const discardCandidate = p0.hand.find((c) => c.defId === 'krov-raise-shield') ?? p0.hand[0];
   return {
     step: 8,
     total,
-    topic: 'ระบบ Falsion & ปลดล็อก Excard',
-    title: `ขั้นที่ 8: ลงยูนิตให้ครบ 4 ตัว (ตอนนี้ ${myUnits.length}/4 ตัว)!`,
+    topic: 'ระบบ Falsion & หา Soul ลงยูนิตตัวที่ 4',
+    title: `ขั้นที่ 8: หา Soul เพิ่มเพื่อลงยูนิตตัวที่ 4 (${myUnits.length}/4)!`,
     instruction:
-      'ลงยูนิตจากมือ (เช่น "ทหารใหม่ผู้กล้า" คอส 1 — ลงตอนมียูนิต 3 ตัวจะได้จั่วฟรี 1 ใบ!) ให้ครบ 4 ตัวบนสนามเพื่อปลดล็อก Excard — ถ้า Soul ไม่พอ กดทิ้งการ์ดบนมือ หรือคลิกการ์ดหงายในโซนดาเมจได้เลย!',
+      'Soul ในพูลยังไม่พอลงยูนิต — กดปุ่ม "+Soul" มุมขวาล่างของการ์ดที่สว่างอยู่ (หรือคลิกการ์ดหงายในโซนดาเมจ) เพื่อรับ Soul แล้วลงยูนิตให้ครบ 4 ตัว!',
     deepExplain:
-      'ระบบ Falsion (ช่องเลข 6 สีส้มในโซนดาเมจ): เมื่อเราโดนดาเมจถึง 6 ใบขึ้นไป จะเข้าสู่โหมด "Falsion" อัตโนมัติ ทำให้เฟส Draw จั่วเพิ่มเป็น 2 ใบทุกเทิร์น (ไม่หมดมือในเลทเกม!) และเปิดเงื่อนไขการ์ดสาย Havoc ด้วย!',
+      'ระบบ Falsion (ช่องเลข 6 สีส้มในโซนดาเมจ): เมื่อเราโดนดาเมจถึง 6 ใบขึ้นไป จะเข้าสู่โหมด "Falsion" อัตโนมัติ ทำให้เฟส Draw จั่วเพิ่มเป็น 2 ใบทุกเทิร์น!',
     tip: 'พอลงยูนิตคอสต่ำกว่า 4 ครบ 4 ตัวเมื่อไหร่ ปุ่มสีทอง EXCARD จะเด้งขึ้นบนตัว Leader ทันที!',
-    focusSelector: '.my-hand-bar .hand-card, .damage-grid',
+    focusSelector: discardCandidate ? `[data-hand-uid="${discardCandidate.uid}"]` : '.my-hand-bar',
   };
 }
