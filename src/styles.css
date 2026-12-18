@@ -14,6 +14,7 @@
   --hp-green: #16a34a;
   --text-main: #f1f5ff;
   --text-muted: #9aa8cc;
+  --gold-rim: linear-gradient(165deg, #fff3c9 0%, #e0b458 42%, #8f6422 78%, #d9b063 100%);
 }
 
 * {
@@ -133,8 +134,8 @@ body {
   border-radius: 4px;
   font-size: 10px;
   font-weight: 700;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(9, 13, 30, 0.86);
+  border: 1px solid rgba(240, 201, 110, 0.5);
 }
 
 .portrait-badge.ex {
@@ -462,20 +463,6 @@ body {
 .slot.highlight-intercept .card-mini.rested {
   filter: brightness(1.04) saturate(1.08);
   border-color: #7dd3fc;
-}
-
-.slot.highlight-intercept::after {
-  content: '▼';
-  position: absolute;
-  top: -11px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  font-size: 13px;
-  color: #38bdf8;
-  text-shadow: 0 0 10px #0284c7, 0 2px 4px #000;
-  pointer-events: none;
-  animation: ddReadyBob 1.1s ease-in-out infinite;
 }
 
 .slot.selected-attacker {
@@ -1412,23 +1399,41 @@ body {
   border-color: rgba(148, 163, 184, 0.32);
 }
 
-.ready-attack-badge {
+.ready-attack-badge,
+.ready-intercept-badge,
+.ready-skill-target-badge {
   position: absolute;
   right: 4px;
-  bottom: 20px;
+  bottom: 21px;
   z-index: 6;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #facc15, #f59e0b);
-  color: #1e1b4b;
-  border: 1.5px solid #fef9c3;
-  box-shadow: 0 0 12px rgba(250, 204, 21, 0.95), 0 2px 6px rgba(0, 0, 0, 0.75);
   pointer-events: none;
+}
+
+.ready-attack-badge {
+  background: radial-gradient(circle at 50% 25%, #fff0a8, #f2b02e 60%, #c67c12);
+  color: #2a1604;
+  border: 1.5px solid #fff6cf;
   animation: readySwordPulse 1.3s ease-in-out infinite;
+}
+
+.ready-intercept-badge {
+  background: radial-gradient(circle at 50% 25%, #8fdcff, #1f8fd1 60%, #0c5f98);
+  color: #ffffff;
+  border: 1.5px solid #d6f1ff;
+  animation: readyShieldPulse 1.2s ease-in-out infinite;
+}
+
+.ready-skill-target-badge {
+  background: radial-gradient(circle at 50% 25%, #b5f7c8, #35b566 60%, #17793e);
+  color: #04230f;
+  border: 1.5px solid #e3fdea;
+  animation: readyTargetPulse 1.1s ease-in-out infinite;
 }
 
 @keyframes readySwordPulse {
@@ -1440,44 +1445,6 @@ body {
     transform: scale(1.1);
     box-shadow: 0 0 18px rgba(254, 240, 138, 1), 0 2px 8px rgba(0, 0, 0, 0.85);
   }
-}
-
-.ready-intercept-badge {
-  position: absolute;
-  right: 4px;
-  bottom: 20px;
-  z-index: 6;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #38bdf8, #0284c7);
-  color: #f0f9ff;
-  border: 1.5px solid #bae6fd;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.95), 0 2px 6px rgba(0, 0, 0, 0.75);
-  pointer-events: none;
-  animation: readyShieldPulse 1.2s ease-in-out infinite;
-}
-
-.ready-skill-target-badge {
-  position: absolute;
-  right: 4px;
-  bottom: 20px;
-  z-index: 6;
-  width: 23px;
-  height: 23px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #4ade80, #16a34a);
-  color: #052e16;
-  border: 1.5px solid #dcfce7;
-  box-shadow: 0 0 16px rgba(74, 222, 128, 1), 0 2px 6px rgba(0, 0, 0, 0.8);
-  pointer-events: none;
-  animation: readyTargetPulse 1.1s ease-in-out infinite;
 }
 
 @keyframes readyTargetPulse {
@@ -1501,20 +1468,6 @@ body {
   box-shadow: 0 0 24px rgba(74, 222, 128, 0.95), inset 0 0 18px rgba(74, 222, 128, 0.38);
   transform: scale(1.03);
   z-index: 5;
-}
-
-.tabletop-mat.choosing-target .slot.highlight-valid::after {
-  content: '▼';
-  position: absolute;
-  top: -12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  font-size: 14px;
-  color: #4ade80;
-  text-shadow: 0 0 10px #16a34a, 0 2px 4px #000;
-  pointer-events: none;
-  animation: ddReadyBob 1.05s ease-in-out infinite;
 }
 
 .dmg-chip.sb-cost-pick {
@@ -1557,34 +1510,64 @@ body {
   gap: 2px;
 }
 
-.stat-hex-power {
-  background: var(--power-red);
-  border: 1.5px solid var(--gold);
-  border-radius: 5px;
-  padding: 1px 6px;
-  font-size: 12px;
-  font-weight: 800;
+/*
+ * Stat badges: a gold-rimmed plate cut to a shape. Power is a pointed hex, HP a shield, BP a chamfered tag.
+ * The element itself is the gold rim and ::before is the coloured face, because clip-path would cut off a border.
+ */
+.stat-hex-power,
+.stat-shield-hp,
+.stat-bp {
+  position: relative;
+  isolation: isolate;
+  flex-shrink: 0;
+  min-height: 19px;
+  padding: 0 6px;
+  background: var(--gold-rim);
+  clip-path: var(--plate);
   color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.stat-hex-power::before,
+.stat-shield-hp::before,
+.stat-bp::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  background: var(--face);
+  clip-path: var(--plate);
+}
+
+.stat-hex-power {
+  --plate: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%);
+  --face: linear-gradient(180deg, #e8384f 0%, #a3122f 55%, #7d0c25 100%);
+  padding: 0 8px;
 }
 
 .stat-shield-hp {
-  background: var(--hp-green);
-  border: 1.5px solid var(--gold);
-  border-radius: 5px 5px 9px 9px;
-  padding: 1px 6px;
-  font-size: 12px;
-  font-weight: 800;
-  color: #fff;
+  --plate: polygon(0 0, 100% 0, 100% 62%, calc(100% - 7px) 100%, 7px 100%, 0 62%);
+  --face: linear-gradient(180deg, #22a565 0%, #0f7546 55%, #0a5735 100%);
+  padding: 0 7px;
 }
 
 .stat-bp {
-  background: #0f172a;
-  border: 1px solid var(--gold);
-  border-radius: 4px;
-  padding: 1px 5px;
-  font-size: 11px;
-  font-weight: 700;
+  --plate: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  --face: linear-gradient(180deg, #1c2545 0%, #0a0f22 100%);
   color: var(--gold-bright);
+  font-size: 11px;
+  letter-spacing: 0.3px;
+}
+
+.stat-bp small {
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.72;
 }
 
 .card-mini-name {
@@ -1686,11 +1669,16 @@ body {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 1.5px solid var(--gold);
-  background: radial-gradient(circle, #1e293b, #0f172a);
-  color: var(--gold-bright);
-  font-size: 12px;
+  border: 1.5px solid transparent;
+  background:
+  radial-gradient(circle at 50% 28%, #35509c 0%, #172350 55%, #0a1029 100%) padding-box,
+  var(--gold-rim) border-box;
+  box-shadow: inset 0 0 0 1px rgba(255, 234, 159, 0.22), 0 1px 3px rgba(0, 0, 0, 0.6);
+  color: #fff8dc;
+  font-size: 13px;
   font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1699,19 +1687,50 @@ body {
 
 .hc-soul-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1px;
-  padding: 1px 4px;
-  border: 1px solid rgba(228, 192, 122, 0.55);
-  border-radius: 4px;
-  background: rgba(15, 23, 42, 0.75);
-  font-size: 8px;
+  gap: 0;
+  width: 21px;
+  flex-shrink: 0;
+  margin-right: auto;
+  font-size: 10px;
   color: var(--soul-blue);
+}
+
+/* The gem is slim inside its square box: trim the empty sides so three fit in a row, six in two rows */
+.hc-soul-bar .ui-icon {
+  width: 7px;
+}
+
+.hc-soul-bar .ui-icon svg {
+  width: 11px;
+  flex-shrink: 0;
+}
+
+.soul-none {
+  padding-left: 3px;
+  color: var(--text-muted);
+  opacity: 0.6;
 }
 
 .hc-stats {
   display: flex;
   gap: 2px;
+}
+
+.hc-stats .stat-hex-power,
+.hc-stats .stat-shield-hp,
+.vc-stats .stat-hex-power,
+.vc-stats .stat-shield-hp {
+  min-width: 22px;
+  padding: 0 5px;
+}
+
+.hc-stats .stat-bp,
+.vc-stats .stat-bp {
+  padding: 0 4px;
+  font-size: 9px;
+  letter-spacing: 0;
 }
 
 .hc-art {
@@ -2951,12 +2970,6 @@ body {
   box-shadow: 0 0 24px rgba(56, 189, 248, 0.85), inset 0 0 18px rgba(56, 189, 248, 0.45);
 }
 
-.vfx-cardback-sigil {
-  font-size: 26px;
-  color: #7dd3fc;
-  text-shadow: 0 0 14px #38bdf8;
-}
-
 .vfx-cardback-label {
   font-family: 'Cinzel', serif;
   font-size: 9px;
@@ -3377,11 +3390,6 @@ body {
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 26px rgba(56, 189, 248, 0.45);
 }
 
-.mode-icon {
-  font-size: 32px;
-  line-height: 1;
-}
-
 .mode-name {
   font-size: 19px;
   font-weight: 800;
@@ -3703,12 +3711,6 @@ body {
   gap: 2px;
 }
 
-.card-back-sigil {
-  font-size: 20px;
-  color: #7dd3fc;
-  text-shadow: 0 0 10px #38bdf8;
-}
-
 .card-back-brand {
   font-family: 'Cinzel', serif;
   font-size: 7.5px;
@@ -3845,9 +3847,9 @@ body {
 }
 
 .phase-pill-gem {
-  color: var(--neon-cyan);
-  font-size: 10px;
-  text-shadow: 0 0 8px var(--neon-cyan);
+  display: inline-flex;
+  align-items: center;
+  color: #8fe3ff;
 }
 
 /* 2. Glowing Holographic Magic-Circle Slots */
@@ -3869,55 +3871,41 @@ body {
 
 .slot-crest {
   position: absolute;
-  width: 66px;
-  height: 66px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 74px;
+  height: 74px;
   pointer-events: none;
-  opacity: 0.85;
+  opacity: 0.42;
+  transition: opacity 0.2s ease, color 0.2s ease;
 }
 
-.slot-crest-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2.5px solid currentColor;
-  box-shadow:
-    0 0 14px currentColor,
-    inset 0 0 12px currentColor;
-}
-
-.slot-crest-ring::before {
-  content: '';
-  position: absolute;
-  inset: 6px;
-  border-radius: 50%;
-  border: 1.5px dashed rgba(255, 255, 255, 0.7);
-}
-
-.slot-crest-ring::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 1px solid currentColor;
-  opacity: 0.45;
-}
-
-.slot-crest-core {
-  font-size: 18px;
-  line-height: 1;
-  color: #ffffff;
-  text-shadow: 0 0 10px currentColor;
+.slot-crest svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .slot-crest.crest-front {
-  color: #fb7185;
+  color: #f0a3a0;
 }
 
 .slot-crest.crest-back {
-  color: #38bdf8;
+  color: #8ec5ee;
+}
+
+/* The emblem wakes up in the colour of the slot's highlight */
+.slot.highlight-valid .slot-crest {
+  color: #86efac;
+  opacity: 0.95;
+}
+
+.slot.highlight-overwrite .slot-crest {
+  color: #fcd34d;
+  opacity: 0.95;
+}
+
+.slot.highlight-target .slot-crest {
+  color: #fca5a5;
+  opacity: 0.95;
 }
 
 .slot-label {
@@ -3945,18 +3933,33 @@ body {
   box-shadow: 0 0 20px rgba(250, 204, 21, 0.9), inset 0 0 16px rgba(250, 204, 21, 0.35);
 }
 
+.slot.highlight-intercept::after,
+.tabletop-mat.choosing-target .slot.highlight-valid::after,
 .slot.highlight-attack:not(.excard-aura)::after {
-  content: '▼';
+  content: '';
   position: absolute;
-  top: -11px;
+  top: -13px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
-  font-size: 13px;
-  color: #fde047;
-  text-shadow: 0 0 10px #f59e0b, 0 2px 4px #000;
+  width: 16px;
+  height: 12px;
+  background: linear-gradient(90deg, var(--pointer) 50%, color-mix(in srgb, var(--pointer) 62%, #0b1024) 50%);
+  clip-path: polygon(0 0, 50% 30%, 100% 0, 50% 100%);
   pointer-events: none;
   animation: ddReadyBob 1.1s ease-in-out infinite;
+}
+
+.slot.highlight-intercept {
+  --pointer: #7dd3fc;
+}
+
+.tabletop-mat.choosing-target .slot.highlight-valid {
+  --pointer: #86efac;
+}
+
+.slot.highlight-attack {
+  --pointer: #fde047;
 }
 
 @keyframes ddReadyBob {
@@ -3990,9 +3993,26 @@ body {
 
 .pile-tag {
   font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.7px;
-  color: #cbd5e1;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  color: #b9c6e4;
+}
+
+.pile-row .pile-tag {
+  gap: 2px;
+}
+
+.deck-pile .pile-tag .ui-icon {
+  color: #8fd6ff;
+}
+
+.grave-pile .pile-tag .ui-icon {
+  color: #cdb0f7;
+}
+
+.exile-pile .pile-tag .ui-icon {
+  color: #f0c96e;
 }
 
 .pile-box .pile-num {
@@ -4017,30 +4037,10 @@ body {
   box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.55);
 }
 
-/* 4. High-Contrast Anime-TCG Stat Badges on Cards */
+/* 4. Card Frame on the Board */
 .card-mini {
   border: 1.5px solid var(--gold);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.75);
-}
-
-.stat-hex-power {
-  background: linear-gradient(180deg, #f43f5e 0%, #9f1239 100%);
-  border: 1.5px solid #fde68a;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
-}
-
-.stat-shield-hp {
-  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
-  border: 1.5px solid #fde68a;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
-}
-
-.stat-bp {
-  background: linear-gradient(180deg, #1e293b 0%, #020617 100%);
-  border: 1px solid var(--gold);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
 }
 
 /* 5. Cyber-Anime Turn/Phase Ribbon & Portraits */
@@ -4641,16 +4641,18 @@ body {
 }
 
 .dmg-slot-empty {
-  background: rgba(15, 23, 42, 0.45);
-  border: 1px dashed rgba(148, 163, 184, 0.25);
-  color: rgba(148, 163, 184, 0.35);
+  background: rgba(10, 14, 32, 0.4);
+  border: 1px solid rgba(148, 163, 184, 0.13);
+  color: rgba(168, 182, 214, 0.38);
   font-size: 10px;
+  font-weight: 600;
 }
 
 .dmg-slot-empty.falsion-mark {
-  border-color: rgba(249, 115, 22, 0.55);
-  color: rgba(251, 146, 60, 0.85);
-  background: rgba(249, 115, 22, 0.08);
+  border-color: rgba(249, 140, 60, 0.4);
+  color: #f3a05c;
+  background: radial-gradient(circle at 50% 50%, rgba(249, 115, 22, 0.16), rgba(249, 115, 22, 0.03) 75%);
+  font-weight: 800;
 }
 
 /* ===== CLICKABLE GRAVEYARD / EXILE PILES & ZONE INSPECTOR MODAL ===== */
@@ -5479,14 +5481,18 @@ body {
 }
 
 .db-tile-cost {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid var(--gold);
-  color: var(--gold-bright);
-  font-size: 10px;
+  border: 1.5px solid transparent;
+  background:
+  radial-gradient(circle at 50% 28%, #35509c 0%, #172350 55%, #0a1029 100%) padding-box,
+  var(--gold-rim) border-box;
+  color: #fff8dc;
+  font-size: 11px;
   font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5616,7 +5622,7 @@ body {
 
 .vc-badge {
   position: absolute;
-  top: 4px;
+  top: 36px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
@@ -5933,41 +5939,56 @@ body {
   justify-content: center;
 }
 
-.hc-soul-bar {
-  gap: 2px;
-}
-
+/* The factor artwork is dark, so small emblems sit on a pale seal to stay readable */
 .hc-banner .factor-crest,
-.vc-banner .factor-crest {
+.vc-banner .factor-crest,
+.dmg-icon .factor-crest,
+.zoom-tag .factor-crest {
   color: #ffffff;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
+  box-sizing: content-box;
+  padding: 1px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #ffffff, #d3dcf2);
+  box-shadow: 0 0 0 1px rgba(8, 12, 30, 0.55);
 }
 
-.slot-crest-core {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 0 8px currentColor);
+.hc-banner .factor-none,
+.vc-banner .factor-none,
+.dmg-icon .factor-none,
+.zoom-tag .factor-none {
+  background: #0d1330;
 }
 
 .mode-icon {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 54px;
   height: 54px;
-  border-radius: 14px;
-  background: radial-gradient(circle, rgba(240, 201, 110, 0.2), rgba(15, 23, 42, 0.75));
-  border: 1.5px solid rgba(240, 201, 110, 0.5);
-  color: var(--gold-bright);
-  filter: drop-shadow(0 0 10px rgba(240, 201, 110, 0.35));
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  background:
+  radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--mode-tint, #f0c96e) 34%, #10162f), #0a0f22 78%) padding-box,
+  var(--gold-rim) border-box;
+  box-shadow: inset 0 0 0 3px rgba(8, 12, 28, 0.7), inset 0 0 0 4px rgba(255, 234, 159, 0.24), 0 4px 12px rgba(0, 0, 0, 0.5);
+  color: #fff1c4;
 }
 
-.mode-card.mode-online .mode-icon {
-  color: #7dd3fc;
-  border-color: rgba(56, 189, 248, 0.55);
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.24), rgba(15, 23, 42, 0.78));
-  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.4));
+.mode-card.mode-online {
+  --mode-tint: #38bdf8;
+}
+
+.mode-card.mode-bot {
+  --mode-tint: #f43f5e;
+}
+
+.mode-card.mode-tutorial {
+  --mode-tint: #22d3a8;
+}
+
+.mode-card.mode-practice {
+  --mode-tint: #a78bfa;
 }
 
 .vfx-fly-icon,
@@ -5995,15 +6016,31 @@ body {
 
 .vfx-cardback-sigil,
 .card-back-sigil {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(240, 201, 110, 0.75);
+  color: #a9e2ff;
 }
 
-.phase-pill-gem {
-  display: inline-flex;
-  align-items: center;
-  color: var(--gold-bright);
+/* Two crossed squares behind the gem make an eight-pointed seal */
+.vfx-cardback-sigil::before,
+.vfx-cardback-sigil::after,
+.card-back-sigil::before,
+.card-back-sigil::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(143, 214, 255, 0.4);
+}
+
+.vfx-cardback-sigil::after,
+.card-back-sigil::after {
+  transform: rotate(45deg);
 }
 
 .portrait-krov {
@@ -6053,8 +6090,12 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .danger-vignette.on,
-  .vfx-shake {
-    animation: none;
+  .vfx-shake,
+  .ready-attack-badge,
+  .ready-intercept-badge,
+  .ready-skill-target-badge,
+  .slot::after {
+    animation: none !important;
   }
 }
 

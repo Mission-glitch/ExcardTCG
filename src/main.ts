@@ -12,7 +12,7 @@ import {
   toggleBgmMute,
 } from './bgm';
 import { cancelFinisher, playFinisher, skipFinisher } from './finisher';
-import { factorIcon, IconName, statusDot, stripLogEmojis, uiIcon } from './icons';
+import { factorIcon, IconName, slotCrest, statusDot, stripLogEmojis, uiIcon } from './icons';
 import {
   animateCardDiscard,
   animateCardDraw,
@@ -1294,8 +1294,8 @@ function escapeHtml(s: string): string {
 }
 
 function renderSoulDiamonds(count: number): string {
-  if (count <= 0) return '<span style="opacity:0.45">0</span>';
-  return uiIcon('soul', 9).repeat(Math.min(count, 6));
+  if (count <= 0) return '<span class="soul-none">0</span>';
+  return uiIcon('soul', 11).repeat(Math.min(count, 6));
 }
 
 function renderPortrait(p: PlayerState, isActive: boolean): string {
@@ -1314,7 +1314,7 @@ function renderPortrait(p: PlayerState, isActive: boolean): string {
     : `<div class="portrait-badge">P${p.id + 1} · ดาเมจ ${p.damage.length}/10</div>`;
 
   const falsionBadge = isFalsion(p)
-    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 6): เฟส Draw จั่วเพิ่ม +1 (เป็น 2 ใบ)">${uiIcon('flame', 11)} FALSION</div>`
+    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 5): เฟส Draw จั่วเพิ่ม +1 (เป็น 2 ใบ)">${uiIcon('flame', 11)} FALSION</div>`
     : '';
 
   return `
@@ -1478,10 +1478,7 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
   }
 
   let inner = `
-    <div class="slot-crest ${isFront ? 'crest-front' : 'crest-back'}" aria-hidden="true">
-      <div class="slot-crest-ring"></div>
-      <div class="slot-crest-core">${isFront ? uiIcon('swords', 20) : uiIcon('spark', 18)}</div>
-    </div>
+    <div class="slot-crest ${isFront ? 'crest-front' : 'crest-back'}" aria-hidden="true">${slotCrest(isFront ? 'front' : 'back')}</div>
     <span class="slot-label">${label}</span>
   `;
   if (inst) {
@@ -1495,7 +1492,7 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
     const topStats = unit
       ? `<div class="card-mini-top">
            <span class="stat-hex-power">${uiIcon('sword', 11)}${pow}</span>
-           <span class="stat-bp">BP${bp}</span>
+           <span class="stat-bp"><small>BP</small>${bp}</span>
            <span class="stat-shield-hp">${uiIcon('heart', 11)}${hp}</span>
          </div>`
       : `<div class="card-mini-top"><span class="stat-bp">Domain</span></div>`;
@@ -1627,8 +1624,8 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
         ${bgHtml}
         <div class="card-mini-top">
-          ${isVera ? `<span class="stat-hex-power">${uiIcon('sword', 11)}${leaderPow}</span>` : `<span class="stat-bp">${ex ? `${uiIcon('crown', 10)} EX` : 'LEADER'}</span>`}
-          <span class="stat-bp">${ex ? `${uiIcon('crown', 10)} ` : ''}BP ${bp}</span>
+          ${isVera ? `<span class="stat-hex-power">${uiIcon('sword', 11)}${leaderPow}</span>` : `<span class="stat-bp">${ex ? `${uiIcon('crown', 11)} EX` : 'LEADER'}</span>`}
+          <span class="stat-bp"><small>BP</small>${bp}</span>
         </div>
         ${leaderReadyAttackBadge}
         <div class="card-mini-name">${escapeHtml(name)}</div>
@@ -1652,12 +1649,12 @@ function renderVisualCard(
   const statsHtml =
     def.kind === 'unit' || def.kind === 'token'
       ? `<div class="vc-stats">
-           <span class="stat-hex-power">${uiIcon('sword', 11)}${def.power ?? 0}</span>
-           <span class="stat-shield-hp">${uiIcon('heart', 11)}${def.hp ?? 0}</span>
-           <span class="stat-bp">BP${def.bp ?? 1}</span>
+           <span class="stat-hex-power">${def.power ?? 0}</span>
+           <span class="stat-shield-hp">${def.hp ?? 0}</span>
+           <span class="stat-bp"><small>BP</small>${def.bp ?? 1}</span>
          </div>`
       : `<div class="vc-stats">
-           <span class="stat-bp">${def.kind === 'quick' ? 'Quick' : def.kind === 'domain' ? 'Domain' : def.kind === 'trigger' ? `Trigger: ${def.triggerType}` : 'เวท'}</span>
+           <span class="stat-bp">${def.kind === 'quick' ? 'Quick' : def.kind === 'domain' ? 'Domain' : def.kind === 'trigger' ? def.triggerType : 'เวท'}</span>
          </div>`;
 
   const actionAttr = opts.action ? `data-action="${opts.action}"` : '';
@@ -1815,7 +1812,7 @@ function renderSideZonesLeft(p: PlayerState): string {
           data-deck-zone="${p.id}"
           ${canEditDeck ? `data-action="inspect-zone" data-player="${p.id}" data-zone="deck" title="คลิกเพื่อดูและจัดเรียงลำดับการ์ดในกอง (โหมดทดลอง)"` : ''}
         >
-          <div class="pile-tag">DECK${canEditDeck ? ` ${uiIcon('eye', 11)}` : ''}</div>
+          <div class="pile-tag">${uiIcon('cards', 11)} DECK</div>
           <div class="pile-num">${p.deck.length}</div>
         </div>
         <div
@@ -1826,7 +1823,7 @@ function renderSideZonesLeft(p: PlayerState): string {
           data-zone="graveyard"
           title="คลิกเพื่อดูการ์ดในสุสาน"
         >
-          <div class="pile-tag">สุสาน ${uiIcon('eye', 11)}</div>
+          <div class="pile-tag">${uiIcon('grave', 11)} สุสาน</div>
           <div class="pile-num">${p.graveyard.length}</div>
         </div>
         <div
@@ -1837,7 +1834,7 @@ function renderSideZonesLeft(p: PlayerState): string {
           data-zone="exile"
           title="คลิกเพื่อดูการ์ดในโซน Exile"
         >
-          <div class="pile-tag">Exile ${uiIcon('eye', 11)}</div>
+          <div class="pile-tag">${uiIcon('exile', 11)} Exile</div>
           <div class="pile-num">${p.exile.length}</div>
         </div>
       </div>
@@ -1885,7 +1882,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
           ${
             c.faceDown
               ? `<span class="dmg-fd-mark">${uiIcon('close', 11)}</span>`
-              : `<span class="dmg-icon">${factorIcon(def.factor, 13)}</span><span class="dmg-soul">${uiIcon('soul', 9)}${soulVal}</span>`
+              : `<span class="dmg-icon">${factorIcon(def.factor, 13)}</span><span class="dmg-soul">${uiIcon('soul', 11)}${soulVal}</span>`
           }
         </div>
       `);
@@ -1893,7 +1890,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
       const isFalsionMark = i === 4;
       slotsHtml.push(`
         <div class="dmg-slot-empty ${isFalsionMark ? 'falsion-mark' : ''}" title="${isFalsionMark ? 'ดาเมจใบที่ 5: เปิดสถานะ Falsion!' : `ช่องดาเมจ ${i + 1}`}">
-          ${isFalsionMark ? `${uiIcon('flame', 10)}5` : i + 1}
+          ${isFalsionMark ? `${uiIcon('flame', 12)}5` : i + 1}
         </div>
       `);
     }
