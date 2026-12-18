@@ -638,4 +638,38 @@ describe('Excard automated rules engine', () => {
     expect(getEffectivePower(state, 0, 'front1')).toBe(f1PowBefore + 2);
     expect(getEffectivePower(state, 0, 'back0')).toBe(b0PowBefore);
   });
+
+  it('ทหารม้าสีเงิน (krov-cavalry): sets BP to 2 on Synchronize and does not stack to 3 with คำสั่งจู่โจมเต็มกำลัง', () => {
+    const state = createGame(KROV_DECK, ILLUSIA_DECK, 102);
+    const p0 = state.players[0];
+    p0.soulPool = 10;
+
+    const mk = (uid: string, defId: string) => ({
+      uid,
+      defId,
+      owner: 0 as const,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    p0.board.front0 = mk('cav', 'krov-cavalry');
+    p0.board.back0 = mk('sync', 'krov-spearman');
+    p0.hand.push(mk('spell_assault', 'krov-full-assault'));
+
+    // Cast คำสั่งจู่โจมเต็มกำลัง first -> cavalry BP becomes 2
+    playCardFromHand(state, 0, 'spell_assault');
+    expect(getEffectiveBp(state, 0, 'front0')).toBe(2);
+
+    advancePhase(state); // Battle
+    declareAttack(state, 0, 'front0', 'leader', true); // Synchronize!
+    // BP must stay 2, NOT stack to 3
+    expect(getPendingAttackStats(state).bp).toBe(2);
+  });
 });

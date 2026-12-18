@@ -400,7 +400,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     power: 4,
     hp: 2,
     bp: 1,
-    text: 'เมื่อโจมตี: ถ้ามียูนิต Synchronize ให้ BP +1',
+    text: 'เมื่อโจมตี: ถ้ามียูนิต Synchronize ให้ BP กลายเป็น 2',
     accentColor: '#10b981',
   },
   'krov-bannerman': {

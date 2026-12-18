@@ -1057,10 +1057,13 @@ export function declareAttack(
         : getCardDef(p.leader.defId).name
       : getCardDef(p.board[attackerSlot]!.defId).name;
 
-  // On-attack: ทหารม้าสีเงิน (if Synchronized -> BP +1)
+  // On-attack: ทหารม้าสีเงิน (if Synchronized and BP < 2 -> set BP to 2)
   if (attackerSlot !== 'leader' && p.board[attackerSlot]?.defId === 'krov-cavalry' && syncSlot) {
-    bonusBp += 1;
-    addLog(state, `[ทหารม้าสีเงิน] มี Synchronize → BP +1!`);
+    const currentBp = getEffectiveBp(state, attackerOwner, attackerSlot);
+    if (currentBp < 2) {
+      bonusBp += 2 - currentBp;
+      addLog(state, `[ทหารม้าสีเงิน] มี Synchronize → BP กลายเป็น 2!`);
+    }
   }
 
   state.combat = {
