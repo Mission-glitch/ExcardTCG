@@ -70,6 +70,7 @@ import {
   updateDeckBuilderHoverPreview,
 } from './deckbuilder';
 import { getAllDecks, getDeckById, savedDeckToRecipe, validateDeck } from './decks';
+import { formatCardTextWithKeywords, hideKeywordTooltip, initKeywordTooltips } from './keywords';
 import {
   ALL_SLOTS,
   BACK_SLOTS,
@@ -1908,7 +1909,9 @@ function renderZoomPanel(): string {
     stats.push(`BP: ${effectiveBp ?? def.bp ?? 1}`);
   }
   if (def.keywords?.includes('counter')) {
-    stats.push(`${uiIcon('bolt', 12)} สวนกลับ`);
+    stats.push(
+      `<span class="kw-chip" data-kw-id="counter" style="--kw-accent:#fb7185;" tabindex="0">${uiIcon('bolt', 12)} สวนกลับ</span>`
+    );
   }
 
   return `
@@ -1922,7 +1925,7 @@ function renderZoomPanel(): string {
       <span class="zoom-tag" style="border-color:${meta.color};color:${meta.color};">${factorIcon(def.factor, 13)} ${def.factors ? def.factors.join(' / ') : def.factor}</span>
       ${stats.map((s) => `<span class="zoom-tag">${s}</span>`).join('')}
     </div>
-    <div class="zoom-card-meta">${escapeHtml(text)}</div>
+    <div class="zoom-card-meta">${formatCardTextWithKeywords(text)}</div>
   `;
 }
 
@@ -2948,6 +2951,7 @@ document.addEventListener('mouseover', (e) => {
     }
   }
 
+  hideKeywordTooltip();
   const zoom = document.getElementById('zoom-panel');
   if (zoom) zoom.innerHTML = renderZoomPanel();
 });
@@ -3168,3 +3172,5 @@ document.addEventListener('keydown', (e) => {
     render();
   }
 });
+
+initKeywordTooltips();

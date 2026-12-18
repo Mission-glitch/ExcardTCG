@@ -19,6 +19,7 @@ import {
   validateDeck,
 } from './decks';
 import { factorIcon, uiIcon } from './icons';
+import { formatCardTextWithKeywords } from './keywords';
 import { playSfx } from './sfx';
 
 export type DeckSortKey = 'cost-asc' | 'cost-desc' | 'soul-desc' | 'power-desc' | 'hp-desc' | 'name-asc';
@@ -247,7 +248,7 @@ function renderHoverPreview(defId: string | null): string {
         <span class="zoom-tag" style="border-color:${meta.color};color:${meta.color};">${factorIcon(def.factor, 13)} ${def.factors ? def.factors.join(' / ') : def.factor}</span>
         ${tags.map((t) => `<span class="zoom-tag">${t}</span>`).join('')}
       </div>
-      <div class="db-preview-text">${escapeHtml(def.text)}</div>
+      <div class="db-preview-text">${formatCardTextWithKeywords(def.text)}</div>
     </div>
   `;
 }
