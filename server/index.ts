@@ -221,6 +221,10 @@ const MIME: Record<string, string> = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.woff2': 'font/woff2',
 };
 
 const http = createServer((req, res) => {
@@ -302,4 +306,17 @@ setInterval(() => {
 
 http.listen(PORT, '0.0.0.0', () => {
   console.log(`Excard server listening on http://localhost:${PORT} (WebSocket /ws)`);
+});
+
+process.on('SIGTERM', () => {
+  console.log('SIGTERM received: shutting down Excard server gracefully...');
+  for (const ws of wss.clients) {
+    try {
+      ws.close(1001, 'Server restarting');
+    } catch {
+      // ignore
+    }
+  }
+  http.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 5000).unref();
 });

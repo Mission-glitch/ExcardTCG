@@ -11,8 +11,12 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run"
   },
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "dependencies": {
     "three": "^0.172.0",
+    "tsx": "^4.23.16",
     "ws": "^8.23.3"
   },
   "devDependencies": {
@@ -20,7 +24,6 @@
     "@types/three": "^0.172.0",
     "@types/ws": "^8.18.2",
     "concurrently": "^10.1.0",
-    "tsx": "^4.23.16",
     "typescript": "^5.7.3",
     "vite": "^6.0.7",
     "vitest": "^3.0.4"
