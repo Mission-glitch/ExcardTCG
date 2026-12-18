@@ -711,9 +711,13 @@ describe('Excard automated rules engine', () => {
     p0.board.back0 = mk('altar', 'vera-demon-altar');
     p0.board.front2 = mk('fiend', 'vera-hungry-fiend');
 
-    // 1. Test [ปลุกซาก] SB(1): revives กระดูกเดินได้ (2/2 -> +3 power = 5/2)
+    // 1. Test [ปลุกซาก] SB(1): with 2 face-up damage cards, player chooses WHICH card to SB (choose d2, keeping d1 face-up!)
     expect(canUseLeaderSkill(state, 0)).toBe(true);
     useLeaderSkill(state, 0);
+    expect(state.pendingChoice?.type).toBe('choose_sb_damage');
+    resolvePendingChoice(state, { cardUid: 'd2' });
+    expect(p0.damage[0].faceDown).toBe(false); // d1 untouched!
+    expect(p0.damage[1].faceDown).toBe(true);  // d2 flipped!
     expect(state.pendingChoice?.type).toBe('choose_slot');
     resolvePendingChoice(state, { slot: 'back1' });
     expect(p0.board.back1?.defId).toBe('vera-walking-bones');

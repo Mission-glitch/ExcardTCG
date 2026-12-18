@@ -746,15 +746,12 @@ export function soulbreakForSoul(state: GameState, player: PlayerId, damageUid: 
   addLog(state, `${p.name} Soulbreak "${def.name}" → ได้ Soul +${gain} (พูล Soul: ${p.soulPool})`);
 }
 
-export function useLeaderSkill(state: GameState, player: PlayerId): void {
-  if (!canUseLeaderSkill(state, player)) return;
+function executeLeaderSkillAfterSb(state: GameState, player: PlayerId): void {
   const p = state.players[player];
-  const paid = spendSoulbreak(state, player, 1);
-  if (!paid) return;
   p.leader.skill2UsedThisTurn = true;
 
   if (p.leader.defId === 'leader-illusia') {
-    // [ไพ่ในแขนเสื้อ] SB(1): จั่ว 1 ใบเปิดให้ดู ถ้าเป็นเวท ร่ายได้ทันทีCostลด 1
+    // [ไพ่ในแขนเสื้อ] SB(1): จั่ว 1 ใบเปิดให้ดู ถ้าเป็นเวท ร่ายได้ทันที Cost ลด 1
     const drawn = drawCards(state, player, 1);
     if (drawn.length === 0) return;
     const card = drawn[0];
@@ -780,7 +777,7 @@ export function useLeaderSkill(state: GameState, player: PlayerId): void {
     addLog(state, `${p.name} ใช้ [เรียกพล] SB(1) → สร้างโทเคนพลทหารสีเงิน`);
     promptSummonTokens(state, player, 1);
   } else if (p.leader.defId === 'leader-vera') {
-    // [ปลุกซาก] SB(1): เรียกยูนิตCost 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง
+    // [ปลุกซาก] SB(1): เรียกยูนิต Cost 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง
     const candidates = p.graveyard.filter((c) => {
       const d = getCardDef(c.defId);
       return d.kind === 'unit' && d.cost <= 3;
@@ -792,12 +789,32 @@ export function useLeaderSkill(state: GameState, player: PlayerId): void {
       state.pendingChoice = {
         type: 'choose_grave_spell',
         actor: player,
-        prompt: '[ปลุกซาก] เลือกยูนิตCost 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง',
+        prompt: '[ปลุกซาก] เลือกยูนิต Cost 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง',
         cardUids: candidates.map((c) => c.uid),
         purpose: 'revive_unit',
       };
     }
   }
+}
+
+export function useLeaderSkill(state: GameState, player: PlayerId): void {
+  if (!canUseLeaderSkill(state, player)) return;
+  const p = state.players[player];
+  const faceUp = p.damage.filter((c) => !c.faceDown);
+  if (faceUp.length === 0) return;
+
+  if (faceUp.length === 1) {
+    faceUp[0].faceDown = true;
+    executeLeaderSkillAfterSb(state, player);
+    return;
+  }
+
+  state.pendingChoice = {
+    type: 'choose_sb_damage',
+    actor: player,
+    prompt: 'เลือกการ์ดหงายในโซนดาเมจ 1 ใบเพื่อคว่ำจ่ายค่า SB(1) สำหรับสกิล Leader',
+    purpose: 'leader_skill',
+  };
 }
 
 export function useVeraDevour(state: GameState, player: PlayerId): void {
@@ -814,15 +831,35 @@ export function useVeraDevour(state: GameState, player: PlayerId): void {
   };
 }
 
-export function useUnitSkill(state: GameState, player: PlayerId, slot: SlotKey): void {
-  if (!canUseUnitSkill(state, player, slot)) return;
+function executeUnitSkillAfterSb(state: GameState, player: PlayerId, slot: SlotKey): void {
   const p = state.players[player];
-  const inst = p.board[slot]!;
+  const inst = p.board[slot];
+  if (!inst) return;
   if (inst.defId === 'vera-hungry-fiend') {
-    if (!spendSoulbreak(state, player, 1)) return;
     inst.tempPowerMod += 3;
     addLog(state, `[อสูรหิวกระหาย] SB(1) → พลัง +3 จนจบเทิร์น!`);
   }
+}
+
+export function useUnitSkill(state: GameState, player: PlayerId, slot: SlotKey): void {
+  if (!canUseUnitSkill(state, player, slot)) return;
+  const p = state.players[player];
+  const faceUp = p.damage.filter((c) => !c.faceDown);
+  if (faceUp.length === 0) return;
+
+  if (faceUp.length === 1) {
+    faceUp[0].faceDown = true;
+    executeUnitSkillAfterSb(state, player, slot);
+    return;
+  }
+
+  state.pendingChoice = {
+    type: 'choose_sb_damage',
+    actor: player,
+    prompt: '[อสูรหิวกระหาย] เลือกการ์ดหงายในโซนดาเมจ 1 ใบเพื่อคว่ำจ่ายค่า SB(1)',
+    purpose: 'unit_skill',
+    slot,
+  };
 }
 
 function millCards(state: GameState, player: PlayerId, count: number): CardInstance[] {
@@ -2032,6 +2069,23 @@ export function resolvePendingChoice(
         ch.continueDamageChecks.remaining,
         ch.continueDamageChecks.afterDrawCount ?? 0
       );
+    }
+    return;
+  }
+
+  if (ch.type === 'choose_sb_damage') {
+    const p = state.players[ch.actor];
+    const card = p.damage.find((c) => c.uid === answer.cardUid && !c.faceDown);
+    if (!card) {
+      state.pendingChoice = ch;
+      return;
+    }
+    card.faceDown = true;
+    addLog(state, `${p.name} คว่ำ "${getCardDef(card.defId).name}" จ่ายค่า SB(1)`);
+    if (ch.purpose === 'leader_skill') {
+      executeLeaderSkillAfterSb(state, ch.actor);
+    } else if (ch.purpose === 'unit_skill' && ch.slot) {
+      executeUnitSkillAfterSb(state, ch.actor, ch.slot);
     }
     return;
   }

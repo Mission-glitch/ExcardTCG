@@ -58,6 +58,12 @@ function answerPending(state: GameState, r: () => number): void {
       resolvePendingChoice(state, { cardUid: p.damage[0]?.uid });
       break;
     }
+    case 'choose_sb_damage': {
+      const p = state.players[ch.actor];
+      const fu = p.damage.find((d) => !d.faceDown);
+      resolvePendingChoice(state, { cardUid: fu?.uid });
+      break;
+    }
     case 'choose_trigger_discard':
       resolvePendingChoice(state, { drawInstead: r() < 0.5 });
       break;

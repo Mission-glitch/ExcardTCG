@@ -1171,6 +1171,7 @@ function isCancellableChoice(): boolean {
   if (!ch) return false;
   if (ch.type === 'choose_slot' && ch.purpose === 'play_card') return true;
   if (ch.type === 'choose_trigger_discard') return true;
+  if (ch.type === 'choose_sb_damage') return true;
   if (ch.type === 'choose_unit' && ch.canSkip) return true;
   return false;
 }
@@ -1462,7 +1463,9 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
         ? `<div class="ready-attack-badge" title="พร้อมโจมตี">${uiIcon('swords', 13)}</div>`
         : clickAction === 'pick-intercept'
           ? `<div class="ready-intercept-badge" title="คลิกเพื่อรับแทน (Intercept)">${uiIcon('shield', 13)}</div>`
-          : '';
+          : clickAction === 'pick-unit'
+            ? `<div class="ready-skill-target-badge" title="คลิกเพื่อเลือกเป้าหมายสกิล/เวทมนต์">${uiIcon('target', 13)}</div>`
+            : '';
 
     inner = `
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : inst.rested ? 'rested' : ''} ${def.art ? 'has-art' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
@@ -1557,7 +1560,9 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
   const leaderReadyAttackBadge =
     clickAction === 'select-attacker'
       ? `<div class="ready-attack-badge" title="พร้อมโจมตี">${uiIcon('swords', 13)}</div>`
-      : '';
+      : clickAction === 'pick-unit'
+        ? `<div class="ready-skill-target-badge" title="คลิกเพื่อเลือกเป้าหมายสกิล/เวทมนต์">${uiIcon('target', 13)}</div>`
+        : '';
 
   return `
     <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="leader" data-slot-id="${p.id}:leader" data-hover-leader="${p.id}">
@@ -1790,6 +1795,9 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
   const isHealPick =
     state.pendingChoice?.type === 'choose_heal_damage' &&
     state.pendingChoice.actor === p.id;
+  const isSbCostPick =
+    state.pendingChoice?.type === 'choose_sb_damage' &&
+    state.pendingChoice.actor === p.id;
 
   const slotsHtml: string[] = [];
   for (let i = 0; i < 10; i++) {
@@ -1798,16 +1806,23 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
       const def = getCardDef(c.defId);
       const soulVal = def.triggerType === 'Haunted' ? 6 : def.soul;
       const sbReady = !c.faceDown && canSB;
-      const act = isHealPick ? 'pick-heal-damage' : sbReady ? 'soulbreak' : 'noop';
+      const sbCostReady = !c.faceDown && isSbCostPick;
+      const act = isHealPick
+        ? 'pick-heal-damage'
+        : sbCostReady
+          ? 'pick-sb-damage'
+          : sbReady
+            ? 'soulbreak'
+            : 'noop';
       slotsHtml.push(`
         <div
-          class="dmg-chip ${c.faceDown ? 'face-down' : ''} ${sbReady || isHealPick ? 'sb-ready' : ''}"
+          class="dmg-chip ${c.faceDown ? 'face-down' : ''} ${sbReady || isHealPick || sbCostReady ? 'sb-ready' : ''} ${sbCostReady ? 'sb-cost-pick' : ''}"
           style="${c.faceDown ? '' : `background: linear-gradient(135deg, ${def.accentColor}cc, #1e293b 85%); border-color: ${def.accentColor};`}"
           data-action="${act}"
           data-player="${p.id}"
           data-uid="${c.uid}"
           data-hover-dmg="${p.id}:${c.uid}"
-          title="${c.faceDown ? 'คว่ำแล้ว (ใช้ SB ไปแล้ว)' : `${def.name} (คลิกเพื่อ SB รับ Soul +${soulVal})`}"
+          title="${c.faceDown ? 'คว่ำแล้ว (ใช้ SB ไปแล้ว)' : sbCostReady ? `คลิกเพื่อคว่ำ "${def.name}" จ่ายค่า SB(1)` : `${def.name} (คลิกเพื่อ SB รับ Soul +${soulVal})`}"
         >
           ${
             c.faceDown
@@ -1910,6 +1925,30 @@ function renderActionBanner(): string {
       return `
         <div class="action-banner">
           <div class="action-banner-title">${uiIcon('clock', 15)} ${mode === 'online' ? 'รอคู่แข่งตัดสินใจ...' : 'บอทกำลังคิด...'}</div>
+        </div>
+      `;
+    }
+    if (ch.type === 'choose_sb_damage') {
+      const p = state.players[ch.actor];
+      const faceUp = p.damage.filter((d) => !d.faceDown);
+      const cardsHtml = faceUp
+        .map((c) => {
+          const d = getCardDef(c.defId);
+          const soulVal = d.triggerType === 'Haunted' ? 6 : d.soul;
+          return renderVisualCard(d, {
+            action: 'pick-sb-damage',
+            uid: c.uid,
+            badge: `Soul +${soulVal}`,
+          });
+        })
+        .join('');
+      return `
+        <div class="action-banner action-banner-visual">
+          <div class="action-banner-title">${uiIcon('soul', 15)} ${escapeHtml(ch.prompt)}</div>
+          <div class="banner-card-picker">${cardsHtml}</div>
+          <div class="action-banner-btns">
+            <button class="btn" data-action="cancel-choice">ยกเลิก</button>
+          </div>
         </div>
       `;
     }
@@ -2823,7 +2862,7 @@ function render(): void {
 
     <!-- Center 2.5D Tilted Tabletop -->
     <div class="arena-wrapper">
-      <div class="tabletop-mat">
+      <div class="tabletop-mat ${state.pendingChoice?.type === 'choose_unit' && state.pendingChoice.actor === viewingSide ? 'choosing-target' : ''}">
         <svg class="mat-circuits" viewBox="0 0 860 560" preserveAspectRatio="none" aria-hidden="true">
           <g stroke="rgba(56, 189, 248, 0.34)" stroke-width="1.6" fill="none">
             <path d="M 145 140 L 245 140 L 270 115 L 430 115 L 590 115 L 615 140 L 715 140" />
@@ -3465,6 +3504,9 @@ document.addEventListener('click', (e) => {
       dispatchAction({ type: 'answer', answer: { cardUid: uid } }, state.pendingChoice?.actor ?? viewingSide);
       return;
     case 'pick-heal-damage':
+      dispatchAction({ type: 'answer', answer: { cardUid: uid } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'pick-sb-damage':
       dispatchAction({ type: 'answer', answer: { cardUid: uid } }, state.pendingChoice?.actor ?? viewingSide);
       return;
     case 'choice-yes':

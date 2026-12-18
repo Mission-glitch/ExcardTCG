@@ -231,6 +231,7 @@ export function applyAction(
         !!ch &&
         ((ch.type === 'choose_slot' && ch.purpose === 'play_card') ||
           ch.type === 'choose_trigger_discard' ||
+          ch.type === 'choose_sb_damage' ||
           (ch.type === 'choose_unit' && !!ch.canSkip));
       if (!cancellable) return { ok: false, error: 'ยกเลิกไม่ได้' };
       state.pendingChoice = null;

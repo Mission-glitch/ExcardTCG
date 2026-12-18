@@ -203,6 +203,13 @@ export type PendingChoice =
       continueDamageChecks?: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
     }
   | {
+      type: 'choose_sb_damage';
+      actor: PlayerId;
+      prompt: string;
+      purpose: 'leader_skill' | 'unit_skill';
+      slot?: SlotKey;
+    }
+  | {
       type: 'choose_trigger_discard';
       actor: PlayerId;
       prompt: string;

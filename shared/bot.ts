@@ -274,6 +274,19 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
       return { type: 'answer', answer: { cardUid: sorted[0]?.uid } };
     }
 
+    case 'choose_sb_damage': {
+      // Pay SB(1) cost using the lowest-Soul non-Haunted face-up card (saves Haunted 6 Soul for Soul generation!)
+      const faceUp = me.damage.filter((d) => !d.faceDown);
+      const sorted = [...faceUp].sort((a, b) => {
+        const da = getCardDef(a.defId);
+        const db = getCardDef(b.defId);
+        const sa = da.triggerType === 'Haunted' ? 100 : da.soul;
+        const sb = db.triggerType === 'Haunted' ? 100 : db.soul;
+        return sa - sb;
+      });
+      return { type: 'answer', answer: { cardUid: sorted[0]?.uid } };
+    }
+
     case 'choose_yes_no': {
       if (ch.purpose === 'liar_trigger') {
         const wantBlocker = me.damage.length >= 4 || getUnitSlots(me, FRONT_SLOTS).length < 2;
