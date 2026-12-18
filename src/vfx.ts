@@ -1565,11 +1565,11 @@ export function animateVengeanceCinematic(opts: {
   banner.style.setProperty('--v-dur', `${Math.round(2350 * s)}ms`);
   const subText = opts.victim
     ? `ลงทัณฑ์ผู้โจมตี! ดาบแห่งการล้างแค้นทำลาย "${opts.victim.name}" ลงสุสาน!`
-    : 'Vengeance Trigger ทำงาน!';
+    : 'Vengeance Phenomenon ทำงาน!';
   banner.innerHTML = `
     <div class="vfx-vengeance-emblem">${uiIcon('swords', 32)}</div>
     <div class="vfx-vengeance-body">
-      <div class="vfx-vengeance-kicker">${uiIcon('spark', 12)} VENGEANCE TRIGGER ${uiIcon('spark', 12)}</div>
+      <div class="vfx-vengeance-kicker">${uiIcon('spark', 12)} VENGEANCE PHENOMENON ${uiIcon('spark', 12)}</div>
       <div class="vfx-vengeance-title">${escapeVfxText(opts.triggerName)}</div>
       <div class="vfx-vengeance-sub">${escapeVfxText(subText)}</div>
     </div>

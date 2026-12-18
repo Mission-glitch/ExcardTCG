@@ -47,7 +47,7 @@ export const BUILTIN_DECKS: SavedDeck[] = [
 export const ALL_LEADERS: CardDef[] = Object.values(CARD_DEFS).filter((c) => c.kind === 'leader');
 
 export const ALL_COLLECTIBLE_CARDS: CardDef[] = Object.values(CARD_DEFS).filter(
-  (c) => c.kind !== 'leader' && c.kind !== 'token' && c.id !== 'hidden'
+  (c) => c.kind !== 'leader' && c.kind !== 'token' && !c.isTokenSpell && c.id !== 'hidden'
 );
 
 export function getLeaderFactors(leaderId: string): Factor[] {
@@ -95,7 +95,7 @@ export function validateDeck(deck: SavedDeck): DeckValidation {
     errors.push(`เด็คต้องมีครบ 60 ใบพอดี (ตอนนี้ ${totalCards}/60)`);
   }
   if (triggerCount !== 15) {
-    errors.push(`ต้องมีทริกเกอร์ 15 ใบพอดี (ตอนนี้ ${triggerCount}/15)`);
+    errors.push(`ต้องมี Phenomenon 15 ใบพอดี (ตอนนี้ ${triggerCount}/15)`);
   }
 
   return {
@@ -189,10 +189,10 @@ export function addCardToDeck(deck: SavedDeck, defId: string): { ok: boolean; re
   }
   const v = validateDeck(deck);
   if (def.kind === 'trigger' && v.triggerCount >= 15) {
-    return { ok: false, reason: 'ทริกเกอร์ครบ 15 ใบแล้ว' };
+    return { ok: false, reason: 'Phenomenon ครบ 15 ใบแล้ว' };
   }
   if (def.kind !== 'trigger' && v.mainCount >= 45) {
-    return { ok: false, reason: 'การ์ดหลักครบ 45 ใบแล้ว (ต้องเว้น 15 ใบให้ทริกเกอร์)' };
+    return { ok: false, reason: 'การ์ดหลักครบ 45 ใบแล้ว (ต้องเว้น 15 ใบให้ Phenomenon)' };
   }
 
   const existing = deck.entries.find((e) => e.defId === defId);

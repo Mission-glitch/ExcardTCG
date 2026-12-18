@@ -33,10 +33,10 @@ describe('Excard automated rules engine', () => {
     expect(counts.krov).toBe(60);
 
     const state = createGame(ILLUSIA_DECK, KROV_DECK, 42);
-    expect(state.players[0].hand.length).toBe(5);
-    expect(state.players[0].deck.length).toBe(55);
-    expect(state.players[1].hand.length).toBe(5);
-    expect(state.players[1].deck.length).toBe(55);
+    expect(state.players[0].hand.length).toBe(6);
+    expect(state.players[0].deck.length).toBe(54);
+    expect(state.players[1].hand.length).toBe(6);
+    expect(state.players[1].deck.length).toBe(54);
   });
 
   it('allows rested front units to intercept, blocks on equal power, pierces on overkill', () => {
@@ -413,14 +413,14 @@ describe('Excard automated rules engine', () => {
   it('first player does not draw on Turn 1, second player draws 1 card on Turn 2', () => {
     const state = createGame(ILLUSIA_DECK, KROV_DECK, 42);
     expect(state.turn).toBe(1);
-    expect(state.players[0].hand.length).toBe(5);
-    expect(state.players[1].hand.length).toBe(5);
+    expect(state.players[0].hand.length).toBe(6);
+    expect(state.players[1].hand.length).toBe(6);
 
     advancePhase(state); // P0 Battle
     advancePhase(state); // -> Turn 2 P1 Showdown
     expect(state.turn).toBe(2);
     expect(state.activePlayer).toBe(1);
-    expect(state.players[1].hand.length).toBe(6); // 5 starting + 1 normal draw
+    expect(state.players[1].hand.length).toBe(7); // 6 starting + 1 normal draw
   });
 
   it('allows intercepting repeatedly until dead and heals unit HP only on owner next Beginning phase', () => {
@@ -711,52 +711,47 @@ describe('Excard automated rules engine', () => {
     p0.board.back0 = mk('altar', 'vera-demon-altar');
     p0.board.front2 = mk('fiend', 'vera-hungry-fiend');
 
-    // 1. Test [ปลุกซาก] SB(1): revives กระดูกเดินได้ (1/3 -> +2 power = 3/3)
+    // 1. Test [ปลุกซาก] SB(1): revives กระดูกเดินได้ (2/2 -> +3 power = 5/2)
     expect(canUseLeaderSkill(state, 0)).toBe(true);
     useLeaderSkill(state, 0);
     expect(state.pendingChoice?.type).toBe('choose_slot');
     resolvePendingChoice(state, { slot: 'back1' });
     expect(p0.board.back1?.defId).toBe('vera-walking-bones');
-    expect(getEffectivePower(state, 0, 'back1')).toBe(3); // 1 base + 2 from grave!
+    expect(getEffectivePower(state, 0, 'back1')).toBe(5); // 2 base + 3 from grave!
 
-    // 2. Test [กลืนกิน] #1: ยักษ์ซากศพ (6/6) devours ซากหนูกลืนกระดูก (2/1) -> power 8, HP 9, draw 1, altar +1 soul
+    // 2. Test [กลืนกิน] #1 (1-click feeds Leader Vera ONLY!): devour ซากหนูกลืนกระดูก (2) -> Leader +2 (+1 altar = 3), draw 1, altar +1 soul
     const handBefore = p0.hand.length;
     const soulBefore = p0.soulPool;
     expect(canUseVeraDevour(state, 0)).toBe(true);
     useVeraDevour(state, 0);
-    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front1' }); // food: rat
-    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front0' }); // host: giant
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front1' }); // food: rat -> directly feeds Leader!
     expect(p0.board.front1).toBeNull();
-    expect(getEffectivePower(state, 0, 'front0')).toBe(8);
-    expect(getCurrentHp(state, 0, 'front0')).toBe(9); // 6 + 3
+    expect(getEffectivePower(state, 0, 'leader')).toBe(3); // 2 from rat + 1 from altar
     expect(p0.hand.length).toBe(handBefore + 1); // rat draw!
     expect(p0.soulPool).toBe(soulBefore + 1); // altar +1 soul!
 
-    // 3. Test อสูรหิวกระหาย SB(1): 4 -> 7 power, then [กลืนกิน] #2 into ยักษ์ซากศพ -> 8 + 7 = 15 power!
+    // 3. Test อสูรหิวกระหาย SB(1): 4 -> 7 power, then [กลืนกิน] #2 -> Leader gets 3 + 7 + 1 (altar) = 11 power!
     useUnitSkill(state, 0, 'front2');
     expect(getEffectivePower(state, 0, 'front2')).toBe(7);
 
     useVeraDevour(state, 0);
     resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front2' }); // food: hungry fiend (7 power)
-    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front0' }); // host: giant -> 15 power!
-    expect(getEffectivePower(state, 0, 'front0')).toBe(15);
+    expect(getEffectivePower(state, 0, 'leader')).toBe(11);
     expect(canUseVeraDevour(state, 0)).toBe(false); // 2/2 used!
 
-    // 4. Test Veramata Excard: power >= 10 unlocked -> 15 power gets BP 3!
+    // 4. Test Veramata Excard: Leader power >= 10 unlocked -> 11 power gets BP 2!
     expect(canActivateExcard(state, 0)).toBe(true);
     activateExcard(state, 0);
     expect(p0.leader.excarded).toBe(true);
-    expect(getEffectiveBp(state, 0, 'front0')).toBe(3); // 14-17 power -> BP 3!
+    expect(getEffectiveBp(state, 0, 'leader')).toBe(2); // 10-13 power -> BP 2!
 
-    // 5. Test ราชาหนอนกินซาก cost reduction (2 units -> cost 4; 3 units -> cost 3; 6+ units -> cost 2 min)
+    // 5. Test ราชาหนอนกินซาก cost reduction (2 units -> cost 3; 4+ units -> cost 2 min)
     const maggot = mk('mk1', 'vera-maggot-king');
-    expect(getEffectiveCost(state, 0, maggot)).toBe(4);
-    p0.graveyard.push(mk('g_extra1', 'vera-bone-rat'));
-    expect(getEffectiveCost(state, 0, maggot)).toBe(3);
-    p0.graveyard.push(mk('g_extra2', 'vera-bone-rat'), mk('g_extra3', 'vera-bone-rat'), mk('g_extra4', 'vera-bone-rat'));
-    expect(getEffectiveCost(state, 0, maggot)).toBe(2);
+    expect(getEffectiveCost(state, 0, maggot)).toBe(3); // 2 units in grave (rat, fiend) -> 4 - 1 = 3
+    p0.graveyard.push(mk('g_extra1', 'vera-bone-rat'), mk('g_extra2', 'vera-bone-rat'));
+    expect(getEffectiveCost(state, 0, maggot)).toBe(2); // 4 units -> min 2
 
-    // 6. Test ฉีกกระชาก: sacrifice back1 (3 power) to destroy enemy 3 HP unit
+    // 6. Test ฉีกกระชาก: sacrifice back1 (5 power) to destroy enemy 3 HP unit
     p0.soulPool = 5;
     p1.board.front0 = mk('e_unit', 'krov-spearman', 1); // 1/3
     p0.hand.push(mk('rend1', 'vera-rend'));
@@ -785,30 +780,28 @@ describe('Excard automated rules engine', () => {
       interceptsUsedThisTurn: 0,
     });
 
-    // Feed 2 units directly into Leader Vera: ยักษ์ซากศพ (6) + อสูรหายนะ (8) = 14 power on Leader!
+    // Feed 2 units directly into Leader Vera (1-click): ยักษ์ซากศพ (6 + 2 bonus when no enemy <=4 HP = 8) + อสูรหายนะ (9 + 2 bonus = 11) = 19 power (BP 4!)
     p0.board.front0 = mk('g1', 'vera-corpse-giant');
     p0.board.front1 = mk('c1', 'vera-calamity-fiend');
 
     useVeraDevour(state, 0);
     resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front0' });
-    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'leader' });
-    expect(getEffectivePower(state, 0, 'leader')).toBe(6);
+    expect(getEffectivePower(state, 0, 'leader')).toBe(8);
 
     useVeraDevour(state, 0);
     resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front1' });
-    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'leader' });
-    expect(getEffectivePower(state, 0, 'leader')).toBe(14);
+    expect(getEffectivePower(state, 0, 'leader')).toBe(19);
 
-    // Excard into Veramata -> Leader gets BP 3 (14-17 power)!
+    // Excard into Veramata -> Leader gets BP 4 (18+ power)!
     expect(canActivateExcard(state, 0)).toBe(true);
     activateExcard(state, 0);
-    expect(getEffectiveBp(state, 0, 'leader')).toBe(3);
+    expect(getEffectiveBp(state, 0, 'leader')).toBe(4);
 
     // Enter Battle -> Leader Veramata CAN attack, while Krov Lans Leader cannot
     advancePhase(state);
     expect(canAttackWith(state, 0, 'leader')).toBe(true);
 
-    // Put a Counter (สวนกลับ) interceptor on opponent front0 (4/5 -> dies + pierces 3 BP!)
+    // Put a Counter (สวนกลับ) interceptor on opponent front0 (99/5 -> dies + pierces 4 BP!)
     CARD_DEFS['test-vera-counter'] = {
       id: 'test-vera-counter',
       name: 'ผู้พิทักษ์สวนกลับ',
@@ -828,15 +821,16 @@ describe('Excard automated rules engine', () => {
       p1.deck.unshift(
         mk('n1', 'krov-spearman', 1),
         mk('n2', 'krov-spearman', 1),
-        mk('n3', 'krov-spearman', 1)
+        mk('n3', 'krov-spearman', 1),
+        mk('n4', 'krov-spearman', 1)
       );
       declareAttack(state, 0, 'leader', 'leader', false);
-      expect(getPendingAttackStats(state)).toEqual({ power: 14, bp: 3 });
+      expect(getPendingAttackStats(state)).toEqual({ power: 19, bp: 4 });
       resolveCombat(state, 'front0');
 
-      // Interceptor died, 3 BP pierced into p1, and Leader Vera took NO Counter damage!
+      // Interceptor died, 4 BP pierced into p1, and Leader Vera took NO Counter damage!
       expect(p1.board.front0).toBeNull();
-      expect(p1.damage.length).toBe(3);
+      expect(p1.damage.length).toBe(4);
       expect(p0.damage.length).toBe(0);
 
       // Leader Vera does NOT rest sideways, instead its power resets to 0 and cannot attack at 0 power
@@ -846,5 +840,51 @@ describe('Excard automated rules engine', () => {
     } finally {
       delete CARD_DEFS['test-vera-counter'];
     }
+  });
+
+  it('นักเวทเสกประกาย (ill-conjurer): conjures 0-cost ประกายเวทลวงตา that deals 2 damage and counts toward Illusia Excard', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 404);
+    const p0 = state.players[0];
+    const p1 = state.players[1];
+    p0.soulPool = 2;
+
+    const mk = (uid: string, defId: string, owner: 0 | 1 = 0) => ({
+      uid,
+      defId,
+      owner,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    p0.hand.push(mk('conj1', 'ill-conjurer'));
+    p1.board.front0 = mk('e_cav', 'krov-cavalry', 1); // 4/2
+
+    playCardFromHand(state, 0, 'conj1');
+    resolvePendingChoice(state, { slot: 'front0' });
+
+    const spark = p0.hand.find((c) => c.defId === 'token-ill-spark');
+    expect(spark).toBeDefined();
+
+    // Cast 0-cost token spell -> deals 2 damage -> destroys 2-HP enemy unit, counts as spell, and vanishes!
+    playCardFromHand(state, 0, spark!.uid);
+    expect(p1.board.front0).toBeNull();
+    expect(p0.spellsCastThisTurn).toBe(1);
+    expect(p0.graveyard.some((c) => c.defId === 'token-ill-spark')).toBe(false);
+  });
+
+  it('Falsion activates at 5 damage (not 6)', () => {
+    const state = createGame(ILLUSIA_DECK, KROV_DECK, 505);
+    const p0 = state.players[0];
+    for (let i = 0; i < 4; i++) p0.damage.push(p0.deck.pop()!);
+    expect(isFalsion(p0)).toBe(false);
+    p0.damage.push(p0.deck.pop()!);
+    expect(isFalsion(p0)).toBe(true);
   });
 });

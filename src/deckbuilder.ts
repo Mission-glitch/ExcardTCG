@@ -197,7 +197,7 @@ function renderMiniDeckTile(def: CardDef, countInDeck: number, mode: 'deck' | 'p
       data-action="${action}"
       data-def-id="${def.id}"
       data-db-hover="${def.id}"
-      title="${escapeHtml(def.name)} (คอส ${def.cost} · Soul ${def.soul}) — ${mode === 'deck' ? 'คลิกเพื่อเอาออก 1 ใบ' : 'คลิกซ้ายเพิ่ม / คลิกขวาเอาออก'}"
+      title="${escapeHtml(def.name)} (Cost ${def.cost} · Soul ${def.soul}) — ${mode === 'deck' ? 'คลิกเพื่อเอาออก 1 ใบ' : 'คลิกซ้ายเพิ่ม / คลิกขวาเอาออก'}"
     >
       <div class="db-tile-art" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #0f172a);">
         ${artInner}
@@ -225,7 +225,7 @@ function renderHoverPreview(defId: string | null): string {
 
   const tags: string[] = [];
   if (def.kind !== 'leader') {
-    tags.push(`คอส ${def.cost}`);
+    tags.push(`Cost ${def.cost}`);
     tags.push(`Soul ${def.soul}`);
   }
   if (def.kind === 'unit') {
@@ -233,7 +233,7 @@ function renderHoverPreview(defId: string | null): string {
     tags.push(`เลือด ${def.hp ?? 0}`);
     tags.push(`BP ${def.bp ?? 1}`);
   } else if (def.kind === 'trigger') {
-    tags.push(`ทริกเกอร์: ${def.triggerType}`);
+    tags.push(`Phenomenon: ${def.triggerType}`);
   } else if (def.kind !== 'leader') {
     tags.push(def.kind === 'quick' ? 'เวท Quick' : def.kind === 'domain' ? 'Domain' : 'เวทปกติ');
   }
@@ -312,7 +312,7 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
             ${chip('db-filter-kind', 'val', 'spell', 'เวทปกติ', db.filter.kind === 'spell')}
             ${chip('db-filter-kind', 'val', 'quick', 'Quick', db.filter.kind === 'quick')}
             ${chip('db-filter-kind', 'val', 'domain', 'Domain', db.filter.kind === 'domain')}
-            ${chip('db-filter-kind', 'val', 'trigger', 'ทริกเกอร์', db.filter.kind === 'trigger')}
+            ${chip('db-filter-kind', 'val', 'trigger', 'Phenomenon', db.filter.kind === 'trigger')}
           </div>
         </div>
         <div class="db-frow">
@@ -326,7 +326,7 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
           </div>
         </div>
         <div class="db-frow">
-          <span class="db-flabel">คอส</span>
+          <span class="db-flabel">Cost</span>
           <div class="db-fchips">
             ${(['all', '0', '1', '2', '3', '4', '5', '6+'] as const)
               .map((c) => chip('db-filter-cost', 'val', c, c === 'all' ? 'ทั้งหมด' : c, db.filter.cost === c))
@@ -386,7 +386,7 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
         <div class="db-topbar-right">
           <div class="db-status-pill ${validation.valid ? 'valid' : 'invalid'}" title="${escapeHtml(validation.errors.join(' · ') || 'เด็คถูกต้องพร้อมเล่น!')}">
             ${validation.valid ? uiIcon('check', 14) : uiIcon('warning', 14)}
-            <span>รวม ${validation.totalCards}/60 · หลัก ${validation.mainCount}/45 · ทริกเกอร์ ${validation.triggerCount}/15</span>
+            <span>รวม ${validation.totalCards}/60 · หลัก ${validation.mainCount}/45 · Phenomenon ${validation.triggerCount}/15</span>
           </div>
           <button class="btn btn-primary" data-action="go-practice-setup" style="width:auto;padding:7px 14px;">${uiIcon('flask', 14)} ไปโหมดทดลอง</button>
           <button class="btn btn-gold db-save-btn" data-action="db-save-deck" style="width:auto;padding:7px 22px;">
@@ -438,14 +438,14 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
             </div>
 
             <div class="db-section-head" style="margin-top:12px;">
-              <span>Trigger Deck (ทริกเกอร์ · Heal/Vengeance สูงสุดอย่างละ 4 ใบ)</span>
+              <span>Phenomenon Deck (Heal / Vengeance สูงสุดอย่างละ 4 ใบ)</span>
               <strong class="${validation.triggerCount === 15 ? 'ok' : ''}">${validation.triggerCount} / 15</strong>
             </div>
             <div class="db-deck-grid db-trigger-grid">
               ${
                 triggerCards.length > 0
                   ? triggerCards.map((def) => renderMiniDeckTile(def, getDeckCardCount(db.editing, def.id), 'deck', true)).join('')
-                  : '<div class="db-grid-empty">คลิกการ์ดทริกเกอร์ทางฝั่งขวาเพื่อใส่ให้ครบ 15 ใบ</div>'
+                  : '<div class="db-grid-empty">คลิกการ์ดPhenomenonทางฝั่งขวาเพื่อใส่ให้ครบ 15 ใบ</div>'
               }
             </div>
           </div>
@@ -476,8 +476,8 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
               ตัวกรอง${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
             </button>
             <select id="db-sort-select" class="db-select db-sort-select" title="เรียงลำดับการ์ด">
-              <option value="cost-asc" ${db.filter.sort === 'cost-asc' ? 'selected' : ''}>คอส: น้อย → มาก</option>
-              <option value="cost-desc" ${db.filter.sort === 'cost-desc' ? 'selected' : ''}>คอส: มาก → น้อย</option>
+              <option value="cost-asc" ${db.filter.sort === 'cost-asc' ? 'selected' : ''}>Cost: น้อย → มาก</option>
+              <option value="cost-desc" ${db.filter.sort === 'cost-desc' ? 'selected' : ''}>Cost: มาก → น้อย</option>
               <option value="soul-desc" ${db.filter.sort === 'soul-desc' ? 'selected' : ''}>Soul: มาก → น้อย</option>
               <option value="power-desc" ${db.filter.sort === 'power-desc' ? 'selected' : ''}>พลัง: มาก → น้อย</option>
               <option value="hp-desc" ${db.filter.sort === 'hp-desc' ? 'selected' : ''}>เลือด: มาก → น้อย</option>

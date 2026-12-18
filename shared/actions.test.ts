@@ -21,8 +21,8 @@ describe('Mulligan phase', () => {
     const back = p0.hand.slice(0, 2).map((c) => c.uid);
 
     mulligan(s, 0, back, () => 0.5);
-    expect(p0.hand.length).toBe(5);
-    expect(p0.deck.length).toBe(55);
+    expect(p0.hand.length).toBe(6);
+    expect(p0.deck.length).toBe(54);
     for (const uid of keep) expect(p0.hand.some((c) => c.uid === uid)).toBe(true);
     expect(s.mulliganDone).toEqual([true, false]);
 
@@ -42,8 +42,8 @@ describe('Mulligan phase', () => {
     const s = createGame(ILLUSIA_DECK, KROV_DECK, 3, { mulligan: true });
     const deckTop = s.players[0].deck[0].uid;
     mulligan(s, 0, [deckTop, 'fake']);
-    expect(s.players[0].hand.length).toBe(5);
-    expect(s.players[0].deck.length).toBe(55);
+    expect(s.players[0].hand.length).toBe(6);
+    expect(s.players[0].deck.length).toBe(54);
   });
 });
 
@@ -83,7 +83,7 @@ describe('Hidden information', () => {
     expect(view0.players[0].hand.every((c) => c.defId !== HIDDEN_DEF_ID)).toBe(true);
     expect(view0.players[1].hand.every((c) => c.defId === HIDDEN_DEF_ID)).toBe(true);
     expect(view0.players[0].deck.every((c) => c.defId === HIDDEN_DEF_ID)).toBe(true);
-    expect(view0.players[1].deck.length).toBe(55);
+    expect(view0.players[1].deck.length).toBe(54);
     // original untouched
     expect(s.players[1].hand.every((c) => c.defId !== HIDDEN_DEF_ID)).toBe(true);
   });

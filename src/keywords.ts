@@ -63,7 +63,7 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     id: 'falsion',
     label: 'Falsion',
     accent: '#f43f5e',
-    description: 'สถานะเมื่อมีดาเมจถึง 6 ใบขึ้นไป ทำให้จั่วการ์ดเพิ่ม +1 ใบในเฟส Draw (เป็นจั่ว 2 ใบ)',
+    description: 'สถานะเมื่อมีดาเมจถึง 5 ใบขึ้นไป ทำให้จั่วการ์ดเพิ่ม +1 ใบในเฟส Draw (เป็นจั่ว 2 ใบ)',
   },
   bp: {
     id: 'bp',
@@ -73,7 +73,7 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
   },
   trigger: {
     id: 'trigger',
-    label: 'ทริกเกอร์',
+    label: 'Phenomenon',
     accent: '#a78bfa',
     description:
       'เอฟเฟคพิเศษที่ทำงานทันทีเมื่อเปิดเจอในดาเมจเช็ค (ถ้าอยู่บนมือ สามารถทิ้งเพื่อรับ Soul หรือจั่ว 1 ใบได้)',
@@ -89,14 +89,14 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     label: '[กลืนกิน]',
     accent: '#ef4444',
     description:
-      'สกิลของ Vera / Veramata (2 ครั้ง/เทิร์น): ส่งยูนิตของเรา 1 ตัวลงสุสาน เพื่อบวกพลังโจมตีของตัวนั้นให้ Leader Vera หรือยูนิตอีก 1 ตัวของเราจนจบเทิร์น',
+      'สกิลของ Vera / Veramata (2 ครั้ง/เทิร์น): ส่งยูนิตของเรา 1 ตัวลงสุสาน เพื่อบวกพลังโจมตีของตัวนั้นให้ Leader Vera จนจบเทิร์น',
   },
   revive: {
     id: 'revive',
     label: '[ปลุกซาก]',
     accent: '#14b8a6',
     description:
-      'สกิลของ Vera / Veramata — SB(1) (1 ครั้ง/เทิร์น): เรียกยูนิตคอส 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่างบนสนาม',
+      'สกิลของ Vera / Veramata — SB(1) (1 ครั้ง/เทิร์น): เรียกยูนิต Cost 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่างบนสนาม',
   },
 };
 
@@ -125,6 +125,7 @@ const KEYWORD_RULES: KeywordRule[] = [
   { pattern: /\[ปลุกซาก\]/g, id: 'revive' },
   { pattern: /สวนกลับ/g, id: 'counter' },
   { pattern: /รับแทน/g, id: 'intercept' },
+  { pattern: /\bPhenomenon\b/gi, id: 'trigger' },
   { pattern: /ทริกเกอร์/g, id: 'trigger' },
   { pattern: /โทเคน/g, id: 'token' },
 ];

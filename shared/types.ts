@@ -67,6 +67,7 @@ export interface CardDef {
   bp?: number;
   triggerType?: TriggerType;
   keywords?: Keyword[];
+  isTokenSpell?: boolean;
   text: string;
   art?: string;
   exName?: string;
@@ -163,8 +164,10 @@ export type PendingChoice =
         | 'aida_destroy'
         | 'vera_devour_food'
         | 'vera_devour_host'
+        | 'vera_giant_destroy'
         | 'vera_rend_sacrifice'
-        | 'vera_rend_target';
+        | 'vera_rend_target'
+        | 'ill_spark_damage';
       canSkip?: boolean;
       extraSlot?: SlotKey;
       extraPower?: number;

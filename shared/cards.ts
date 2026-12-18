@@ -30,9 +30,9 @@ export const CARD_DEFS: Record<string, CardDef> = {
     art: '/assets/cards/leader-illusia.jpg',
     exName: 'Illusia, ผู้ลวงโลก',
     exArt: '/assets/cards/leader-illusia-ex.jpg',
-    text: '[ภาพลวง] (1 ครั้ง/เทิร์น) เมื่อทิ้งการ์ดเวทเพื่อรับ Soul: ได้ Soul ตามปกติ แล้วสามารถร่ายเวทใบนั้นโดยจ่ายคอสจากพูล จากนั้นนำออกจากเกม\n[ไพ่ในแขนเสื้อ] SB(1) (1 ครั้ง/เทิร์น, จังหวะ Quick): จั่ว 1 ใบเปิดให้ดู ถ้าเป็นเวท ร่ายได้ทันทีคอสลด 1\nExcard: เมื่อร่ายเวทครบ 3 ใบขึ้นไปในเทิร์นใดก็ได้',
+    text: '[ภาพลวง] (1 ครั้ง/เทิร์น) เมื่อทิ้งการ์ดเวทเพื่อรับ Soul: ได้ Soul ตามปกติ แล้วสามารถร่ายเวทใบนั้นโดยจ่ายCostจากพูล จากนั้นนำออกจากเกม\n[ไพ่ในแขนเสื้อ] SB(1) (1 ครั้ง/เทิร์น, จังหวะ Quick): จั่ว 1 ใบเปิดให้ดู ถ้าเป็นเวท ร่ายได้ทันทีCostลด 1\nExcard: เมื่อร่ายเวทครบ 3 ใบขึ้นไปในเทิร์นใดก็ได้',
     exText:
-      '[เผยโฉม] เมื่อเข้า Excard: นำการ์ดที่ถูก Exile ในเทิร์นนี้กลับเข้ากองแล้วสับ จากนั้นจั่ว 1 ใบ\n[โลกมายา] การ์ดเวทของเราทุกใบคอสลดลง 1 (ต่ำสุด 0)\n[ภาพหลอน] ทุกครั้งที่ร่ายเวท: ยูนิตศัตรู 1 ตัวพลัง -2 จนจบเทิร์น',
+      '[เผยโฉม] เมื่อเข้า Excard: นำการ์ดที่ถูก Exile ในเทิร์นนี้กลับเข้ากองแล้วสับ จากนั้นจั่ว 1 ใบ\n[โลกมายา] การ์ดเวทของเราทุกใบCostลดลง 1 (ต่ำสุด 0)\n[ภาพหลอน] ทุกครั้งที่ร่ายเวท: ยูนิตศัตรู 1 ตัวพลัง -2 จนจบเทิร์น',
     accentColor: '#9b30ff',
   },
   'leader-krov': {
@@ -47,9 +47,9 @@ export const CARD_DEFS: Record<string, CardDef> = {
     art: '/assets/cards/leader-krov.jpg',
     exArt: '/assets/cards/leader-krov-ex.jpg',
     exName: 'General Krov Lans, ผู้นำทัพแห่งการกอบกู้',
-    text: '[ธงสีเงิน] ยูนิตคอสต่ำกว่า 4 ของเราพลัง +1\n[เรียกพล] SB(1) (1 ครั้ง/เทิร์น): สร้างโทเคน "พลทหารสีเงิน" ลงช่องว่าง 1 ช่อง\nExcard: เมื่อมียูนิตคอสต่ำกว่า 4 บนสนามของเรา 4 ตัวขึ้นไป',
+    text: '[ธงสีเงิน] ยูนิตCostต่ำกว่า 4 ของเราพลัง +1\n[เรียกพล] SB(1) (1 ครั้ง/เทิร์น): สร้างโทเคน "พลทหารสีเงิน" ลงช่องว่าง 1 ช่อง\nExcard: เมื่อมียูนิตCostต่ำกว่า 4 บนสนามของเรา 4 ตัวขึ้นไป',
     exText:
-      '[ทัพกอบกู้] ยูนิตคอสต่ำกว่า 4 ของเราพลังและเลือด +2 (แทน +1 ของร่างปกติ)\n[แตรศึก] เมื่อเข้า Excard: เลือกยูนิตคอสต่ำกว่า 4 ที่นอนอยู่ 1 ตัวให้ตั้งขึ้น\n[กำแพงเงิน] (1 ครั้ง/เทิร์นศัตรู) เมื่อยูนิตคอสต่ำกว่า 4 ของเรารับแทน: เลือด +3 จนจบการต่อสู้นั้น',
+      '[ทัพกอบกู้] ยูนิตCostต่ำกว่า 4 ของเราพลังและเลือด +2 (แทน +1 ของร่างปกติ)\n[แตรศึก] เมื่อเข้า Excard: เลือกยูนิตCostต่ำกว่า 4 ที่นอนอยู่ 1 ตัวให้ตั้งขึ้น\n[กำแพงเงิน] (1 ครั้ง/เทิร์นศัตรู) เมื่อยูนิตCostต่ำกว่า 4 ของเรารับแทน: เลือด +3 จนจบการต่อสู้นั้น',
     accentColor: '#d9a441',
   },
   'leader-vera': {
@@ -64,13 +64,13 @@ export const CARD_DEFS: Record<string, CardDef> = {
     art: '/assets/cards/leader-vera.jpg',
     exArt: '/assets/cards/leader-vera-ex.jpg',
     exName: 'Veramata, จ้าวแห่งร่างผสาน',
-    text: '[โจมตีได้] Leader นี้สามารถโจมตีได้ และไม่โดนความสามารถ สวนกลับ\n[ปลุกซาก] SB(1) (1 ครั้ง/เทิร์น): เรียกยูนิตคอส 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง\n[กลืนกิน] (2 ครั้ง/เทิร์น): ส่งยูนิตของเรา 1 ตัวลงสุสาน เพื่อบวกพลังโจมตีของตัวนั้นให้ Leader Vera หรือยูนิตอีก 1 ตัวของเราจนจบเทิร์น\nExcard: Leader Vera หรือยูนิตของเราบนสนามมีพลัง 10 ขึ้นไป',
+    text: '[โจมตีได้] Leader นี้สามารถโจมตีได้ (ไม่นอน แต่พลังรีเซ็ตเป็น 0 หลังโจมตี) และไม่โดนความสามารถ สวนกลับ\n[ปลุกซาก] SB(1) (1 ครั้ง/เทิร์น): เรียกยูนิต Cost 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง\n[กลืนกิน] (2 ครั้ง/เทิร์น): ส่งยูนิตของเรา 1 ตัวลงสุสาน เพื่อบวกพลังโจมตีของตัวนั้นให้ Leader Vera จนจบเทิร์น\nExcard: Leader Vera มีพลัง 10 ขึ้นไป',
     exText:
-      '[ร่างผสาน] Leader Veramata และยูนิตของเราที่มีพลัง 10 ขึ้นไปจะได้ BP เพิ่มตามพลัง (10–13 = BP 2 · 14–17 = BP 3 · 18+ = BP 4)\nยังโจมตีได้ (ไม่โดน สวนกลับ) และใช้ [ปลุกซาก] กับ [กลืนกิน] ต่อได้ตามปกติ',
+      '[ร่างผสาน] Leader Veramata ที่มีพลัง 10 ขึ้นไปจะได้ BP เพิ่มตามพลัง (10–13 = BP 2 · 14–17 = BP 3 · 18+ = BP 4)\nยังโจมตีได้ (ไม่โดน สวนกลับ) และใช้ [ปลุกซาก] กับ [กลืนกิน] ต่อได้ตามปกติ',
     accentColor: '#dc2626',
   },
 
-  // ===== TOKEN =====
+  // ===== TOKENS =====
   'token-silver-soldier': {
     id: 'token-silver-soldier',
     name: 'พลทหารสีเงิน',
@@ -84,56 +84,67 @@ export const CARD_DEFS: Record<string, CardDef> = {
     text: 'โทเคนทหารสีเงิน (ไม่มีค่า Soul)',
     accentColor: '#94a3b8',
   },
+  'token-ill-spark': {
+    id: 'token-ill-spark',
+    name: 'ประกายเวทลวงตา',
+    factor: 'Lore',
+    kind: 'spell',
+    isTokenSpell: true,
+    cost: 0,
+    soul: 0,
+    text: 'ทำดาเมจ 2 หน่วยใส่ยูนิตศัตรู 1 ตัว (หายไปหลังใช้งาน · นับเป็นเวท 1 ใบ)',
+    accentColor: '#a855f7',
+  },
 
-  // ===== TRIGGERS =====
+  // ===== PHENOMENONS =====
   'trig-haunted': {
     id: 'trig-haunted',
-    name: 'Haunted Trigger',
+    name: 'Haunted Phenomenon',
     factor: 'None',
     kind: 'trigger',
     triggerType: 'Haunted',
     cost: 0,
     soul: 5,
-    text: 'ทริกเกอร์: ขณะอยู่ในโซนดาเมจ นับเป็น Soul 6 เมื่อ Soulbreak · ทิ้งจากมือเพื่อรับ Soul 5 หรือจั่ว 1 ใบ',
+    text: 'Phenomenon: ขณะอยู่ในโซนดาเมจ นับเป็น Soul 6 เมื่อ Soulbreak · ทิ้งจากมือเพื่อรับ Soul 5 หรือจั่ว 1 ใบ',
     accentColor: '#a855f7',
   },
   'trig-revealed': {
     id: 'trig-revealed',
-    name: 'Revealed Trigger',
+    name: 'Revealed Phenomenon',
     factor: 'None',
     kind: 'trigger',
     triggerType: 'Revealed',
     cost: 0,
     soul: 5,
-    text: 'ทริกเกอร์: ดูการ์ดหัวกอง 1 ใบ วางบนสุดหรือใต้กอง · ทิ้งจากมือเพื่อรับ Soul 5 หรือจั่ว 1 ใบ',
+    text: 'Phenomenon: ดูการ์ดหัวกอง 1 ใบ วางบนสุดหรือใต้กอง · ทิ้งจากมือเพื่อรับ Soul 5 หรือจั่ว 1 ใบ',
     accentColor: '#38bdf8',
   },
   'trig-heal': {
     id: 'trig-heal',
-    name: 'Heal Trigger',
+    name: 'Heal Phenomenon',
     factor: 'None',
     kind: 'trigger',
     triggerType: 'Heal',
     cost: 0,
     soul: 5,
-    text: 'ทริกเกอร์: ถ้าดาเมจเรา ≥ คู่แข่ง นำการ์ด 1 ใบในโซนดาเมจลงสุสาน · ทิ้งจากมือเพื่อรับ Soul 5 หรือจั่ว 1 ใบ',
+    text: 'Phenomenon: ถ้าดาเมจเรา ≥ คู่แข่ง นำการ์ด 1 ใบในโซนดาเมจลงสุสาน · ทิ้งจากมือเพื่อรับ Soul 5 หรือจั่ว 1 ใบ',
     accentColor: '#22c55e',
   },
   'trig-vengeance': {
     id: 'trig-vengeance',
-    name: 'Vengeance Trigger',
+    name: 'Vengeance Phenomenon',
     factor: 'None',
     kind: 'trigger',
     triggerType: 'Vengeance',
     art: '/assets/cards/trig-vengeance.jpg',
     cost: 0,
     soul: 5,
-    text: 'ทริกเกอร์: นำยูนิตที่โจมตีจนเปิดเจอใบนี้ลงสุสาน (ถ้าเป็น Leader ทำลายตัวที่ Synchronize แทน) · ทิ้งจากมือเพื่อรับ Soul 5 หรือจั่ว 1 ใบ',
+    text: 'Phenomenon: นำยูนิตที่โจมตีจนเปิดเจอใบนี้ลงสุสาน (ถ้าเป็น Leader ทำลายตัวที่ Synchronize แทน) · ทิ้งจากมือเพื่อรับ Soul 5 หรือจั่ว 1 ใบ',
     accentColor: '#ef4444',
   },
   'trig-liar': {
     id: 'trig-liar',
-    name: 'Liar Trigger',
+    name: 'Liar Phenomenon',
     factor: 'None',
     kind: 'trigger',
     triggerType: 'Liar',
@@ -142,7 +153,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     power: 0,
     hp: 8,
     bp: 1,
-    text: 'ทริกเกอร์: เรียกลงช่องว่างแถวหน้าเป็นยูนิต 0/8 แล้วนำหัวกองลงโซนดาเมจแทน (ไม่ทริกเกอร์) ลงสุสานเมื่อจบเทิร์น',
+    text: 'Phenomenon: เรียกลงช่องว่างแถวหน้าเป็นยูนิต 0/8 แล้วนำหัวกองลงโซนดาเมจแทน (ไม่เกิด Phenomenon) ลงสุสานเมื่อจบเทิร์น',
     accentColor: '#ec4899',
   },
 
@@ -237,7 +248,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     power: 7,
     hp: 6,
     bp: 1,
-    text: 'คอสลดลง 1 ต่อเวทแต่ละใบที่เราร่ายในเทิร์นนี้ (ต่ำสุด 2)',
+    text: 'Costลดลง 1 ต่อเวทแต่ละใบที่เราร่ายในเทิร์นนี้ (ต่ำสุด 2)',
     accentColor: '#2563eb',
   },
   'ill-queen-lies': {
@@ -484,7 +495,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     power: 8,
     hp: 7,
     bp: 2,
-    text: 'เมื่อลงสนาม: ยูนิตคอสต่ำกว่า 4 ของเราทุกตัวพลัง +1 จนจบเทิร์น',
+    text: 'เมื่อลงสนาม: ยูนิตCostต่ำกว่า 4 ของเราทุกตัวพลัง +1 จนจบเทิร์น',
     accentColor: '#059669',
   },
   'krov-aida': {
@@ -519,7 +530,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     kind: 'spell',
     cost: 2,
     soul: 2,
-    text: 'ยูนิตคอสต่ำกว่า 4 ของเราทุกตัวพลัง +1 จนจบเทิร์น',
+    text: 'ยูนิตCostต่ำกว่า 4 ของเราทุกตัวพลัง +1 จนจบเทิร์น',
     accentColor: '#10b981',
   },
   'krov-reinforce': {
@@ -553,7 +564,20 @@ export const CARD_DEFS: Record<string, CardDef> = {
     accentColor: '#d97706',
   },
 
-  // ===== VERA UNITS (REQUIEM / HAVOC) =====
+  'ill-conjurer': {
+    id: 'ill-conjurer',
+    name: 'นักเวทเสกประกาย',
+    factor: 'Lore',
+    kind: 'unit',
+    cost: 1,
+    soul: 3,
+    power: 2,
+    hp: 2,
+    bp: 1,
+    text: 'เมื่อลงสนาม: สร้างการ์ดเวท "ประกายเวทลวงตา" (Cost 0 · ทำดาเมจ 2 ใส่ยูนิตศัตรู 1 ตัว) 1 ใบขึ้นมือ',
+    accentColor: '#8b5cf6',
+  },
+  // ===== VERA UNITS (REQUIEM / HAVOC) — REWORKED FOR LEADER-DEVOUR =====
   'vera-bone-rat': {
     id: 'vera-bone-rat',
     name: 'ซากหนูกลืนกระดูก',
@@ -564,7 +588,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     power: 2,
     hp: 1,
     bp: 1,
-    text: 'เมื่อถูกกลืน ([กลืนกิน]): จั่วการ์ด 1 ใบ',
+    text: 'เมื่อถูก [กลืนกิน]: จั่วการ์ด 1 ใบ',
     accentColor: '#14b8a6',
   },
   'vera-walking-bones': {
@@ -574,10 +598,10 @@ export const CARD_DEFS: Record<string, CardDef> = {
     kind: 'unit',
     cost: 0,
     soul: 4,
-    power: 1,
-    hp: 3,
+    power: 2,
+    hp: 2,
     bp: 1,
-    text: 'เมื่อลงสนามจากสุสาน: พลัง +2 จนจบเทิร์น',
+    text: 'เมื่อลงสนามจากสุสาน: พลัง +3 จนจบเทิร์น',
     accentColor: '#14b8a6',
   },
   'vera-soul-thrall': {
@@ -600,8 +624,8 @@ export const CARD_DEFS: Record<string, CardDef> = {
     kind: 'unit',
     cost: 1,
     soul: 2,
-    power: 2,
-    hp: 3,
+    power: 3,
+    hp: 2,
     bp: 1,
     text: 'ขณะเราอยู่ในสถานะ Falsion: พลัง +3',
     accentColor: '#ef4444',
@@ -653,9 +677,9 @@ export const CARD_DEFS: Record<string, CardDef> = {
     cost: 3,
     soul: 1,
     power: 6,
-    hp: 6,
+    hp: 5,
     bp: 1,
-    text: 'เมื่อได้รับพลังจาก [กลืนกิน]: เลือด +3 จนจบเทิร์น',
+    text: 'เมื่อถูก [กลืนกิน]: ทำลายยูนิตศัตรู 1 ตัวที่มีเลือด ≤ 4 (หากไม่มี ให้ Leader Vera พลัง +2 เพิ่มจนจบเทิร์น)',
     accentColor: '#b91c1c',
   },
   'vera-maggot-king': {
@@ -668,7 +692,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     power: 7,
     hp: 6,
     bp: 1,
-    text: 'คอสลด 1 ต่อยูนิตทุก 3 ใบในสุสานของเรา (ต่ำสุด 2)',
+    text: 'Cost ลดลง 1 ต่อยูนิตทุก 2 ใบในสุสานของเรา (ต่ำสุด 2)',
     accentColor: '#115e59',
   },
   'vera-calamity-fiend': {
@@ -678,10 +702,10 @@ export const CARD_DEFS: Record<string, CardDef> = {
     kind: 'unit',
     cost: 5,
     soul: 1,
-    power: 8,
-    hp: 7,
+    power: 9,
+    hp: 6,
     bp: 2,
-    text: 'เมื่อลงสนาม: ถ้าเราอยู่ในสถานะ Falsion ให้ Invoke(2)',
+    text: 'เมื่อลงสนาม: ถ้าเราอยู่ในสถานะ Falsion ให้ Invoke(2) · เมื่อถูก [กลืนกิน]: Leader Vera พลัง +2 เพิ่มจนจบเทิร์น',
     accentColor: '#991b1b',
   },
 
@@ -693,7 +717,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     kind: 'spell',
     cost: 0,
     soul: 4,
-    text: 'ดาเมจเช็คตัวเอง 1 ครั้ง (ทริกเกอร์ทำงานตามปกติ) แล้วจั่วการ์ด 2 ใบ',
+    text: 'ดาเมจเช็คตัวเอง 1 ครั้ง (Phenomenon ทำงานตามปกติ) แล้วจั่วการ์ด 2 ใบ',
     accentColor: '#ef4444',
   },
   'vera-rend': {
@@ -723,7 +747,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     kind: 'spell',
     cost: 2,
     soul: 2,
-    text: 'เรียกยูนิตคอส 2 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง',
+    text: 'เรียกยูนิต Cost 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง',
     accentColor: '#0d9488',
   },
   'vera-demon-altar': {
@@ -733,7 +757,7 @@ export const CARD_DEFS: Record<string, CardDef> = {
     kind: 'domain',
     cost: 2,
     soul: 1,
-    text: '[Domain] ทุกครั้งที่ใช้ [กลืนกิน]: ได้ Soul 1',
+    text: '[Domain] ทุกครั้งที่ใช้ [กลืนกิน]: ได้ Soul 1 และ Leader Vera พลัง +1 เพิ่มจนจบเทิร์น',
     accentColor: '#b91c1c',
   },
 };
@@ -748,24 +772,25 @@ export const ILLUSIA_DECK: DeckRecipe = {
   leaderId: 'leader-illusia',
   name: 'Illusia (Hex / Lore)',
   entries: [
-    // Units (24)
+    // Units (27)
     { defId: 'ill-apprentice', count: 3 },
     { defId: 'ill-shadow-doll', count: 3 },
+    { defId: 'ill-conjurer', count: 3 },
     { defId: 'ill-scribe', count: 3 },
     { defId: 'ill-conman', count: 3 },
     { defId: 'ill-librarian', count: 3 },
     { defId: 'ill-mirror-fae', count: 3 },
     { defId: 'ill-mirage-knight', count: 3 },
     { defId: 'ill-queen-lies', count: 3 },
-    // Spells & Domain (21)
+    // Spells & Domain (18)
     { defId: 'ill-whisper', count: 3 },
     { defId: 'ill-glint', count: 3 },
-    { defId: 'ill-mist', count: 3 },
+    { defId: 'ill-mist', count: 2 },
     { defId: 'ill-tome-secret', count: 3 },
     { defId: 'ill-forked-tongue', count: 3 },
-    { defId: 'ill-bolt', count: 3 },
-    { defId: 'ill-tower', count: 3 },
-    // Triggers (15)
+    { defId: 'ill-bolt', count: 2 },
+    { defId: 'ill-tower', count: 2 },
+    // Phenomenons (15)
     { defId: 'trig-liar', count: 5 },
     { defId: 'trig-revealed', count: 4 },
     { defId: 'trig-heal', count: 4 },

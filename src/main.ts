@@ -495,7 +495,7 @@ function renderWithVfx(prev: GameState): void {
 
   const next = state;
   requestAnimationFrame(() => {
-    // Detect Vengeance Trigger BEFORE board-destroy loop so we can hold the victim for the sword impale!
+    // Detect  Phenomenon BEFORE board-destroy loop so we can hold the victim for the sword impale!
     let vengeanceVictimKey: string | null = null;
     for (const pid of [0, 1] as PlayerId[]) {
       const pPrev = prev.players[pid];
@@ -605,7 +605,7 @@ function renderWithVfx(prev: GameState): void {
             name: def.name,
           });
         } else if (oldC && !newC) {
-          // If destroyed by Vengeance Trigger, the slow sword-impale cinematic handles its shatter!
+          // If destroyed by  Phenomenon, the slow sword-impale cinematic handles its shatter!
           if (`${pid}:${s}` === vengeanceVictimKey) continue;
           const def = getCardDef(oldC.defId);
           const rect =
@@ -722,7 +722,7 @@ function renderWithVfx(prev: GameState): void {
           spawnRevealSpotlight({
             kicker:
               def.kind === 'trigger'
-                ? `${uiIcon('bolt', 14)} DAMAGE CHECK · ${def.triggerType?.toUpperCase()} TRIGGER!`
+                ? `${uiIcon('bolt', 14)} DAMAGE CHECK · ${def.triggerType?.toUpperCase()} PHENOMENON!`
                 : `${uiIcon('bolt', 14)} DAMAGE CHECK · เปิดการ์ด`,
             cardHtml: renderVisualCard(def),
             color: def.kind === 'trigger' ? def.accentColor : '#ef4444',
@@ -1090,8 +1090,8 @@ function renderWithVfx(prev: GameState): void {
         continue;
       }
 
-      // Trigger activations (skip Vengeance since it has its own grand sword-impale cinematic)
-      if (clean.includes('Trigger')) {
+      // Phenomenon activations (skip Vengeance since it has its own grand sword-impale cinematic)
+      if (clean.includes('Phenomenon')) {
         if (clean.includes('Vengeance')) continue;
         const color = clean.includes('Heal')
             ? '#22c55e'
@@ -1101,7 +1101,7 @@ function renderWithVfx(prev: GameState): void {
                 ? '#ec4899'
                 : '#38bdf8';
         enqueueCutIn({
-          tag: 'TRIGGER ACTIVATE',
+          tag: 'PHENOMENON ACTIVATE',
           icon: uiIcon('bolt', 24),
           title: stripLogEmojis(clean),
           detail: '',
@@ -1649,7 +1649,7 @@ function renderZoneInspectorModal(): string {
     const filterBtns = (
       [
         ['all', `ทั้งหมด (${p.deck.length})`],
-        ['trigger', 'ทริกเกอร์'],
+        ['trigger', 'Phenomenon'],
         ['unit', 'ยูนิต'],
         ['spell', 'เวท / Domain'],
       ] as const
@@ -1817,10 +1817,10 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
         </div>
       `);
     } else {
-      const isFalsionMark = i === 5;
+      const isFalsionMark = i === 4;
       slotsHtml.push(`
-        <div class="dmg-slot-empty ${isFalsionMark ? 'falsion-mark' : ''}" title="${isFalsionMark ? 'ดาเมจใบที่ 6: เปิดสถานะ Falsion!' : `ช่องดาเมจ ${i + 1}`}">
-          ${isFalsionMark ? `${uiIcon('flame', 10)}6` : i + 1}
+        <div class="dmg-slot-empty ${isFalsionMark ? 'falsion-mark' : ''}" title="${isFalsionMark ? 'ดาเมจใบที่ 5: เปิดสถานะ Falsion!' : `ช่องดาเมจ ${i + 1}`}">
+          ${isFalsionMark ? `${uiIcon('flame', 10)}5` : i + 1}
         </div>
       `);
     }
@@ -2110,7 +2110,7 @@ function renderZoomPanel(): string {
 
   const stats: string[] = [];
   if (def.kind !== 'leader') {
-    stats.push(`คอส: ${effectiveCost ?? def.cost}`);
+    stats.push(`Cost: ${effectiveCost ?? def.cost}`);
     stats.push(`Soul: ${def.soul}`);
   } else {
     if (def.id === 'leader-vera') {
@@ -2224,7 +2224,7 @@ function renderPracticeSetup(): string {
             <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
           </div>
           <div class="ps-deck-badge ${val.valid ? 'ok' : 'bad'}">
-            ${val.valid ? `${uiIcon('check', 12)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 12)} ${val.totalCards}/60 · ทริกเกอร์ ${val.triggerCount}/15`}
+            ${val.valid ? `${uiIcon('check', 12)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 12)} ${val.totalCards}/60 · Phenomenon ${val.triggerCount}/15`}
           </div>
           <div style="margin-top:8px;">
             <button class="btn btn-primary" data-action="ps-open-picker" data-side="${side}" style="width:auto;padding:6px 14px;font-size:12.5px;">
@@ -2265,7 +2265,7 @@ function renderPracticeSetup(): string {
                       <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
                     </div>
                     <div class="ps-deck-badge ${val.valid ? 'ok' : 'bad'}">
-                      ${val.valid ? `${uiIcon('check', 11)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 11)} ${val.totalCards}/60 · ทริกเกอร์ ${val.triggerCount}/15`}
+                      ${val.valid ? `${uiIcon('check', 11)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 11)} ${val.totalCards}/60 · Phenomenon ${val.triggerCount}/15`}
                     </div>
                   </div>
                   ${active ? `<div class="deck-choice-check">${uiIcon('check', 12)} ใช้อยู่</div>` : ''}
@@ -2311,7 +2311,7 @@ function renderPracticeSetup(): string {
 
         ${
           !canStart
-            ? `<div class="lobby-error">${uiIcon('warning', 14)} กรุณาเลือกเด็คที่จัดครบ 60 ใบและทริกเกอร์ 15 ใบทั้ง 2 ฝั่ง (หรือเข้าไปเติมการ์ดใน Deck Builder)</div>`
+            ? `<div class="lobby-error">${uiIcon('warning', 14)} กรุณาเลือกเด็คที่จัดครบ 60 ใบและPhenomenon 15 ใบทั้ง 2 ฝั่ง (หรือเข้าไปเติมการ์ดใน Deck Builder)</div>`
             : ''
         }
 

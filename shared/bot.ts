@@ -168,7 +168,9 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
         }
         case 'illusion_bolt':
         case 'aida_destroy':
-        case 'vera_rend_target': {
+        case 'vera_rend_target':
+        case 'vera_giant_destroy':
+        case 'ill_spark_damage': {
           const t = pickBest((x) => (x.slot === 'leader' ? 0 : unitThreatScore(state, x.owner, x.slot)));
           return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
         }
@@ -428,7 +430,7 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
     if (d.id === 'vera-revive-ritual') {
       const hasTarget = me.graveyard.some((g) => {
         const gd = getCardDef(g.defId);
-        return gd.kind === 'unit' && gd.cost <= 2;
+        return gd.kind === 'unit' && gd.cost <= 3;
       });
       if (!hasTarget || getEmptySlots(me).length === 0) return -50;
     }
@@ -445,12 +447,14 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
     if (d.kind === 'domain') score += 16;
     if (d.kind === 'unit') {
       score += (d.power ?? 0) * 1.5 + (d.hp ?? 0) + (d.bp ?? 1) * 3;
+      if (d.id === 'ill-conjurer') score += 16;
       if (d.id === 'ill-queen-lies' && oppUnits.length > 0) score += difficulty === 'hard' ? 25 : 12;
       if (d.id === 'krov-savior-bearer' && myUnits.length >= 2) score += 14;
       if (d.id === 'vera-calamity-fiend' && isFalsion(me)) score += 18;
       if (d.id === 'vera-corpse-giant' || d.id === 'vera-hungry-fiend') score += 8;
     }
     if (isSpellCard(d.id)) {
+      if (d.id === 'token-ill-spark') score += 24;
       if (d.id === 'krov-full-assault') score += difficulty === 'hard' ? 28 : 14;
       if (d.id === 'ill-secret' || d.id === 'vera-open-grave' || d.id === 'vera-price-of-power') score += 15;
       if (d.id === 'ill-bolt' || d.id === 'ill-forked-tongue') score += 14;

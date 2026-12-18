@@ -68,7 +68,7 @@ function checkInvariants(state: GameState): void {
   for (const p of state.players) {
     const total =
       p.deck.length +
-      p.hand.length +
+      p.hand.filter((c) => !getCardDef(c.defId).isTokenSpell).length +
       p.damage.length +
       p.graveyard.length +
       p.exile.length +
