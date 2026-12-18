@@ -1,5 +1,6 @@
 import './styles.css';
-import { initAmbientBackground } from './bg3d';
+import { MENU_MOOD, moodFromGame } from './ambience';
+import { initAmbientBackground, setAmbientMood } from './bg3d';
 import {
   adjustBgmVolume,
   getBgmVolume,
@@ -102,6 +103,12 @@ import {
 // Initialize 3D ambient background
 const bgCanvas = document.getElementById('bg-canvas') as HTMLCanvasElement;
 initAmbientBackground(bgCanvas);
+
+// Lives outside #app so its pulse is not restarted by every render
+const dangerVignette = document.createElement('div');
+dangerVignette.className = 'danger-vignette';
+dangerVignette.setAttribute('aria-hidden', 'true');
+document.body.appendChild(dangerVignette);
 
 // App UI state
 type Screen = 'menu' | 'lobby' | 'deckbuilder' | 'practice-setup' | 'bot-setup' | 'game';
@@ -2650,6 +2657,10 @@ function renderLobby(): string {
 
 function render(): void {
   const app = document.getElementById('app')!;
+  const mood = screen === 'game' ? moodFromGame(state, viewingSide) : MENU_MOOD;
+  setAmbientMood(mood);
+  dangerVignette.style.setProperty('--danger', String(mood.bottom.tension));
+  dangerVignette.classList.toggle('on', mood.bottom.tension > 0);
   if (screen !== 'game') {
     stopBattleBgm();
     clearTutorialSpotlight();
@@ -2862,7 +2873,7 @@ function render(): void {
 
     <!-- Center 2.5D Tilted Tabletop -->
     <div class="arena-wrapper">
-      <div class="tabletop-mat ${state.pendingChoice?.type === 'choose_unit' && state.pendingChoice.actor === viewingSide ? 'choosing-target' : ''}">
+      <div class="tabletop-mat ${state.pendingChoice?.type === 'choose_unit' && state.pendingChoice.actor === viewingSide ? 'choosing-target' : ''}" style="--aura-top:${mood.top.theme.glow};--aura-bottom:${mood.bottom.theme.glow};">
         <svg class="mat-circuits" viewBox="0 0 860 560" preserveAspectRatio="none" aria-hidden="true">
           <g stroke="rgba(56, 189, 248, 0.34)" stroke-width="1.6" fill="none">
             <path d="M 145 140 L 245 140 L 270 115 L 430 115 L 590 115 L 615 140 L 715 140" />
