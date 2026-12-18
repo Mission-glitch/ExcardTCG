@@ -461,9 +461,9 @@ export function canAttackWith(state: GameState, player: PlayerId, slot: SlotKey 
   if (state.winner !== null || state.pendingChoice !== null || state.combat !== null) return false;
   if (state.activePlayer !== player || state.phase !== 'Battle') return false;
   const p = state.players[player];
-  // Rule: Only Leader Vera / Veramata can attack directly (and is immune to Counter / สวนกลับ)
+  // Rule: Only Leader Vera / Veramata can attack directly (when power > 0; does not rest, loses power after attacking, immune to Counter)
   if (slot === 'leader') {
-    return p.leader.defId === 'leader-vera' && !p.leader.rested;
+    return p.leader.defId === 'leader-vera' && getEffectivePower(state, player, 'leader') > 0;
   }
   if (!isFrontSlot(slot)) return false;
   const inst = p.board[slot];
@@ -1299,10 +1299,8 @@ export function declareAttack(
   const p = state.players[attackerOwner];
   const opp = opponentOf(attackerOwner);
 
-  // Rest attacker
-  if (attackerSlot === 'leader') {
-    p.leader.rested = true;
-  } else {
+  // Rest attacker (Leader Vera does not rest sideways; its power resets to 0 after combat)
+  if (attackerSlot !== 'leader') {
     p.board[attackerSlot]!.rested = true;
   }
 
@@ -1511,7 +1509,14 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
 function finishCombat(state: GameState): void {
   const c = state.combat;
   state.combat = null;
-  if (!c || state.winner !== null) return;
+  if (!c) return;
+
+  // Leader Vera / Veramata does not rest on attack; its stored power resets to 0 after combat finishes
+  if (c.attackerSlot === 'leader') {
+    state.players[c.attackerOwner].leader.tempPowerMod = 0;
+  }
+
+  if (state.winner !== null) return;
 
   // End-of-Synchronize-attack trigger: Aida นักรบผู้ว่องไว
   if (c.syncSlot) {

@@ -838,6 +838,11 @@ describe('Excard automated rules engine', () => {
       expect(p1.board.front0).toBeNull();
       expect(p1.damage.length).toBe(3);
       expect(p0.damage.length).toBe(0);
+
+      // Leader Vera does NOT rest sideways, instead its power resets to 0 and cannot attack at 0 power
+      expect(p0.leader.rested).toBe(false);
+      expect(getEffectivePower(state, 0, 'leader')).toBe(0);
+      expect(canAttackWith(state, 0, 'leader')).toBe(false);
     } finally {
       delete CARD_DEFS['test-vera-counter'];
     }
