@@ -359,7 +359,7 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 146px 1fr 158px;
+  grid-template-columns: 146px minmax(0, 1fr) 158px;
   gap: 12px;
   align-items: stretch;
 }
@@ -367,6 +367,7 @@ body {
 /* ===== 3-1-3 CENTER GRID ===== */
 .side-313 {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr 1.06fr 1fr;
   gap: 10px;
   min-height: 0;
@@ -375,7 +376,7 @@ body {
 
 .board-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   align-items: stretch;
   justify-items: stretch;
@@ -6131,4 +6132,34 @@ body {
   color: var(--gold-bright);
   font-size: 15px;
   font-weight: 700;
+}
+
+/* Units never widen the board: on a narrow slot the stat badges shrink instead */
+.board-row .card-mini {
+  container-type: inline-size;
+}
+
+@container (max-width: 112px) {
+  .card-mini-top {
+    gap: 0;
+  }
+
+  .card-mini-top .stat-hex-power,
+  .card-mini-top .stat-shield-hp,
+  .card-mini-top .stat-bp {
+    min-height: 17px;
+    padding: 0 4px;
+    font-size: 11px;
+    gap: 1px;
+  }
+
+  .card-mini-top .stat-bp {
+    padding: 0 3px;
+    font-size: 9.5px;
+    letter-spacing: 0;
+  }
+
+  .card-mini-top .stat-bp small {
+    font-size: 8px;
+  }
 }

@@ -52,6 +52,7 @@
 - [x] **Leader ที่ 4: Alice (Solace / Requiem)** + เด็คเริ่มต้น 60 ใบ (`ALICE_DECK`) เทสต์อยู่ใน `shared/alice.test.ts`
   - การ์ด 12 จาก 15 แบบมี `leaderKeyword: 'Alice'` (ป้าย [เฉพาะ Alice]): Leader อื่นลงยูนิตได้แต่ไม่มีความสามารถ เวท/Domain ใช้ไม่ได้ · ค่า Soul ต่ำกว่าเด็คอื่น 1 (ขั้นต่ำ 1) เพราะ Alice ได้ Soul +1 ทุกครั้ง
   - การได้ Soul ทุกทางต้องผ่าน `gainSoul()` · การตายแยกสาเหตุใน `destroyBoardCard(..., cause)`
+  - ออร่า Ex = พระจันทร์เสี้ยวกับทะเลเมฆ (เจ้าของเลือก ให้ต่างจาก Illusia) สีฟ้ากลางคืน+ทอง อย่าใช้ของหมุนวนรอบการ์ด
   - ภาพ Leader จากเจ้าของ: `leader-alice.jpg` และ `leader-alice-ex.jpg`
 - [x] **เว็บจริง:** https://excard-online.onrender.com · push `master` ไปที่ `origin/main` แล้ว Render อัปเดตเอง (`git push origin master:main`)
 - [x] **ภาพการ์ดครบทุกใบ**: 50 ใบวาดด้วยโค้ดจาก `scripts/make-card-art.ts` เป็นไฟล์ `.svg` · มีภาพจริงเมื่อไร วางไฟล์แล้วเปลี่ยน `art` ใน `shared/cards.ts`

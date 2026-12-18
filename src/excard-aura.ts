@@ -2,11 +2,11 @@
 // moved into the fresh slot element, so the motion never restarts.
 import {
   drawBolt,
-  drawButterfly,
-  drawClock,
+  drawCloud,
+  drawCrescent,
   drawEye,
-  drawPlayingCard,
   drawTentacle,
+  drawTwinkle,
   excardTheme,
   ExcardStyle,
   ExcardTheme,
@@ -84,24 +84,6 @@ function orbitShards(
     ctx.lineTo(-s * 0.15, s);
     ctx.lineTo(-s * 0.5, -s * 0.1);
     ctx.fill();
-    ctx.restore();
-  }
-}
-
-/** Playing cards parade around the Leader; half of the loop passes in front. */
-function paradeCards(ctx: CanvasRenderingContext2D, t: number, w: number, h: number, inFront: boolean): void {
-  for (let i = 0; i < 8; i++) {
-    const a = t * 0.55 + (i / 8) * TAU;
-    if (Math.sin(a) > 0 !== inFront) continue;
-    ctx.save();
-    ctx.translate(
-      w / 2 + Math.cos(a) * (w / 2 + 24),
-      h * 0.55 + Math.sin(a) * h * 0.5 + Math.sin(t * 2 + i) * 3
-    );
-    ctx.rotate(Math.sin(t * 1.3 + i) * 0.5);
-    ctx.scale(Math.cos(t * 1.4 + i * 1.7), 1);
-    ctx.globalAlpha = inFront ? 1 : 0.8;
-    drawPlayingCard(ctx, 17 * (1 + Math.sin(a) * 0.2), i % 4);
     ctx.restore();
   }
 }
@@ -185,32 +167,40 @@ const BACK: Record<ExcardStyle, Painter> = {
     risingMotes(ctx, t, w, h, theme.main, 18, 3);
   },
   dream(ctx, t, w, h, theme) {
-    glow(ctx, theme.main, w / 2, h / 2, w * 0.76, h * 1.05, 0.7 + 0.12 * Math.sin(t * 1.4));
-    // Two pocket watches peek out from behind, one of them running backwards
-    for (const side of [-1, 1]) {
+    // Night sky: no ring of things flying around, only a moon rising over a sea of clouds
+    glow(ctx, theme.main, w / 2, h / 2, w * 0.74, h * 1.02, 0.62 + 0.08 * Math.sin(t * 0.9));
+    ctx.fillStyle = theme.core;
+    for (let i = 0; i < 12; i++) {
+      const left = i % 2 === 0;
+      const x = i < 6 ? w * (0.04 + i * 0.12) : left ? -10 - rnd(i, 52) * 26 : w + 10 + rnd(i, 52) * 26;
+      const y = i < 6 ? -10 - rnd(i, 53) * 28 : rnd(i, 53) * h * 0.6;
       ctx.save();
-      ctx.translate(side < 0 ? 2 : w - 2, 2 + Math.sin(t * 1.1 + side) * 3);
-      ctx.rotate(Math.sin(t * 1.5 + side) * 0.18);
-      ctx.fillStyle = theme.deep;
-      ctx.beginPath();
-      ctx.arc(0, 0, 25, 0, TAU);
-      ctx.fill();
-      drawClock(ctx, 25, side * t * 0.05, side * t * 0.6, theme);
+      ctx.translate(x, y);
+      ctx.globalAlpha = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * (1 + rnd(i, 54)) + i * 2), 2);
+      drawTwinkle(ctx, 3 + rnd(i, 55) * 4);
       ctx.restore();
     }
-    // Soap bubbles
-    ctx.strokeStyle = theme.core;
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 9; i++) {
-      const life = (t * (0.16 + rnd(i, 31) * 0.12) + rnd(i, 32)) % 1;
-      const x = -24 + rnd(i, 33) * (w + 48) + Math.sin(t * 1.5 + i) * 7;
-      ctx.globalAlpha = 0.85 * Math.sin(life * Math.PI);
-      ctx.beginPath();
-      ctx.arc(x, h + 18 - life * (h + 58), 3 + rnd(i, 34) * 5, 0, TAU);
-      ctx.stroke();
+    // Moonrise, then a slow rocking like a cradle
+    const rise = 1 - Math.pow(1 - Math.min(1, t / 1.6), 3);
+    const moonX = w - 1;
+    const moonY = 1 + (1 - rise) * 46 + Math.sin(t * 0.8) * 2;
+    glow(ctx, theme.core, moonX, moonY, 45, 45, (0.75 + 0.15 * Math.sin(t * 1.1)) * rise);
+    ctx.save();
+    ctx.translate(moonX, moonY);
+    // The bright side faces away from the card, so the whole crescent stays visible
+    ctx.rotate(Math.PI - 0.72 + Math.sin(t * 0.8) * 0.09);
+    drawCrescent(ctx, 38, theme);
+    ctx.restore();
+    // Far clouds peek out on both sides
+    for (const [x, y, size, speed] of [
+      [-14, h * 0.5, 74, 0.5],
+      [w + 14, h * 0.56, 78, 0.42],
+      [w * 0.2, 2, 62, 0.36],
+    ]) {
+      ctx.globalAlpha = 0.85;
+      drawCloud(ctx, x + Math.sin(t * speed + x) * 7, y + Math.cos(t * speed * 1.3 + x) * 2, size, '#9fb6f2');
     }
     ctx.globalAlpha = 1;
-    paradeCards(ctx, t, w, h, false);
   },
   abyss(ctx, t, w, h, theme) {
     const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 2.6), 3);
@@ -260,16 +250,35 @@ const FRONT: Record<ExcardStyle, Painter> = {
     risingMotes(ctx, t, w, h, theme.core, 5, 17);
   },
   dream(ctx, t, w, h, theme) {
-    paradeCards(ctx, t, w, h, true);
-    for (let i = 0; i < 3; i++) {
-      const a = t * (0.5 + i * 0.13) + i * 2.3;
-      ctx.save();
-      ctx.translate(w / 2 + Math.cos(a) * (w / 2 + 14), h / 2 + Math.sin(a * 1.6) * (h / 2 + 12));
-      ctx.rotate(Math.cos(a) * 0.5);
-      drawButterfly(ctx, 8.5, Math.abs(Math.sin(t * 7 + i * 2)), theme);
-      ctx.restore();
+    // The card rests on a cloud bank; the name in the middle stays readable
+    for (const [x, y, size, speed, shade] of [
+      [w * 0.36, h + 4, 46, 0.45, '#a9bdf5'],
+      [w * 0.64, h + 4, 46, 0.38, '#a9bdf5'],
+      [w * 0.5, h + 5, 46, 0.5, '#c3c8fa'],
+      [w * 0.19, h + 3, 50, 0.42, '#b4c4f8'],
+      [w * 0.81, h + 3, 50, 0.47, '#b4c4f8'],
+      [-6, h - 2, 66, 0.55, '#c9bdf4'],
+      [w + 6, h - 2, 66, 0.6, '#c9bdf4'],
+    ] as Array<[number, number, number, number, string]>) {
+      drawCloud(ctx, x + Math.sin(t * speed + x * 0.05) * 5, y + Math.sin(t * speed * 1.7 + x) * 1.5, size, shade);
     }
-    risingMotes(ctx, t, w, h, theme.core, 6, 41);
+    // Now and then a shooting star crosses above the card
+    const k = (t % 5) / 0.9;
+    if (k < 1) {
+      const x = -20 + k * (w * 0.75);
+      const y = -36 + k * 26;
+      const tail = ctx.createLinearGradient(x - 34, y - 9, x, y);
+      tail.addColorStop(0, `${theme.core}00`);
+      tail.addColorStop(1, theme.core);
+      ctx.strokeStyle = tail;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = Math.sin(k * Math.PI);
+      ctx.beginPath();
+      ctx.moveTo(x - 34, y - 9);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   },
   abyss(ctx, t, w, h, theme) {
     // Two limbs hold the lower corners
@@ -356,3 +365,8 @@ export function mountExcardAuras(): void {
   for (const key of [...auras.keys()]) if (!seen.has(key)) auras.delete(key);
   if (raf === 0 && auras.size > 0) raf = requestAnimationFrame(paint);
 }
+
+// The slots change size with the window, not only on a render
+window.addEventListener('resize', () => {
+  if (auras.size > 0) mountExcardAuras();
+});

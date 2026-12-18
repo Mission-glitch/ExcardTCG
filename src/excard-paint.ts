@@ -15,7 +15,7 @@ const THEMES: Record<string, ExcardTheme> = {
   'leader-illusia': DEFAULT_THEME,
   'leader-krov': { style: 'dawn', deep: '#33180a', main: '#ffb02e', core: '#fff3c4' },
   'leader-vera': { style: 'abyss', deep: '#170206', main: '#ff2a3c', core: '#ffc2b8' },
-  'leader-alice': { style: 'dream', deep: '#2a1440', main: '#ff8cc6', core: '#fff0fa' },
+  'leader-alice': { style: 'dream', deep: '#141c4a', main: '#6fa8ff', core: '#fff0b8' },
 };
 
 export const excardTheme = (leaderId: string): ExcardTheme => THEMES[leaderId] ?? DEFAULT_THEME;
@@ -272,4 +272,79 @@ export function drawClock(ctx: CanvasRenderingContext2D, r: number, hour: number
     ctx.fill();
     ctx.restore();
   }
+}
+
+/** Crescent moon centred on the origin, lit from the left. */
+export function drawCrescent(ctx: CanvasRenderingContext2D, r: number, theme: ExcardTheme): void {
+  const gold = ctx.createLinearGradient(-r, -r, r * 0.5, r);
+  gold.addColorStop(0, '#fffbe6');
+  gold.addColorStop(0.45, theme.core);
+  gold.addColorStop(1, '#f2b84b');
+  ctx.fillStyle = gold;
+  ctx.beginPath();
+  // Outer edge, then a smaller circle set to the right cuts the hollow; both pass the same tips
+  const tip = Math.acos(0.6);
+  ctx.arc(0, 0, r, -tip, tip, true);
+  const cut = Math.atan2(0.8, 0.18);
+  ctx.arc(r * 0.42, 0, r * 0.82, cut, -cut);
+  ctx.fill();
+}
+
+/** Four-pointed twinkle centred on the origin. */
+export function drawTwinkle(ctx: CanvasRenderingContext2D, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.quadraticCurveTo(0, 0, r, 0);
+  ctx.quadraticCurveTo(0, 0, 0, r);
+  ctx.quadraticCurveTo(0, 0, -r, 0);
+  ctx.quadraticCurveTo(0, 0, 0, -r);
+  ctx.fill();
+}
+
+// Puffs of one cloud: x, y, radius on a 200 x 100 sheet
+const CLOUD_PUFFS = [
+  [34, 68, 22],
+  [64, 50, 28],
+  [102, 40, 34],
+  [140, 54, 27],
+  [168, 70, 20],
+  [100, 70, 24],
+];
+const clouds = new Map<string, HTMLCanvasElement>();
+
+/** Fluffy cloud centred on (x, y), drawn from a cached picture. */
+export function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, shade: string): void {
+  let sprite = clouds.get(shade);
+  if (!sprite) {
+    sprite = document.createElement('canvas');
+    sprite.width = 400;
+    sprite.height = 200;
+    const c = sprite.getContext('2d')!;
+    c.scale(2, 2);
+    c.fillStyle = '#fff';
+    c.beginPath();
+    for (const [px, py, r] of CLOUD_PUFFS) {
+      c.moveTo(px + r, py);
+      c.arc(px, py, r, 0, TAU);
+    }
+    c.roundRect(20, 64, 162, 27, 13);
+    c.fill();
+    // Moonlit top, coloured underside
+    c.globalCompositeOperation = 'source-atop';
+    const tone = c.createLinearGradient(0, 8, 0, 94);
+    tone.addColorStop(0, '#fffdf2');
+    tone.addColorStop(0.45, '#eaf1ff');
+    tone.addColorStop(1, shade);
+    c.fillStyle = tone;
+    c.fillRect(0, 0, 200, 100);
+    c.strokeStyle = '#ffffff99';
+    c.lineWidth = 2.5;
+    for (const [px, py, r] of CLOUD_PUFFS.slice(1, 4)) {
+      c.beginPath();
+      c.arc(px, py + 4, r * 0.72, Math.PI * 1.05, Math.PI * 1.6);
+      c.stroke();
+    }
+    clouds.set(shade, sprite);
+  }
+  ctx.drawImage(sprite, x - width / 2, y - width / 4, width, width / 2);
 }
