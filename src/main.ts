@@ -1295,7 +1295,9 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
     const readyAttackBadge =
       clickAction === 'select-attacker'
         ? `<div class="ready-attack-badge" title="พร้อมโจมตี">${uiIcon('swords', 13)}</div>`
-        : '';
+        : clickAction === 'pick-intercept'
+          ? `<div class="ready-intercept-badge" title="คลิกเพื่อรับแทน (Intercept)">${uiIcon('shield', 13)}</div>`
+          : '';
 
     inner = `
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : inst.rested ? 'rested' : ''} ${def.art ? 'has-art' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
