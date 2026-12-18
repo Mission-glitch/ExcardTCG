@@ -24,6 +24,7 @@ import {
   clearCutInQueue,
   enqueueCutIn,
   isFastMode,
+  isPhaseSequenceActive,
   isSoundEnabled,
   PhaseStep,
   playOnlineMatchIntro,
@@ -290,11 +291,16 @@ function stopBotLoop(): void {
   }
 }
 
+function isPhaseTransitionLocked(): boolean {
+  return isPhaseSequenceActive() && state.pendingChoice === null;
+}
+
 function scheduleBotTurnIfNeeded(): void {
   stopBotLoop();
-  if (screen !== 'game') return;
+  if (screen !== 'game' || isPhaseTransitionLocked()) return;
   if (mode !== 'bot' && mode !== 'tutorial') return;
   if (state.winner !== null) return;
+  if (isPhaseTransitionLocked()) return;
 
   const diff: BotDifficulty = mode === 'tutorial' ? 'normal' : botDifficulty;
   const nextAct = chooseBotAction(state, 1, diff);
@@ -305,6 +311,7 @@ function scheduleBotTurnIfNeeded(): void {
   botTimer = window.setTimeout(() => {
     botTimer = null;
     if (screen !== 'game' || (mode !== 'bot' && mode !== 'tutorial') || state.winner !== null) return;
+    if (isPhaseTransitionLocked()) return;
     const action = chooseBotAction(state, 1, diff);
     if (!action) return;
     // In Tutorial Mode (before completion), Tutor Bot always attacks Player's Leader so player gets to practice Intercept!
@@ -404,6 +411,7 @@ function leaveOnlineRoom(sendLeave = true): void {
 }
 
 function dispatchAction(action: GameAction, actor: PlayerId): void {
+  if (isPhaseTransitionLocked()) return;
   if (mode === 'online') {
     if (!conn) return;
     conn.send({ t: 'action', action });
@@ -903,6 +911,7 @@ function renderWithVfx(prev: GameState): void {
           el.style.pointerEvents = '';
         }
         restoreDisplayedPhase();
+        scheduleBotTurnIfNeeded();
       });
     } else {
       // Normal non-turn-change draws (e.g., Mulligan, Spell draw, Leader skill draw)
@@ -925,7 +934,10 @@ function renderWithVfx(prev: GameState): void {
                 onStart: () => setDisplayedPhase('BATTLE', next.turn, curRawName),
               },
             ],
-            restoreDisplayedPhase
+            () => {
+              restoreDisplayedPhase();
+              scheduleBotTurnIfNeeded();
+            }
           );
         } else if (next.phase === 'Showdown') {
           playPhaseSequence(
@@ -971,7 +983,10 @@ function renderWithVfx(prev: GameState): void {
                 onStart: () => setDisplayedPhase('SHOWDOWN', next.turn, curRawName),
               },
             ],
-            restoreDisplayedPhase
+            () => {
+              restoreDisplayedPhase();
+              scheduleBotTurnIfNeeded();
+            }
           );
         }
       }
@@ -3378,6 +3393,7 @@ document.addEventListener('click', (e) => {
       render();
       return;
     case 'select-attacker':
+      if (isPhaseTransitionLocked()) return;
       selectedAttacker = selectedAttacker === slot ? null : slot;
       selectedAttackForceSync = null;
       render();
@@ -3575,7 +3591,7 @@ document.addEventListener('contextmenu', (e) => {
     }
     return;
   }
-  if (screen !== 'game') return;
+  if (screen !== 'game' || isPhaseTransitionLocked()) return;
   const el = (e.target as HTMLElement).closest<HTMLElement>(
     '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg]'
   );
