@@ -26,6 +26,7 @@ import {
   isFastMode,
   isSoundEnabled,
   PhaseStep,
+  playOnlineMatchIntro,
   playPhaseSequence,
   playSfx,
   pulseZone,
@@ -207,6 +208,44 @@ function handleServerMessage(msg: ServerMsg): void {
       } else {
         clearCutInQueue();
         render();
+        // Play cinematic VS Clash + 3D P1/P2 Coin Toss when a new online match begins!
+        if (!wasInGame && state.turn === 1 && state.phase === 'Mulligan') {
+          const pFirst = state.players[0];
+          const pSecond = state.players[1];
+          // Determine consistent P1 vs P2 identity across both clients
+          let p1IsSeat0 = true;
+          if (lobbyPlayers.length >= 2 && lobbyPlayers[0].name !== lobbyPlayers[1].name) {
+            p1IsSeat0 = lobbyPlayers[0].name === pFirst.name;
+          } else if (roomCode) {
+            const hash = roomCode.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+            p1IsSeat0 = hash % 2 === 0;
+          }
+          const p1State = p1IsSeat0 ? pFirst : pSecond;
+          const p2State = p1IsSeat0 ? pSecond : pFirst;
+          const l1 = getCardDef(p1State.leader.defId);
+          const l2 = getCardDef(p2State.leader.defId);
+          playOnlineMatchIntro({
+            p1: {
+              label: 'P1',
+              playerName: p1State.name,
+              leaderName: l1.name,
+              art: l1.art,
+              accentColor: l1.accentColor,
+              factors: l1.factors ? l1.factors.join(' / ') : l1.factor,
+            },
+            p2: {
+              label: 'P2',
+              playerName: p2State.name,
+              leaderName: l2.name,
+              art: l2.art,
+              accentColor: l2.accentColor,
+              factors: l2.factors ? l2.factors.join(' / ') : l2.factor,
+            },
+            winnerSide: p1IsSeat0 ? 'P1' : 'P2',
+            winnerPlayerName: pFirst.name,
+            iGoFirst: msg.seat === 0,
+          });
+        }
       }
       break;
     }

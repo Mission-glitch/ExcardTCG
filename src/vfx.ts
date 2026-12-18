@@ -1707,3 +1707,126 @@ export function spawnRevealSpotlight(opts: {
   layer.appendChild(wrap);
   setTimeout(() => wrap.remove(), dur + 60);
 }
+
+// ===== ONLINE MATCH-START VS CLASH + 3D P1/P2 COIN TOSS =====
+
+export interface MatchIntroSide {
+  label: 'P1' | 'P2';
+  playerName: string;
+  leaderName: string;
+  art?: string;
+  accentColor: string;
+  factors: string;
+}
+
+export function playOnlineMatchIntro(opts: {
+  p1: MatchIntroSide;
+  p2: MatchIntroSide;
+  winnerSide: 'P1' | 'P2';
+  winnerPlayerName: string;
+  iGoFirst: boolean;
+}): void {
+  // Remove any previous intro overlay
+  document.getElementById('match-intro-overlay')?.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'match-intro-overlay';
+  overlay.className = 'match-intro-overlay';
+
+  const renderPanel = (side: MatchIntroSide, align: 'left' | 'right') => `
+    <div class="mi-fighter mi-${align}" style="--mi-accent:${side.accentColor};">
+      <div class="mi-art-frame">
+        ${
+          side.art
+            ? `<img src="${side.art}" alt="${escapeVfxText(side.leaderName)}" />`
+            : `<div class="mi-art-fallback">${side.label}</div>`
+        }
+        <div class="mi-badge">${side.label}</div>
+      </div>
+      <div class="mi-info">
+        <div class="mi-player-name">${escapeVfxText(side.playerName)}</div>
+        <div class="mi-leader-name">${escapeVfxText(side.leaderName)}</div>
+        <div class="mi-factors">${escapeVfxText(side.factors)}</div>
+      </div>
+    </div>
+  `;
+
+  overlay.innerHTML = `
+    <div class="mi-bg-slash" aria-hidden="true"></div>
+
+    <!-- Stage 1: VS Clash -->
+    <div class="mi-stage-vs">
+      ${renderPanel(opts.p1, 'left')}
+      <div class="mi-vs-center">
+        <div class="mi-vs-ring"></div>
+        <div class="mi-vs-text">VS</div>
+      </div>
+      ${renderPanel(opts.p2, 'right')}
+    </div>
+
+    <!-- Stage 2: 3D Two-Sided Coin Toss (P1 / P2) -->
+    <div class="mi-stage-coin">
+      <div class="mi-coin-kicker">ตัดสินผู้เริ่มก่อน — ทอยเหรียญ</div>
+      <div class="mi-coin-arena">
+        <div class="mi-coin-shadow"></div>
+        <div class="mi-coin-wrap">
+          <div class="mi-coin ${opts.winnerSide === 'P1' ? 'land-p1' : 'land-p2'}">
+            <div class="mi-coin-face mi-coin-p1">
+              <div class="mi-coin-rim"></div>
+              <div class="mi-coin-label">P1</div>
+              <div class="mi-coin-sub">${escapeVfxText(opts.p1.playerName)}</div>
+            </div>
+            <div class="mi-coin-face mi-coin-p2">
+              <div class="mi-coin-rim"></div>
+              <div class="mi-coin-label">P2</div>
+              <div class="mi-coin-sub">${escapeVfxText(opts.p2.playerName)}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mi-coin-result">
+        <div class="mi-result-main">${opts.winnerSide} · ${escapeVfxText(opts.winnerPlayerName)} ได้เริ่มก่อน!</div>
+        <div class="mi-result-sub ${opts.iGoFirst ? 'is-first' : 'is-second'}">
+          ${opts.iGoFirst ? 'คุณได้เริ่มก่อน (เทิร์นแรกไม่จั่ว)' : 'คุณเริ่มหลัง (ได้จั่วการ์ดในเทิร์นแรกของคุณ)'}
+        </div>
+      </div>
+    </div>
+
+    <div class="mi-skip-hint">คลิกเพื่อข้าม</div>
+  `;
+
+  document.body.appendChild(overlay);
+  playSfx('excard');
+
+  const timers: number[] = [];
+  const finish = () => {
+    timers.forEach((id) => clearTimeout(id));
+    overlay.classList.add('is-fading');
+    window.setTimeout(() => overlay.remove(), 320);
+  };
+
+  overlay.addEventListener('click', finish, { once: true });
+
+  // Switch from VS Clash -> Coin Toss at 2.0s
+  timers.push(
+    window.setTimeout(() => {
+      overlay.classList.add('phase-coin');
+      playSfx('draw');
+    }, 2000)
+  );
+
+  // Coin lands & reveals winner at 3.55s
+  timers.push(
+    window.setTimeout(() => {
+      overlay.classList.add('phase-result');
+      playSfx('trigger');
+    }, 3550)
+  );
+
+  // Auto-dismiss smoothly into Mulligan at 5.2s
+  timers.push(
+    window.setTimeout(() => {
+      finish();
+    }, 5200)
+  );
+}
