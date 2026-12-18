@@ -1,9 +1,11 @@
 // Deterministic (Fixed-RNG) Hand-Holding Interactive Tutorial Mode for Excard
-import { ILLUSIA_DECK, KROV_DECK } from './cards';
+import { getCardDef, ILLUSIA_DECK, KROV_DECK } from './cards';
 import {
   canActivateExcard,
   canPlayCardNow,
+  canUseLeaderSkill,
   createGame,
+  getCurrentHp,
   getUnitSlots,
   getValidInterceptors,
 } from './engine';
@@ -69,8 +71,8 @@ export function createTutorialGame(): GameState {
       'krov-raise-shield', // เวท Quick คอส 1 (ใช้ป้องกัน)
     ],
     [
-      'trig-revealed', // ดาเมจเช็คใบแรก -> เปิดเจอ Revealed Trigger!
       'krov-recruit', // จั่วเทิร์น 3 -> คอส 1 มียูนิต 3 ตัวจั่ว 1 + ครบ 4 ตัวปลดล็อก Excard!
+      'trig-revealed', // ดาเมจเช็ค/จั่วถัดไป -> Revealed Trigger!
       'krov-trumpeter', // คอส 2 ความสามารถเมื่อลงสนาม (+2 พลัง)
       'krov-all-out', // เวทบัฟทั้งสนาม
       'krov-savior-bearer',
@@ -87,18 +89,18 @@ export function createTutorialGame(): GameState {
   arrangeCards(
     p1,
     [
-      'ill-apprentice', // คอส 0 (2/2)
-      'ill-shadow-doll', // คอส 0 (1/3)
-      'ill-conman', // คอส 2 (4/3)
+      'ill-apprentice', // คอส 0 (2/2) -> ตีเข้า พลหอกสีเงิน (เลือด 3) รอดพอดี!
+      'ill-shadow-doll', // คอส 0 (1/3) -> ตีเข้า ทหารม้าสีเงิน (เลือด 2) รอดพอดี!
+      'ill-tower', // Domain คอส 2 (ให้ผู้เล่นเห็น Domain บนสนามด้วย!)
       'trig-liar', // ทิ้งรับ Soul
-      'ill-secret', // เวทจั่ว
+      'ill-glint', // เวท Quick (คู่ฝึกเก็บไว้ป้องกัน)
     ],
     [
       'trig-heal',
-      'ill-scribe',
       'ill-glint',
-      'ill-librarian',
-      'ill-mirage-knight',
+      'ill-mist',
+      'ill-conman',
+      'ill-mirror-fae',
     ]
   );
 
@@ -135,14 +137,121 @@ export function getTutorialStep(
     };
   }
 
+  // ===== CHECK TRIGGER / P0 PENDING CHOICES FIRST (EVEN DURING COMBAT!) =====
+  if (state.pendingChoice?.actor === 0) {
+    if (state.pendingChoice.type === 'choose_revealed_order' || state.pendingChoice.type === 'choose_heal_damage') {
+      return {
+        step: 6,
+        total,
+        topic: 'การใช้งาน Trigger จากดาเมจเช็ค',
+        title: 'เปิดเจอการ์ด Trigger แล้ว!',
+        instruction:
+          'เมื่อ Leader โดนดาเมจ เราจะเปิดการ์ดหัวกองวางในโซนดาเมจ (ครบ 10 ใบ = แพ้) ถ้าเปิดเจอ Trigger เอฟเฟคจะทำงานทันที! กดเลือกคำสั่งบนแถบด้านบนได้เลย',
+        deepExplain:
+          'ทริกเกอร์ทั้ง 5 แบบ: Haunted (SB ได้ Soul 6) · Revealed (ดูหัวกองวางบน/ล่าง) · Heal (ลดดาเมจ 1 ใบ) · Vengeance (ทำลายตัวที่ตีมา) · Liar (ลงแถวหน้าเป็น 0/8)',
+        tip: 'ในทุกเด็ค 60 ใบ จะมีทริกเกอร์ 15 ใบเสมอ',
+        focusSelector: '.action-banner',
+      };
+    }
+
+    if (state.pendingChoice.type === 'choose_slot') {
+      const choiceCardUid = state.pendingChoice.cardUid;
+      const playingCard = choiceCardUid
+        ? p0.hand.find((c) => c.uid === choiceCardUid)
+        : null;
+
+      if (playingCard?.defId === 'krov-spearman') {
+        return {
+          step: 1,
+          total,
+          topic: 'ลงยูนิตแถวหน้า',
+          title: 'คลิกช่อง "หน้า 1" เพื่อวางพลหอกสีเงิน!',
+          instruction:
+            'คลิกที่ช่อง "หน้า 1" (กรอบสีทอง) เพื่อลงพลหอกสีเงินไว้แถวหน้า — แถวหน้าคือแนวรบที่ใช้ "โจมตี" และ "รับแทน (Intercept)"',
+          deepExplain:
+            'สนามมี 6 ช่อง: แถวหน้า 3 ช่อง (หน้า 1–3) ใช้โจมตีและป้องกัน · แถวหลัง 3 ช่อง (หลัง 1–3) ใช้ช่วย Synchronize บวกพลังให้ตัวหน้า',
+          tip: 'หากช่องมีตัวเดิมอยู่แล้ว เรายังสามารถลงทับ (Overcall) ได้ โดยตัวเก่าจะลงสุสานทันที',
+          focusSelector: '[data-slot-id="0:front0"]',
+        };
+      }
+
+      if (playingCard?.defId === 'krov-archer') {
+        const occupiedFront = FRONT_SLOTS.find((s) => p0.board[s] !== null) ?? 'front0';
+        const targetBack = getBackSlotForFront(occupiedFront);
+        const colNum = Number(targetBack.slice(-1)) + 1;
+        return {
+          step: 2,
+          total,
+          topic: 'ลงยูนิตแถวหลัง (Synchronize)',
+          title: `คลิกช่อง "หลัง ${colNum}" ด้านหลังยูนิตแถวหน้า!`,
+          instruction: `คลิกช่อง "หลัง ${colNum}" เพื่อวางนักธนูแนวหลังไว้คอลัมน์เดียวกัน — เวลาตัวหน้าโจมตี ตัวหลังจะช่วย Synchronize บวกพลังโจมตีให้ทันที!`,
+          deepExplain:
+            'นักธนูแนวหลังมีพลัง 2 + ความสามารถพิเศษ "เมื่อ Synchronize ให้พลังเพิ่มอีก +1" รวมเป็นบวกพลังให้ตัวหน้าถึง +3!',
+          tip: 'Synchronize ใช้ได้เฉพาะยูนิตแถวหลังที่อยู่คอลัมน์เดียวกับตัวโจมตีแถวหน้าเท่านั้น',
+          focusSelector: `[data-slot-id="0:${targetBack}"]`,
+        };
+      }
+
+      if (playingCard?.defId === 'krov-cavalry') {
+        const bestFront = FRONT_SLOTS.find((s) => p0.board[s] === null) ?? 'front1';
+        const colNum = Number(bestFront.slice(-1)) + 1;
+        return {
+          step: 4,
+          total,
+          topic: 'ลงยูนิตแถวหน้าด้วย Soul',
+          title: `คลิกช่อง "หน้า ${colNum}" เพื่อลงทหารม้าสีเงิน!`,
+          instruction: `คลิกช่อง "หน้า ${colNum}" เพื่อลงทหารม้าสีเงิน (จ่าย 2 Soul จากพูล) ไว้เตรียมบุกในเฟส Battle!`,
+          deepExplain:
+            'ทหารม้าสีเงิน (4/2) มีความสามารถพิเศษ: ถ้าโจมตีแบบมีตัว Synchronize อยู่ด้านหลัง BP จะกลายเป็น 2 ทันที!',
+          tip: 'ตอนนี้พูล Soul จะเหลือ 3 (และ Soul ที่เหลือจะหายไปตอนจบเทิร์น)',
+          focusSelector: `[data-slot-id="0:${bestFront}"]`,
+        };
+      }
+
+      return {
+        step: state.turn === 1 ? 4 : 7,
+        total,
+        topic: 'เลือกช่องลงสนาม',
+        title: 'คลิกช่องที่เรืองแสงเพื่อลงการ์ด!',
+        instruction: state.pendingChoice.prompt,
+        tip: 'เลือกช่องว่างสีเขียว/ทองได้เลย',
+        focusSelector: '.slot.highlight-valid, .slot.highlight-overwrite',
+      };
+    }
+
+    if (state.pendingChoice.type === 'choose_trigger_discard') {
+      return {
+        step: 3,
+        total,
+        topic: 'การใช้ Trigger บนมือ',
+        title: 'กดปุ่ม "รับ Soul +5" ด้านบน!',
+        instruction:
+          'การ์ด Trigger ที่อยู่บนมือจะพิเศษกว่าการ์ดทั่วไป คือตอนทิ้งสามารถเลือกได้ว่าจะ "รับ Soul 5" หรือ "จั่วการ์ด 1 ใบ" — ตอนนี้กด "รับ Soul +5" เพื่อหา Soul มาลงการ์ดกัน!',
+        deepExplain:
+          'แหล่งหา Soul มี 2 ทาง: (1) ทิ้งการ์ดบนมือรับค่า Soul สีฟ้าของใบนั้น (2) Soulbreak คว่ำการ์ดหงายในโซนดาเมจเพื่อรับค่า Soul (Haunted ได้ถึง 6!)',
+        tip: 'ถ้ามือมี Soul พอแล้วแต่การ์ดหมด สามารถทิ้ง Trigger เพื่อจั่วการ์ด 1 ใบแทนได้',
+        focusSelector: '.action-banner',
+      };
+    }
+
+    return {
+      step: state.turn === 1 ? 3 : 6,
+      total,
+      topic: 'เลือกเป้าหมายเอฟเฟค',
+      title: 'คลิกเป้าหมายที่เรืองแสงอยู่!',
+      instruction: state.pendingChoice.prompt,
+      tip: 'คลิกตามจุดที่ไฮไลต์สีทองได้เลย',
+      focusSelector: '.slot.highlight-valid, .action-banner',
+    };
+  }
+
   // ===== OPPONENT'S TURN: GUIDED DEFENSE & TRIGGER LESSONS =====
-  if (state.combat !== null && state.combat.targetOwner === 0) {
+  if (state.combat !== null && state.combat.targetOwner === 0 && state.pendingChoice === null) {
     const targetingLeader = state.combat.targetSlot === 'leader';
     const validInterceptors = targetingLeader ? getValidInterceptors(state) : [];
     const shieldCard = p0.hand.find((c) => c.defId === 'krov-raise-shield');
     const canCastShieldNow = shieldCard ? canPlayCardNow(state, 0, shieldCard) : false;
 
-    // 1. If we can cast Quick spell "ตั้งโล่!" right now (have Soul >= 1 and a unit on board)
     if (canCastShieldNow && getUnitSlots(p0).length > 0) {
       return {
         step: 6,
@@ -158,9 +267,10 @@ export function getTutorialStep(
       };
     }
 
-    // 2. If Leader is targeted and we have a valid front-row interceptor -> guide to click that exact unit!
     if (targetingLeader && validInterceptors.length > 0) {
-      const pickSlot = validInterceptors[0];
+      const pickSlot = [...validInterceptors].sort(
+        (a, b) => getCurrentHp(state, 0, b) - getCurrentHp(state, 0, a)
+      )[0];
       return {
         step: 6,
         total,
@@ -175,7 +285,6 @@ export function getTutorialStep(
       };
     }
 
-    // 3. Otherwise (unit targeted directly or no interceptor left) -> guide to click confirm button ONLY!
     return {
       step: 6,
       total,
@@ -189,21 +298,6 @@ export function getTutorialStep(
         : 'ยูนิตที่ถูกโจมตีโดยตรงจะรับดาเมจตามพลังโจมตีของผู้บุก ถ้าพลัง ≥ เลือด จะถูกทำลายลงสุสาน',
       tip: 'คลิกที่ปุ่มสีแดงด้านบนที่สว่างอยู่ได้เลย',
       focusSelector: '[data-action="resolve-no-intercept"]',
-    };
-  }
-
-  if (state.pendingChoice?.type === 'choose_revealed_order' || state.pendingChoice?.type === 'choose_heal_damage') {
-    return {
-      step: 6,
-      total,
-      topic: 'การใช้งาน Trigger จากดาเมจเช็ค',
-      title: 'เปิดเจอการ์ด Trigger แล้ว!',
-      instruction:
-        'เมื่อ Leader โดนดาเมจ เราจะเปิดการ์ดหัวกองวางในโซนดาเมจ (ครบ 10 ใบ = แพ้) ถ้าเปิดเจอ Trigger เอฟเฟคจะทำงานทันที! กดเลือกคำสั่งบนแถบด้านบนได้เลย',
-      deepExplain:
-        'ทริกเกอร์ทั้ง 5 แบบ: Haunted (SB ได้ Soul 6) · Revealed (ดูหัวกองวางบน/ล่าง) · Heal (ลดดาเมจ 1 ใบ) · Vengeance (ทำลายตัวที่ตีมา) · Liar (ลงแถวหน้าเป็น 0/8)',
-      tip: 'ในทุกเด็ค 60 ใบ จะมีทริกเกอร์ 15 ใบเสมอ',
-      focusSelector: '.action-banner',
     };
   }
 
@@ -238,7 +332,7 @@ export function getTutorialStep(
       topic: 'ผ่านบทสอนครบทุกพื้นฐานแล้ว!',
       title: 'แปลงร่าง General Krov Lans สำเร็จ — ลุยปิดเกมเลย!',
       instruction:
-        'ยูนิตคอสต่ำกว่า 4 ทุกตัวได้พลัง +2 / เลือด +2 แล้ว! ลองเข้าเฟส Battle แล้วบุกโจมตีปิดเกมใส่คู่ฝึกได้เลย (หน้าจอสว่างเต็มที่แล้ว)',
+        'ยูนิตคอสต่ำกว่า 4 ทุกตัวได้พลัง +2 / เลือด +2 แล้ว! ลองเข้าเฟส Battle แล้วบุกโจมตีปิดเกมใส่คู่ฝึกได้เลย',
       deepExplain:
         'ร่าง Excard จะคงอยู่จนจบเทิร์นถัดไปของคู่แข่ง (ช่วยเสริมพลังทั้งตอนบุกและตอนตั้งรับ!) และอย่าลืมระบบ Falsion เมื่อดาเมจถึง 6 ใบจะได้จั่ว 2 ใบทุกเทิร์น!',
       tip: 'หลังจบเกมนี้ ลองไปจัดเด็คเองใน Deck Builder หรือท้าดวลบอทระดับยากดูครับ!',
@@ -259,102 +353,6 @@ export function getTutorialStep(
         'เงื่อนไข Excard ของแต่ละ Leader: Krov Lans (ยูนิตคอส <4 ครบ 4 ตัว) · Illusia (ร่ายเวท 3 ใบในเทิร์นเดียว) · Vera (Leader หรือยูนิตพลังถึง 10)',
       tip: 'Krov Lans ร่าง Ex จะให้พลัง +2 / เลือด +2 กับยูนิตคอส <4 ทุกตัว และกันได้เหนียวขึ้นมาก!',
       focusSelector: '.leader-slot.excard-ready, .excard-btn-on-leader',
-    };
-  }
-
-  // ===== HAND-HOLDING PENDING CHOICES (EXACT SLOT GUIDANCE!) =====
-  if (state.pendingChoice?.actor === 0) {
-    if (state.pendingChoice.type === 'choose_slot') {
-      const choiceCardUid = state.pendingChoice.cardUid;
-      const playingCard = choiceCardUid
-        ? p0.hand.find((c) => c.uid === choiceCardUid)
-        : null;
-
-      // Exact slot guidance for พลหอกสีเงิน -> ช่อง หน้า 1 (front0)
-      if (playingCard?.defId === 'krov-spearman') {
-        return {
-          step: 1,
-          total,
-          topic: 'ลงยูนิตแถวหน้า',
-          title: 'คลิกช่อง "หน้า 1" เพื่อวางพลหอกสีเงิน!',
-          instruction:
-            'คลิกที่ช่อง "หน้า 1" (กรอบสีทอง) เพื่อลงพลหอกสีเงินไว้แถวหน้า — แถวหน้าคือแนวรบที่ใช้ "โจมตี" และ "รับแทน (Intercept)"',
-          deepExplain:
-            'สนามมี 6 ช่อง: แถวหน้า 3 ช่อง (หน้า 1–3) ใช้โจมตีและป้องกัน · แถวหลัง 3 ช่อง (หลัง 1–3) ใช้ช่วย Synchronize บวกพลังให้ตัวหน้า',
-          tip: 'หากช่องมีตัวเดิมอยู่แล้ว เรายังสามารถลงทับ (Overcall) ได้ โดยตัวเก่าจะลงสุสานทันที',
-          focusSelector: '[data-slot-id="0:front0"]',
-        };
-      }
-
-      // Exact slot guidance for นักธนูแนวหลัง -> ช่องหลังที่ตรงกับยูนิตแถวหน้า (default หลัง 1)
-      if (playingCard?.defId === 'krov-archer') {
-        const occupiedFront = FRONT_SLOTS.find((s) => p0.board[s] !== null) ?? 'front0';
-        const targetBack = getBackSlotForFront(occupiedFront);
-        const colNum = Number(targetBack.slice(-1)) + 1;
-        return {
-          step: 2,
-          total,
-          topic: 'ลงยูนิตแถวหลัง (Synchronize)',
-          title: `คลิกช่อง "หลัง ${colNum}" ด้านหลังยูนิตแถวหน้า!`,
-          instruction: `คลิกช่อง "หลัง ${colNum}" เพื่อวางนักธนูแนวหลังไว้คอลัมน์เดียวกัน — เวลาตัวหน้าโจมตี ตัวหลังจะช่วย Synchronize บวกพลังโจมตีให้ทันที!`,
-          deepExplain:
-            'นักธนูแนวหลังมีพลัง 2 + ความสามารถพิเศษ "เมื่อ Synchronize ให้พลังเพิ่มอีก +1" รวมเป็นบวกพลังให้ตัวหน้าถึง +3!',
-          tip: 'Synchronize ใช้ได้เฉพาะยูนิตแถวหลังที่อยู่คอลัมน์เดียวกับตัวโจมตีแถวหน้าเท่านั้น',
-          focusSelector: `[data-slot-id="0:${targetBack}"]`,
-        };
-      }
-
-      // Exact slot guidance for ทหารม้าสีเงิน -> empty front slot (prefer front1, or front0)
-      if (playingCard?.defId === 'krov-cavalry') {
-        const bestFront = FRONT_SLOTS.find((s) => p0.board[s] === null) ?? 'front1';
-        const colNum = Number(bestFront.slice(-1)) + 1;
-        return {
-          step: 4,
-          total,
-          topic: 'ลงยูนิตแถวหน้าด้วย Soul',
-          title: `คลิกช่อง "หน้า ${colNum}" เพื่อลงทหารม้าสีเงิน!`,
-          instruction: `คลิกช่อง "หน้า ${colNum}" เพื่อลงทหารม้าสีเงิน (จ่าย 2 Soul จากพูล) ไว้เตรียมบุกในเฟส Battle!`,
-          deepExplain:
-            'ทหารม้าสีเงิน (4/2) มีความสามารถพิเศษ: ถ้าโจมตีแบบมีตัว Synchronize อยู่ด้านหลัง BP จะกลายเป็น 2 ทันที!',
-          tip: 'ตอนนี้พูล Soul จะเหลือ 3 (และ Soul ที่เหลือจะหายไปตอนจบเทิร์น)',
-          focusSelector: `[data-slot-id="0:${bestFront}"]`,
-        };
-      }
-
-      return {
-        step: state.turn === 1 ? 4 : 7,
-        total,
-        topic: 'เลือกช่องลงสนาม',
-        title: 'คลิกช่องที่เรืองแสงเพื่อลงการ์ด!',
-        instruction: state.pendingChoice.prompt,
-        tip: 'เลือกช่องว่างสีเขียว/ทองได้เลย',
-        focusSelector: '.slot.highlight-valid, .slot.highlight-overwrite, .action-banner',
-      };
-    }
-
-    if (state.pendingChoice.type === 'choose_trigger_discard') {
-      return {
-        step: 3,
-        total,
-        topic: 'การใช้ Trigger บนมือ',
-        title: 'กดปุ่ม "รับ Soul +5" ด้านบน!',
-        instruction:
-          'การ์ด Trigger ที่อยู่บนมือจะพิเศษกว่าการ์ดทั่วไป คือตอนทิ้งสามารถเลือกได้ว่าจะ "รับ Soul 5" หรือ "จั่วการ์ด 1 ใบ" — ตอนนี้กด "รับ Soul +5" เพื่อหา Soul มาลงการ์ดกัน!',
-        deepExplain:
-          'แหล่งหา Soul มี 2 ทาง: (1) ทิ้งการ์ดบนมือรับค่า Soul สีฟ้าของใบนั้น (2) Soulbreak คว่ำการ์ดหงายในโซนดาเมจเพื่อรับค่า Soul (Haunted ได้ถึง 6!)',
-        tip: 'ถ้ามือมี Soul พอแล้วแต่การ์ดหมด สามารถทิ้ง Trigger เพื่อจั่วการ์ด 1 ใบแทนได้',
-        focusSelector: '.action-banner',
-      };
-    }
-
-    return {
-      step: state.turn === 1 ? 3 : 8,
-      total,
-      topic: 'เลือกคำสั่ง',
-      title: 'เลือกตัวเลือกที่สว่างอยู่',
-      instruction: state.pendingChoice.prompt,
-      tip: 'คลิกตามจุดที่ไฮไลต์สีทองได้เลย',
-      focusSelector: '.action-banner, .slot.highlight-valid',
     };
   }
 
@@ -476,7 +474,7 @@ export function getTutorialStep(
   }
 
   // ===== TURN 3+ SHOWDOWN: STEP 7 (Soulbreak + Leader Skill) & STEP 8 (Falsion + 4th Unit) =====
-  if (!p0.leader.skill2UsedThisTurn && p0.damage.some((d) => !d.faceDown)) {
+  if (canUseLeaderSkill(state, 0)) {
     return {
       step: 7,
       total,
@@ -492,7 +490,7 @@ export function getTutorialStep(
   }
 
   // Step 8: Explain Falsion + summon 4th unit to unlock Excard!
-  const playableUnit = p0.hand.find((c) => canPlayCardNow(state, 0, c) && c.defId !== 'krov-raise-shield');
+  const playableUnit = p0.hand.find((c) => canPlayCardNow(state, 0, c) && getCardDef(c.defId).kind === 'unit');
   if (playableUnit) {
     return {
       step: 8,
@@ -508,17 +506,38 @@ export function getTutorialStep(
     };
   }
 
-  const discardCandidate = p0.hand.find((c) => c.defId === 'krov-raise-shield') ?? p0.hand[0];
+  const anyUnitInHand = p0.hand.find((c) => getCardDef(c.defId).kind === 'unit');
+  const discardCandidate = anyUnitInHand
+    ? p0.hand.find((c) => c.uid !== anyUnitInHand.uid)
+    : p0.hand.find((c) => getCardDef(c.defId).kind === 'trigger');
+
+  if (discardCandidate) {
+    return {
+      step: 8,
+      total,
+      topic: 'ระบบ Falsion & หา Soul ลงยูนิตตัวที่ 4',
+      title: `ขั้นที่ 8: ${anyUnitInHand ? 'หา Soul เพิ่มเพื่อลงยูนิตตัวที่ 4' : 'ทิ้ง Trigger เพื่อจั่วการ์ด'} (${myUnits.length}/4)!`,
+      instruction: anyUnitInHand
+        ? 'Soul ในพูลยังไม่พอลงยูนิต — กดปุ่ม "+Soul" มุมขวาล่างของการ์ดที่สว่างอยู่เพื่อรับ Soul แล้วลงยูนิตให้ครบ 4 ตัว!'
+        : 'กดปุ่ม "+5" มุมขวาล่างของการ์ด Trigger ที่สว่างอยู่ แล้วเลือก "จั่วการ์ด 1 ใบ" เพื่อหายูนิตมาลงให้ครบ 4 ตัว!',
+      deepExplain:
+        'ระบบ Falsion (ช่องเลข 6 สีส้มในโซนดาเมจ): เมื่อเราโดนดาเมจถึง 6 ใบขึ้นไป จะเข้าสู่โหมด "Falsion" อัตโนมัติ ทำให้เฟส Draw จั่วเพิ่มเป็น 2 ใบทุกเทิร์น!',
+      tip: 'พอลงยูนิตคอสต่ำกว่า 4 ครบ 4 ตัวเมื่อไหร่ ปุ่มสีทอง EXCARD จะเด้งขึ้นบนตัว Leader ทันที!',
+      focusSelector: `[data-hand-uid="${discardCandidate.uid}"]`,
+    };
+  }
+
+  // Fallback if no unit/trigger in hand this turn -> advance cleanly to Battle!
   return {
     step: 8,
     total,
-    topic: 'ระบบ Falsion & หา Soul ลงยูนิตตัวที่ 4',
-    title: `ขั้นที่ 8: หา Soul เพิ่มเพื่อลงยูนิตตัวที่ 4 (${myUnits.length}/4)!`,
+    topic: 'ระบบ Falsion & เข้าสู่เฟส Battle',
+    title: 'เข้าสู่เฟส Battle เพื่อโจมตีต่อ!',
     instruction:
-      'Soul ในพูลยังไม่พอลงยูนิต — กดปุ่ม "+Soul" มุมขวาล่างของการ์ดที่สว่างอยู่ (หรือคลิกการ์ดหงายในโซนดาเมจ) เพื่อรับ Soul แล้วลงยูนิตให้ครบ 4 ตัว!',
+      'เทิร์นนี้ยังไม่มียูนิตให้ลงเพิ่ม — กดปุ่ม "เข้าสู่เฟส Battle" ด้านซ้ายเพื่อโจมตีต่อได้เลย!',
     deepExplain:
       'ระบบ Falsion (ช่องเลข 6 สีส้มในโซนดาเมจ): เมื่อเราโดนดาเมจถึง 6 ใบขึ้นไป จะเข้าสู่โหมด "Falsion" อัตโนมัติ ทำให้เฟส Draw จั่วเพิ่มเป็น 2 ใบทุกเทิร์น!',
-    tip: 'พอลงยูนิตคอสต่ำกว่า 4 ครบ 4 ตัวเมื่อไหร่ ปุ่มสีทอง EXCARD จะเด้งขึ้นบนตัว Leader ทันที!',
-    focusSelector: discardCandidate ? `[data-hand-uid="${discardCandidate.uid}"]` : '.my-hand-bar',
+    tip: 'เทิร์นหน้าจะจั่วการ์ดเพิ่มมาลงให้ครบ 4 ตัวเพื่อปลดล็อก Excard ได้ทันที',
+    focusSelector: '[data-action="next-phase"]',
   };
 }

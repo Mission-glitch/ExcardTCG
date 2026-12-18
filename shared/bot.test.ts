@@ -49,8 +49,8 @@ describe('AI Bot & Fixed-RNG Tutorial Mode', () => {
     ]);
     expect(t1.players[0].hand.map((c) => c.defId)).toEqual(t2.players[0].hand.map((c) => c.defId));
     expect(t1.players[0].deck.slice(0, 3).map((c) => c.defId)).toEqual([
-      'trig-revealed',
       'krov-recruit',
+      'trig-revealed',
       'krov-trumpeter',
     ]);
     expect(t1.players[0].damage.length).toBe(1);
@@ -105,6 +105,70 @@ describe('AI Bot & Fixed-RNG Tutorial Mode', () => {
     applyAction(t1, { type: 'intercept', slot: null }, 1, { trusted: true });
     drainChoices();
     expect(getTutorialStep(t1, false, false).focusSelector).toBe('[data-action="next-phase"]');
+
+    // End Turn 1 -> Turn 2 (Tutor Bot's turn)
+    applyAction(t1, { type: 'next-phase' }, 0, { trusted: true });
+    expect(t1.activePlayer).toBe(1);
+    expect(getTutorialStep(t1).focusSelector).toBe('.turn-status');
+
+    // Run Tutor Bot until it reaches Turn 3 (P0 intercepts whenever attacked!)
+    let safety = 0;
+    let sawDefenseStep = false;
+    while (t1.activePlayer === 1 && t1.winner === null && safety < 100) {
+      safety += 1;
+      if (t1.combat && t1.combat.targetOwner === 0 && t1.pendingChoice === null) {
+        const defStep = getTutorialStep(t1);
+        expect(defStep.step).toBe(6);
+        expect(defStep.focusSelector).toBeTruthy();
+        sawDefenseStep = true;
+        // Follow the tutorial's exact defense guidance
+        if (defStep.focusSelector?.startsWith('[data-slot-id="0:')) {
+          const slot = defStep.focusSelector.slice('[data-slot-id="0:'.length, -2) as 'front0' | 'front1' | 'front2';
+          applyAction(t1, { type: 'intercept', slot }, 0, { trusted: true });
+        } else {
+          applyAction(t1, { type: 'intercept', slot: null }, 0, { trusted: true });
+        }
+        continue;
+      }
+      if (t1.pendingChoice?.actor === 0) {
+        const a0 = chooseBotAction(t1, 0, 'normal')!;
+        applyAction(t1, a0, 0, { trusted: true });
+        continue;
+      }
+      const a1 = chooseBotAction(t1, 1, 'normal');
+      if (!a1) break;
+      if (a1.type === 'attack') a1.targetSlot = 'leader'; // matches main.ts tutorial redirect
+      applyAction(t1, a1, 1, { trusted: true });
+    }
+    expect(sawDefenseStep).toBe(true);
+    expect(t1.activePlayer).toBe(0);
+    expect(t1.turn).toBe(3);
+
+    // Turn 3 Showdown: Step 7 MUST spotlight Leader Skill [เรียกพล] SB(1)!
+    expect(getTutorialStep(t1).focusSelector).toBe('[data-action="leader-skill"]');
+    applyAction(t1, { type: 'leader-skill' }, 0, { trusted: true });
+    if (t1.pendingChoice?.type === 'choose_slot') {
+      applyAction(t1, { type: 'answer', answer: { slot: t1.pendingChoice.allowedSlots[0] } }, 0, { trusted: true });
+    }
+
+    // Now either Excard is ALREADY ready (4 units!) or Step 8 spotlights a playable unit / discard
+    let t3Safety = 0;
+    while (!getTutorialStep(t1).completed && t3Safety < 10) {
+      t3Safety += 1;
+      const st = getTutorialStep(t1);
+      if (st.step === 9) {
+        expect(st.focusSelector).toContain('excard');
+        applyAction(t1, { type: 'activate-excard' }, 0, { trusted: true });
+        break;
+      }
+      const a0 = chooseBotAction(t1, 0, 'normal');
+      if (!a0) break;
+      applyAction(t1, a0, 0, { trusted: true });
+    }
+
+    // Step 10: Excard activated -> Tutorial is COMPLETED and NEVER repeats!
+    expect(getTutorialStep(t1)).toMatchObject({ step: 10, completed: true });
+    expect(getTutorialStep(t1, true).completed).toBe(true);
   });
 
   it('plays complete Normal vs Hard bot matches across Illusia, Krov Lans, and Vera without soft-locks', () => {
