@@ -96,6 +96,7 @@ let mode: GameMode = 'practice';
 let deckBuilder: DeckBuilderState = createDeckBuilderState();
 let practiceDeck0Id = localStorage.getItem('excard-practice-d0') || 'builtin-illusia';
 let practiceDeck1Id = localStorage.getItem('excard-practice-d1') || 'builtin-krov';
+let pickingPracticeSide: PlayerId | null = null;
 let state: GameState = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
 let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
@@ -1932,42 +1933,88 @@ function renderPracticeSetup(): string {
   const v1 = validateDeck(d1);
   const canStart = v0.valid && v1.valid;
 
-  const renderDeckListFor = (side: 0 | 1, selectedId: string) =>
-    decks
-      .map((d) => {
-        const lDef = getCardDef(d.leaderId);
-        const val = validateDeck(d);
-        const active = d.id === selectedId;
-        return `
-          <button
-            class="ps-deck-card ${active ? 'selected' : ''} ${!val.valid ? 'invalid' : ''}"
-            data-action="ps-pick-deck"
-            data-side="${side}"
-            data-deck-id="${escapeHtml(d.id)}"
-            type="button"
-          >
-            <div class="deck-choice-art">
-              ${lDef.art ? `<img src="${lDef.art}" alt="" />` : `<div class="deck-choice-fallback">${uiIcon('shield', 28)}</div>`}
-            </div>
-            <div class="ps-deck-info">
-              <div class="ps-deck-name">${escapeHtml(d.name)}</div>
-              <div class="ps-deck-meta">
-                <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
-                <span>·</span>
-                <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+  const renderSelectedDeckShowcase = (side: 0 | 1, d: typeof d0, val: typeof v0) => {
+    const lDef = getCardDef(d.leaderId);
+    return `
+      <div class="ps-selected-box ${val.valid ? '' : 'invalid'}">
+        <div class="ps-selected-art">
+          ${lDef.art ? `<img src="${lDef.art}" alt="" />` : `<div class="deck-choice-fallback">${uiIcon('shield', 34)}</div>`}
+        </div>
+        <div class="ps-deck-info">
+          <div class="ps-deck-name" style="font-size:16px;">${escapeHtml(d.name)}</div>
+          <div class="ps-deck-meta">
+            <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
+            <span>·</span>
+            <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+          </div>
+          <div class="ps-deck-badge ${val.valid ? 'ok' : 'bad'}">
+            ${val.valid ? `${uiIcon('check', 12)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 12)} ${val.totalCards}/60 · ทริกเกอร์ ${val.triggerCount}/15`}
+          </div>
+          <div style="margin-top:8px;">
+            <button class="btn btn-primary" data-action="ps-open-picker" data-side="${side}" style="width:auto;padding:6px 14px;font-size:12.5px;">
+              ${uiIcon('cards', 13)} เปลี่ยนเด็ค (${decks.length} เด็ค)
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  const pickerModalHtml =
+    pickingPracticeSide !== null
+      ? (() => {
+          const side = pickingPracticeSide;
+          const currentId = side === 0 ? d0.id : d1.id;
+          const listHtml = decks
+            .map((d) => {
+              const lDef = getCardDef(d.leaderId);
+              const val = validateDeck(d);
+              const active = d.id === currentId;
+              return `
+                <button
+                  class="ps-deck-card ${active ? 'selected' : ''} ${!val.valid ? 'invalid' : ''}"
+                  data-action="ps-pick-deck"
+                  data-side="${side}"
+                  data-deck-id="${escapeHtml(d.id)}"
+                  type="button"
+                >
+                  <div class="deck-choice-art">
+                    ${lDef.art ? `<img src="${lDef.art}" alt="" />` : `<div class="deck-choice-fallback">${uiIcon('shield', 28)}</div>`}
+                  </div>
+                  <div class="ps-deck-info">
+                    <div class="ps-deck-name">${escapeHtml(d.name)}</div>
+                    <div class="ps-deck-meta">
+                      <span>${d.builtIn ? 'เด็คเริ่มต้น' : 'เด็คที่จัดเอง'}</span>
+                      <span>·</span>
+                      <span>${lDef.factors ? lDef.factors.join(' / ') : lDef.factor}</span>
+                    </div>
+                    <div class="ps-deck-badge ${val.valid ? 'ok' : 'bad'}">
+                      ${val.valid ? `${uiIcon('check', 11)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 11)} ${val.totalCards}/60 · ทริกเกอร์ ${val.triggerCount}/15`}
+                    </div>
+                  </div>
+                  ${active ? `<div class="deck-choice-check">${uiIcon('check', 12)} ใช้อยู่</div>` : ''}
+                </button>
+              `;
+            })
+            .join('');
+          return `
+            <div class="zone-modal-backdrop" data-action="ps-close-picker">
+              <div class="zone-modal" style="width:min(560px,92vw);" data-action="noop">
+                <div class="zone-modal-header">
+                  <div class="zone-modal-title">${uiIcon('cards', 17)} <span>เลือกเด็คให้ผู้เล่นฝั่งที่ ${side + 1} (P${side + 1})</span></div>
+                  <button class="btn" data-action="ps-close-picker" style="width:auto;padding:5px 14px;">${uiIcon('close', 13)} ปิด</button>
+                </div>
+                <div class="zone-modal-body">
+                  <div class="ps-deck-list" style="max-height:58vh;">${listHtml}</div>
+                </div>
               </div>
-              <div class="ps-deck-badge ${val.valid ? 'ok' : 'bad'}">
-                ${val.valid ? `${uiIcon('check', 11)} พร้อมเล่น (60 ใบ)` : `${uiIcon('warning', 11)} ${val.totalCards}/60 · ทริกเกอร์ ${val.triggerCount}/15`}
-              </div>
             </div>
-            ${active ? `<div class="deck-choice-check">${uiIcon('check', 12)} เลือกแล้ว</div>` : ''}
-          </button>
-        `;
-      })
-      .join('');
+          `;
+        })()
+      : '';
 
   return `
-    <div class="menu-screen" style="max-width: 960px;">
+    <div class="menu-screen" style="max-width: 920px;">
       <div class="lobby-card">
         <div class="lobby-header">
           <button class="btn" data-action="back-menu" style="width:auto;padding:6px 14px;">← กลับหน้าหลัก</button>
@@ -1978,11 +2025,11 @@ function renderPracticeSetup(): string {
         <div class="ps-grid">
           <div class="ps-col">
             <div class="ps-col-title">ผู้เล่นฝั่งที่ 1 (P1 · เริ่มก่อน)</div>
-            <div class="ps-deck-list">${renderDeckListFor(0, d0.id)}</div>
+            ${renderSelectedDeckShowcase(0, d0, v0)}
           </div>
           <div class="ps-col">
             <div class="ps-col-title">ผู้เล่นฝั่งที่ 2 (P2 · เริ่มหลัง)</div>
-            <div class="ps-deck-list">${renderDeckListFor(1, d1.id)}</div>
+            ${renderSelectedDeckShowcase(1, d1, v1)}
           </div>
         </div>
 
@@ -1999,6 +2046,7 @@ function renderPracticeSetup(): string {
         </div>
       </div>
     </div>
+    ${pickerModalHtml}
   `;
 }
 
@@ -2141,8 +2189,14 @@ function render(): void {
   }
   if (screen === 'deckbuilder') {
     clearCombatTargetingArrows();
+    const prevPoolScroll = document.querySelector<HTMLElement>('.db-pool-scroll')?.scrollTop ?? 0;
+    const prevDeckScroll = document.querySelector<HTMLElement>('.db-deck-scroll')?.scrollTop ?? 0;
     app.className = 'screen-deckbuilder';
     app.innerHTML = renderDeckBuilder(deckBuilder);
+    const nextPool = document.querySelector<HTMLElement>('.db-pool-scroll');
+    const nextDeck = document.querySelector<HTMLElement>('.db-deck-scroll');
+    if (nextPool) nextPool.scrollTop = prevPoolScroll;
+    if (nextDeck) nextDeck.scrollTop = prevDeckScroll;
     return;
   }
   if (screen === 'practice-setup') {
@@ -2476,7 +2530,20 @@ document.addEventListener('click', (e) => {
       return;
     case 'go-practice-setup':
       playSfx('ui_click');
+      pickingPracticeSide = null;
       screen = 'practice-setup';
+      render();
+      return;
+    case 'ps-open-picker': {
+      const side = Number(target.dataset.side) as PlayerId;
+      playSfx('ui_click');
+      pickingPracticeSide = side;
+      render();
+      return;
+    }
+    case 'ps-close-picker':
+      playSfx('ui_click');
+      pickingPracticeSide = null;
       render();
       return;
     case 'ps-pick-deck': {
@@ -2491,6 +2558,7 @@ document.addEventListener('click', (e) => {
           practiceDeck1Id = id;
           localStorage.setItem('excard-practice-d1', id);
         }
+        pickingPracticeSide = null;
         render();
       }
       return;

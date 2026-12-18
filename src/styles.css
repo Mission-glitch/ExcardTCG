@@ -3792,6 +3792,39 @@ body {
   border-left: 4px solid var(--neon-cyan);
 }
 
+.ps-selected-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 2px solid #fde047;
+  background: linear-gradient(135deg, rgba(22, 31, 56, 0.96), rgba(46, 26, 68, 0.72));
+  box-shadow: 0 0 20px rgba(253, 224, 71, 0.25), 0 10px 24px rgba(0, 0, 0, 0.55);
+}
+
+.ps-selected-box.invalid {
+  border-color: #ef4444;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
+}
+
+.ps-selected-art {
+  width: 86px;
+  height: 112px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 2px solid var(--gold);
+  flex-shrink: 0;
+  background: #141c30;
+}
+
+.ps-selected-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
 .ps-deck-list {
   display: flex;
   flex-direction: column;
