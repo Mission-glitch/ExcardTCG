@@ -89,7 +89,7 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     label: '[กลืนกิน]',
     accent: '#ef4444',
     description:
-      'สกิลของ Vera / Veramata (2 ครั้ง/เทิร์น): ส่งยูนิตของเรา 1 ตัวลงสุสาน เพื่อบวกพลังโจมตีของตัวนั้นให้ยูนิตอีก 1 ตัวของเราจนจบเทิร์น',
+      'สกิลของ Vera / Veramata (2 ครั้ง/เทิร์น): ส่งยูนิตของเรา 1 ตัวลงสุสาน เพื่อบวกพลังโจมตีของตัวนั้นให้ Leader Vera หรือยูนิตอีก 1 ตัวของเราจนจบเทิร์น',
   },
   revive: {
     id: 'revive',

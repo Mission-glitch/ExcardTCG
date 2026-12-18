@@ -79,6 +79,7 @@ function buildPlayer(
       excarded: false,
       excardExpiresAfterTurnOf: null,
       rested: false,
+      tempPowerMod: 0,
       skill1UsedThisTurn: false,
       skill2UsedThisTurn: false,
       devourUsedThisTurn: 0,
@@ -253,8 +254,11 @@ export function getEffectiveCost(state: GameState, owner: PlayerId, inst: CardIn
   return cost;
 }
 
-export function getEffectivePower(state: GameState, owner: PlayerId, slot: SlotKey): number {
+export function getEffectivePower(state: GameState, owner: PlayerId, slot: SlotKey | 'leader'): number {
   const p = state.players[owner];
+  if (slot === 'leader') {
+    return Math.max(0, p.leader.tempPowerMod ?? 0);
+  }
   const inst = p.board[slot];
   if (!inst || !isUnitCard(inst)) return 0;
   const def = getCardDef(inst.defId);
@@ -313,11 +317,19 @@ export function getCurrentHp(state: GameState, owner: PlayerId, slot: SlotKey): 
 }
 
 export function getEffectiveBp(state: GameState, owner: PlayerId, slot: SlotKey | 'leader'): number {
-  if (slot === 'leader') {
-    const def = getCardDef(state.players[owner].leader.defId);
-    return def.bp ?? 1;
-  }
   const p = state.players[owner];
+  if (slot === 'leader') {
+    const def = getCardDef(p.leader.defId);
+    let bp = def.bp ?? 1;
+    // Veramata Excard [ร่างผสาน] on Leader: 10–13 = BP 2 · 14–17 = BP 3 · 18+ = BP 4
+    if (p.leader.defId === 'leader-vera' && p.leader.excarded) {
+      const pow = getEffectivePower(state, owner, 'leader');
+      if (pow >= 18) bp = Math.max(bp, 4);
+      else if (pow >= 14) bp = Math.max(bp, 3);
+      else if (pow >= 10) bp = Math.max(bp, 2);
+    }
+    return bp;
+  }
   const inst = p.board[slot];
   if (!inst) return 0;
   const def = getCardDef(inst.defId);
@@ -429,7 +441,8 @@ export function canUseVeraDevour(state: GameState, player: PlayerId): boolean {
   const p = state.players[player];
   if (p.leader.defId !== 'leader-vera') return false;
   if ((p.leader.devourUsedThisTurn ?? 0) >= 2) return false;
-  return getUnitSlots(p).length >= 2;
+  // Can feed even a single unit directly to Leader Vera!
+  return getUnitSlots(p).length >= 1;
 }
 
 export function canUseUnitSkill(state: GameState, player: PlayerId, slot: SlotKey): boolean {
@@ -448,8 +461,10 @@ export function canAttackWith(state: GameState, player: PlayerId, slot: SlotKey 
   if (state.winner !== null || state.pendingChoice !== null || state.combat !== null) return false;
   if (state.activePlayer !== player || state.phase !== 'Battle') return false;
   const p = state.players[player];
-  // Rule: Leaders cannot attack (they only use skills and Excard)
-  if (slot === 'leader') return false;
+  // Rule: Only Leader Vera / Veramata can attack directly (and is immune to Counter / สวนกลับ)
+  if (slot === 'leader') {
+    return p.leader.defId === 'leader-vera' && !p.leader.rested;
+  }
   if (!isFrontSlot(slot)) return false;
   const inst = p.board[slot];
   return isUnitCard(inst) && !inst!.rested;
@@ -502,7 +517,7 @@ export function getValidInterceptors(state: GameState): FrontSlotKey[] {
 export function getPendingAttackStats(state: GameState): { power: number; bp: number } {
   if (!state.combat) return { power: 0, bp: 0 };
   const c = state.combat;
-  let power = c.attackerSlot === 'leader' ? 0 : getEffectivePower(state, c.attackerOwner, c.attackerSlot);
+  let power = getEffectivePower(state, c.attackerOwner, c.attackerSlot);
   if (c.syncSlot) {
     const syncInst = state.players[c.attackerOwner].board[c.syncSlot];
     if (syncInst && isUnitCard(syncInst)) {
@@ -601,7 +616,10 @@ export function canActivateExcard(state: GameState, player: PlayerId): boolean {
     return lowCostUnits >= 4;
   }
   if (p.leader.defId === 'leader-vera') {
-    return ALL_SLOTS.some((s) => isUnitCard(p.board[s]) && getEffectivePower(state, player, s) >= 10);
+    return (
+      getEffectivePower(state, player, 'leader') >= 10 ||
+      ALL_SLOTS.some((s) => isUnitCard(p.board[s]) && getEffectivePower(state, player, s) >= 10)
+    );
   }
   return false;
 }
@@ -1636,7 +1654,7 @@ export function resolvePendingChoice(
   answer: {
     slot?: SlotKey;
     targetOwner?: PlayerId;
-    targetSlot?: SlotKey;
+    targetSlot?: SlotKey | 'leader';
     cardUid?: string;
     yes?: boolean;
     putOnTop?: boolean;
@@ -1698,6 +1716,47 @@ export function resolvePendingChoice(
 
   if (ch.type === 'choose_unit') {
     if (answer.targetOwner === undefined || !answer.targetSlot) return;
+
+    // Special case: Vera [กลืนกิน] feeding Leader Vera directly
+    if (ch.effectKey === 'vera_devour_host' && answer.targetSlot === 'leader') {
+      const actorP = state.players[ch.actor];
+      const foodSlot = ch.extraSlot;
+      if (!foodSlot) return;
+      const foodInst = actorP.board[foodSlot];
+      if (!foodInst) return;
+      const foodDefId = foodInst.defId;
+      const foodName = getCardDef(foodDefId).name;
+      const foodPower = getEffectivePower(state, ch.actor, foodSlot);
+
+      destroyBoardCard(state, ch.actor, foodSlot);
+      actorP.leader.devourUsedThisTurn = (actorP.leader.devourUsedThisTurn ?? 0) + 1;
+      actorP.leader.tempPowerMod = (actorP.leader.tempPowerMod ?? 0) + foodPower;
+      const leaderDef = getCardDef(actorP.leader.defId);
+      const leaderName = actorP.leader.excarded ? (leaderDef.exName ?? leaderDef.name) : leaderDef.name;
+      addLog(
+        state,
+        `[กลืนกิน] ${leaderName} กลืน "${foodName}" → พลัง +${foodPower} (พลังรวม ${getEffectivePower(state, ch.actor, 'leader')})! (ใช้แล้ว ${actorP.leader.devourUsedThisTurn}/2)`
+      );
+
+      if (foodDefId === 'vera-bone-rat') {
+        drawCards(state, ch.actor, 1);
+        addLog(state, `[ซากหนูกลืนกระดูก] ถูกกลืน → จั่วการ์ด 1 ใบ!`);
+      }
+
+      let altarSoul = 0;
+      for (const s of ALL_SLOTS) {
+        if (actorP.board[s]?.defId === 'vera-demon-altar') {
+          altarSoul += 1;
+        }
+      }
+      if (altarSoul > 0) {
+        actorP.soulPool += altarSoul;
+        addLog(state, `[แท่นบูชาอสูร] ได้ Soul +${altarSoul} (พูล Soul: ${actorP.soulPool})`);
+      }
+      return;
+    }
+
+    if (answer.targetSlot === 'leader') return;
     const targetInst = state.players[answer.targetOwner].board[answer.targetSlot];
     if (!targetInst) return;
     const tName = getCardDef(targetInst.defId).name;
@@ -1753,19 +1812,22 @@ export function resolvePendingChoice(
       case 'vera_devour_food': {
         const actorP = state.players[ch.actor];
         const foodPower = getEffectivePower(state, ch.actor, answer.targetSlot);
-        const hosts = getUnitSlots(actorP).filter((s) => s !== answer.targetSlot);
-        if (hosts.length > 0) {
-          state.pendingChoice = {
-            type: 'choose_unit',
-            actor: ch.actor,
-            prompt: `[กลืนกิน] เลือกยูนิตของเราที่จะกลืน "${tName}" (ได้รับพลัง +${foodPower})`,
-            targets: hosts.map((slot) => ({ owner: ch.actor, slot })),
-            effectKey: 'vera_devour_host',
-            canSkip: true,
-            extraSlot: answer.targetSlot,
-            extraPower: foodPower,
-          };
-        }
+        const hosts: Array<{ owner: PlayerId; slot: SlotKey | 'leader' }> = [
+          { owner: ch.actor, slot: 'leader' },
+          ...getUnitSlots(actorP)
+            .filter((s) => s !== answer.targetSlot)
+            .map((slot) => ({ owner: ch.actor, slot })),
+        ];
+        state.pendingChoice = {
+          type: 'choose_unit',
+          actor: ch.actor,
+          prompt: `[กลืนกิน] เลือก Leader Vera หรือยูนิตของเราที่จะกลืน "${tName}" (ได้รับพลัง +${foodPower})`,
+          targets: hosts,
+          effectKey: 'vera_devour_host',
+          canSkip: true,
+          extraSlot: answer.targetSlot,
+          extraPower: foodPower,
+        };
         break;
       }
       case 'vera_devour_host': {
@@ -2016,6 +2078,7 @@ function endTurn(state: GameState): void {
     pl.exiledThisTurnUids = [];
     pl.towerSoulUsedThisTurn = false;
     pl.allCantInterceptThisTurn = false;
+    pl.leader.tempPowerMod = 0;
     pl.leader.skill1UsedThisTurn = false;
     pl.leader.skill2UsedThisTurn = false;
     pl.leader.devourUsedThisTurn = 0;

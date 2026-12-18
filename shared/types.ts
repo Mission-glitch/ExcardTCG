@@ -98,6 +98,7 @@ export interface LeaderState {
   excarded: boolean;
   excardExpiresAfterTurnOf: PlayerId | null;
   rested: boolean;
+  tempPowerMod?: number;
   skill1UsedThisTurn: boolean;
   skill2UsedThisTurn: boolean;
   devourUsedThisTurn?: number;
@@ -147,7 +148,7 @@ export type PendingChoice =
       type: 'choose_unit';
       actor: PlayerId;
       prompt: string;
-      targets: Array<{ owner: PlayerId; slot: SlotKey }>;
+      targets: Array<{ owner: PlayerId; slot: SlotKey | 'leader' }>;
       effectKey:
         | 'shadow_doll_debuff'
         | 'conman_unblockable'

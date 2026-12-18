@@ -30,7 +30,7 @@ import {
 export type PendingAnswer = {
   slot?: SlotKey;
   targetOwner?: PlayerId;
-  targetSlot?: SlotKey;
+  targetSlot?: SlotKey | 'leader';
   cardUid?: string;
   yes?: boolean;
   putOnTop?: boolean;
@@ -116,7 +116,7 @@ export function parseAction(raw: unknown): GameAction | null {
         out.targetOwner = ans.targetOwner;
       }
       if (ans.targetSlot !== undefined) {
-        if (!isSlot(ans.targetSlot)) return null;
+        if (!isSlotOrLeader(ans.targetSlot)) return null;
         out.targetSlot = ans.targetSlot;
       }
       if (ans.cardUid !== undefined) {

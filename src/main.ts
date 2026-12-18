@@ -1317,6 +1317,8 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
   const art = ex ? def.exArt : def.art;
   const name = ex ? def.exName ?? def.name : def.name;
   const bp = getEffectiveBp(state, p.id, 'leader');
+  const isVera = p.leader.defId === 'leader-vera';
+  const leaderPow = isVera ? getEffectivePower(state, p.id, 'leader') : 0;
 
   const exReady = isBottom && canActivateExcard(state, p.id);
 
@@ -1334,6 +1336,12 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
   let clickAction = '';
 
   if (
+    state.pendingChoice?.type === 'choose_unit' &&
+    state.pendingChoice.targets.some((t) => t.owner === p.id && t.slot === 'leader')
+  ) {
+    cls += ' highlight-valid';
+    clickAction = 'pick-unit';
+  } else if (
     state.phase === 'Battle' &&
     state.combat === null &&
     state.pendingChoice === null &&
@@ -1360,6 +1368,11 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
     cls += ' combat-target-lock';
   }
 
+  const isPendingAttacker =
+    state.combat !== null &&
+    state.combat.attackerOwner === p.id &&
+    state.combat.attackerSlot === 'leader';
+
   const bgHtml = art
     ? `<img class="card-mini-bg" src="${art}" alt="${escapeHtml(name)}" />`
     : `<div class="leader-fallback-bg">${ex ? uiIcon('crown', 28) : uiIcon('shield', 28)}</div>`;
@@ -1370,11 +1383,11 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
 
   return `
     <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="leader" data-slot-id="${p.id}:leader" data-hover-leader="${p.id}">
-      <div class="card-mini ${p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
+      <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
         ${bgHtml}
         <div class="card-mini-top">
-          <span class="stat-bp">${ex ? `${uiIcon('crown', 10)} EX` : 'LEADER'}</span>
-          <span class="stat-bp">BP ${bp}</span>
+          ${isVera ? `<span class="stat-hex-power">${uiIcon('sword', 11)}${leaderPow}</span>` : `<span class="stat-bp">${ex ? `${uiIcon('crown', 10)} EX` : 'LEADER'}</span>`}
+          <span class="stat-bp">${ex ? `${uiIcon('crown', 10)} ` : ''}BP ${bp}</span>
         </div>
         <div class="card-mini-name">${escapeHtml(name)}</div>
       </div>
@@ -1870,10 +1883,7 @@ function renderActionBanner(): string {
   if (selectedAttacker !== null) {
     const syncSlot = getValidSyncSlot(state, state.activePlayer, selectedAttacker);
     const willSync = selectedAttackForceSync ?? autoSync;
-    const atkPow =
-      selectedAttacker === 'leader'
-        ? 0
-        : getEffectivePower(state, state.activePlayer, selectedAttacker);
+    const atkPow = getEffectivePower(state, state.activePlayer, selectedAttacker);
     if (syncSlot !== null) {
       const syncInst = state.players[state.activePlayer].board[syncSlot];
       const syncBonus = syncInst?.defId === 'krov-archer' ? 1 : 0;
@@ -1924,6 +1934,9 @@ function renderZoomPanel(): string {
     stats.push(`คอส: ${effectiveCost ?? def.cost}`);
     stats.push(`Soul: ${def.soul}`);
   } else {
+    if (def.id === 'leader-vera') {
+      stats.push(`พลัง: ${effectivePower ?? 0}`);
+    }
     stats.push(`BP: ${effectiveBp ?? def.bp ?? 1}`);
     stats.push(isEx ? 'ร่าง EXCARD' : 'ร่างปกติ');
   }
@@ -2882,7 +2895,7 @@ document.addEventListener('click', (e) => {
       return;
     case 'pick-unit':
       dispatchAction(
-        { type: 'answer', answer: { targetOwner: player, targetSlot: slot as SlotKey } },
+        { type: 'answer', answer: { targetOwner: player, targetSlot: slot as SlotKey | 'leader' } },
         state.pendingChoice?.actor ?? viewingSide
       );
       return;
@@ -2956,6 +2969,7 @@ document.addEventListener('mouseover', (e) => {
     hoveredCard = {
       def: getCardDef(p.leader.defId),
       isEx: p.leader.excarded,
+      effectivePower: p.leader.defId === 'leader-vera' ? getEffectivePower(state, pid, 'leader') : undefined,
       effectiveBp: getEffectiveBp(state, pid, 'leader'),
     };
   } else if (el.dataset.hoverHand) {

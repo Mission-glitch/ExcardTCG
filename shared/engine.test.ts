@@ -764,4 +764,82 @@ describe('Excard automated rules engine', () => {
     resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'back1' });
     expect(p1.board.front0).toBeNull();
   });
+
+  it('Leader Vera / Veramata: can devour units to boost Leader power, Excard at 10+, attack directly, and ignore สวนกลับ (Counter)', () => {
+    const state = createGame(VERA_DECK, KROV_DECK, 303);
+    const p0 = state.players[0]; // Vera
+    const p1 = state.players[1]; // Krov
+
+    const mk = (uid: string, defId: string, owner: 0 | 1 = 0) => ({
+      uid,
+      defId,
+      owner,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    // Feed 2 units directly into Leader Vera: ยักษ์ซากศพ (6) + อสูรหายนะ (8) = 14 power on Leader!
+    p0.board.front0 = mk('g1', 'vera-corpse-giant');
+    p0.board.front1 = mk('c1', 'vera-calamity-fiend');
+
+    useVeraDevour(state, 0);
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front0' });
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'leader' });
+    expect(getEffectivePower(state, 0, 'leader')).toBe(6);
+
+    useVeraDevour(state, 0);
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front1' });
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'leader' });
+    expect(getEffectivePower(state, 0, 'leader')).toBe(14);
+
+    // Excard into Veramata -> Leader gets BP 3 (14-17 power)!
+    expect(canActivateExcard(state, 0)).toBe(true);
+    activateExcard(state, 0);
+    expect(getEffectiveBp(state, 0, 'leader')).toBe(3);
+
+    // Enter Battle -> Leader Veramata CAN attack, while Krov Lans Leader cannot
+    advancePhase(state);
+    expect(canAttackWith(state, 0, 'leader')).toBe(true);
+
+    // Put a Counter (สวนกลับ) interceptor on opponent front0 (4/5 -> dies + pierces 3 BP!)
+    CARD_DEFS['test-vera-counter'] = {
+      id: 'test-vera-counter',
+      name: 'ผู้พิทักษ์สวนกลับ',
+      factor: 'Aegis',
+      kind: 'unit',
+      cost: 2,
+      soul: 2,
+      power: 99,
+      hp: 5,
+      bp: 1,
+      keywords: ['counter'],
+      text: 'สวนกลับ',
+      accentColor: '#3b82f6',
+    };
+    try {
+      p1.board.front0 = mk('cnt', 'test-vera-counter', 1);
+      p1.deck.unshift(
+        mk('n1', 'krov-spearman', 1),
+        mk('n2', 'krov-spearman', 1),
+        mk('n3', 'krov-spearman', 1)
+      );
+      declareAttack(state, 0, 'leader', 'leader', false);
+      expect(getPendingAttackStats(state)).toEqual({ power: 14, bp: 3 });
+      resolveCombat(state, 'front0');
+
+      // Interceptor died, 3 BP pierced into p1, and Leader Vera took NO Counter damage!
+      expect(p1.board.front0).toBeNull();
+      expect(p1.damage.length).toBe(3);
+      expect(p0.damage.length).toBe(0);
+    } finally {
+      delete CARD_DEFS['test-vera-counter'];
+    }
+  });
 });
