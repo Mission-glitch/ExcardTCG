@@ -84,6 +84,20 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     accent: '#34d399',
     description: 'ยูนิตที่สร้างจากเอฟเฟคการ์ด ไม่มีค่า Soul และจะหายไปเมื่อออกจากสนาม',
   },
+  devour: {
+    id: 'devour',
+    label: '[กลืนกิน]',
+    accent: '#ef4444',
+    description:
+      'สกิลของ Vera / Veramata (2 ครั้ง/เทิร์น): ส่งยูนิตของเรา 1 ตัวลงสุสาน เพื่อบวกพลังโจมตีของตัวนั้นให้ยูนิตอีก 1 ตัวของเราจนจบเทิร์น',
+  },
+  revive: {
+    id: 'revive',
+    label: '[ปลุกซาก]',
+    accent: '#14b8a6',
+    description:
+      'สกิลของ Vera / Veramata — SB(1) (1 ครั้ง/เทิร์น): เรียกยูนิตคอส 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่างบนสนาม',
+  },
 };
 
 interface KeywordRule {
@@ -107,6 +121,8 @@ const KEYWORD_RULES: KeywordRule[] = [
   { pattern: /\bBP\b/g, id: 'bp' },
   { pattern: /\bQuick\b/gi, id: 'quick' },
   { pattern: /\bDomain\b/gi, id: 'domain' },
+  { pattern: /\[กลืนกิน\]/g, id: 'devour' },
+  { pattern: /\[ปลุกซาก\]/g, id: 'revive' },
   { pattern: /สวนกลับ/g, id: 'counter' },
   { pattern: /รับแทน/g, id: 'intercept' },
   { pattern: /ทริกเกอร์/g, id: 'trigger' },

@@ -44,6 +44,8 @@ import {
   canPlayCardNow,
   canSoulbreakNow,
   canUseLeaderSkill,
+  canUseUnitSkill,
+  canUseVeraDevour,
   createGame,
   getCurrentHp,
   getEffectiveBp,
@@ -402,7 +404,12 @@ function renderWithVfx(prev: GameState): void {
       // 1. Excard flip (grand ~2.5s cinematic) & Revert (~1.85s power-down)
       if (!pPrev.leader.excarded && pNext.leader.excarded) {
         const lDef = getCardDef(pNext.leader.defId);
-        const exColor = pNext.leader.defId === 'leader-krov' ? '#f59e0b' : '#d946ef';
+        const exColor =
+          pNext.leader.defId === 'leader-krov'
+            ? '#f59e0b'
+            : pNext.leader.defId === 'leader-vera'
+              ? '#dc2626'
+              : '#d946ef';
         playSfx('excard');
         spawnExcardCinematic(
           `[data-slot-id="${pid}:leader"]`,
@@ -413,7 +420,12 @@ function renderWithVfx(prev: GameState): void {
         shakeArena();
       } else if (pPrev.leader.excarded && !pNext.leader.excarded) {
         const lDef = getCardDef(pNext.leader.defId);
-        const revColor = pNext.leader.defId === 'leader-krov' ? '#fbbf24' : '#c084fc';
+        const revColor =
+          pNext.leader.defId === 'leader-krov'
+            ? '#fbbf24'
+            : pNext.leader.defId === 'leader-vera'
+              ? '#ef4444'
+              : '#c084fc';
         playSfx('excard_revert');
         spawnExcardRevert(`[data-slot-id="${pid}:leader"]`, lDef.name, revColor);
       }
@@ -999,6 +1011,7 @@ function isCancellableChoice(): boolean {
   if (!ch) return false;
   if (ch.type === 'choose_slot' && ch.purpose === 'play_card') return true;
   if (ch.type === 'choose_trigger_discard') return true;
+  if (ch.type === 'choose_unit' && ch.canSkip) return true;
   return false;
 }
 let autoSwitch = true;
@@ -1274,11 +1287,17 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
       ? `<div class="sync-slot-badge ${syncWillJoin ? 'on' : 'off'}">${syncWillJoin ? `SYNC +${pow}` : 'ไม่ SYNC'}</div>`
       : '';
 
+    const unitSkillBtn =
+      isBottom && canUseUnitSkill(state, p.id, slot)
+        ? `<button class="unit-skill-pill" data-action="unit-skill" data-player="${p.id}" data-slot="${slot}" title="ใช้สกิลยูนิต SB(1): พลัง +3">SB(1) +3</button>`
+        : '';
+
     inner = `
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : inst.rested ? 'rested' : ''} ${def.art ? 'has-art' : ''}" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #141b29);" data-hover-board="${p.id}:${slot}">
         ${def.art ? `<img class="card-mini-bg" src="${def.art}" alt="${escapeHtml(def.name)}" decoding="async" />` : ''}
         ${topStats}
         ${syncBadge}
+        ${unitSkillBtn}
         ${def.art ? '' : `<div class="card-mini-crest" style="color:${meta.color};">${factorIcon(def.factor, 22)}</div>`}
         <div class="card-mini-name">${escapeHtml(def.name)}</div>
       </div>
@@ -1303,7 +1322,12 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
 
   let cls = 'slot leader-slot';
   if (ex) {
-    cls += p.leader.defId === 'leader-krov' ? ' excard-aura aura-krov' : ' excard-aura';
+    cls +=
+      p.leader.defId === 'leader-krov'
+        ? ' excard-aura aura-krov'
+        : p.leader.defId === 'leader-vera'
+          ? ' excard-aura aura-vera'
+          : ' excard-aura';
   } else if (exReady) {
     cls += ' excard-ready';
   }
@@ -2276,7 +2300,15 @@ function render(): void {
   const leaderSkillLabel =
     bottomP.leader.defId === 'leader-illusia'
       ? `${uiIcon('spark', 14)} [ไพ่ในแขนเสื้อ] SB(1)`
-      : `${uiIcon('shield', 14)} [เรียกพล] SB(1)`;
+      : bottomP.leader.defId === 'leader-vera'
+        ? `${uiIcon('grave', 14)} [ปลุกซาก] SB(1)`
+        : `${uiIcon('shield', 14)} [เรียกพล] SB(1)`;
+  const veraDevourBtn =
+    bottomP.leader.defId === 'leader-vera'
+      ? `<button class="btn btn-danger" data-action="leader-devour" ${canUseVeraDevour(state, viewingSide) ? '' : 'disabled'}>
+           ${uiIcon('bolt', 14)} [กลืนกิน] (${bottomP.leader.devourUsedThisTurn ?? 0}/2)
+         </button>`
+      : '';
 
   const winnerHtml =
     state.winner !== null
@@ -2364,6 +2396,7 @@ function render(): void {
       <button class="btn btn-gold" data-action="leader-skill" ${leaderSkillReady ? '' : 'disabled'}>
         ${leaderSkillLabel}
       </button>
+      ${veraDevourBtn}
       <button class="btn btn-toggle ${autoSync ? 'on' : ''}" data-action="toggle-sync">
         Auto-Sync: ${autoSync ? 'ON' : 'OFF'}
       </button>
@@ -2823,6 +2856,13 @@ document.addEventListener('click', (e) => {
     case 'leader-skill':
       dispatchAction({ type: 'leader-skill' }, viewingSide);
       return;
+    case 'leader-devour':
+      dispatchAction({ type: 'leader-devour' }, viewingSide);
+      return;
+    case 'unit-skill':
+      e.stopPropagation();
+      dispatchAction({ type: 'unit-skill', slot: slot as SlotKey }, player);
+      return;
     case 'activate-excard':
       e.stopPropagation();
       dispatchAction({ type: 'activate-excard' }, player);
@@ -3105,11 +3145,20 @@ document.addEventListener('contextmenu', (e) => {
       }
       if (canUseLeaderSkill(state, pid)) {
         const isIllusia = p.leader.defId === 'leader-illusia';
+        const isVera = p.leader.defId === 'leader-vera';
         items.push({
-          label: isIllusia ? 'ใช้ [ไพ่ในแขนเสื้อ] SB(1)' : 'ใช้ [เรียกพล] SB(1)',
-          icon: isIllusia ? 'spark' : 'shield',
+          label: isIllusia ? 'ใช้ [ไพ่ในแขนเสื้อ] SB(1)' : isVera ? 'ใช้ [ปลุกซาก] SB(1)' : 'ใช้ [เรียกพล] SB(1)',
+          icon: isIllusia ? 'spark' : isVera ? 'grave' : 'shield',
           tone: 'accent',
           run: () => dispatchAction({ type: 'leader-skill' }, pid),
+        });
+      }
+      if (canUseVeraDevour(state, pid)) {
+        items.push({
+          label: `ใช้ [กลืนกิน] (${p.leader.devourUsedThisTurn ?? 0}/2)`,
+          icon: 'bolt',
+          tone: 'danger',
+          run: () => dispatchAction({ type: 'leader-devour' }, pid),
         });
       }
     }

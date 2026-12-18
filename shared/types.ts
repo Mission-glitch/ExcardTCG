@@ -84,6 +84,7 @@ export interface CardInstance {
   faceDown: boolean;
   tempPowerMod: number;
   tempHpMod: number;
+  untilNextTurnPowerMod?: number;
   untilNextTurnHpMod?: number;
   nextTurnPowerMod: number;
   tempBpMod: number;
@@ -99,6 +100,7 @@ export interface LeaderState {
   rested: boolean;
   skill1UsedThisTurn: boolean;
   skill2UsedThisTurn: boolean;
+  devourUsedThisTurn?: number;
   exShieldUsedThisTurn: boolean;
 }
 
@@ -136,10 +138,10 @@ export type PendingChoice =
       actor: PlayerId;
       prompt: string;
       allowedSlots: SlotKey[];
-      purpose: 'play_card' | 'summon_token' | 'summon_liar';
+      purpose: 'play_card' | 'summon_token' | 'summon_liar' | 'revive_unit';
       cardUid?: string;
       remainingTokens?: number;
-      continueDamageChecks?: { targetOwner: PlayerId; remaining: number };
+      continueDamageChecks?: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
     }
   | {
       type: 'choose_unit';
@@ -157,21 +159,28 @@ export type PendingChoice =
         | 'raise_shield'
         | 'illusia_ex_hallucination'
         | 'krov_ex_stand'
-        | 'aida_destroy';
+        | 'aida_destroy'
+        | 'vera_devour_food'
+        | 'vera_devour_host'
+        | 'vera_rend_sacrifice'
+        | 'vera_rend_target';
       canSkip?: boolean;
+      extraSlot?: SlotKey;
+      extraPower?: number;
     }
   | {
       type: 'choose_grave_spell';
       actor: PlayerId;
       prompt: string;
       cardUids: string[];
+      purpose?: 'grave_to_hand' | 'revive_unit';
     }
   | {
       type: 'choose_revealed_order';
       actor: PlayerId;
       prompt: string;
       card: CardInstance;
-      continueDamageChecks?: { targetOwner: PlayerId; remaining: number };
+      continueDamageChecks?: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
     }
   | {
       type: 'choose_yes_no';
@@ -181,13 +190,13 @@ export type PendingChoice =
       noLabel: string;
       purpose: 'illusia_mirage' | 'illusia_sleeve' | 'liar_trigger';
       cardUid: string;
-      continueDamageChecks?: { targetOwner: PlayerId; remaining: number };
+      continueDamageChecks?: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
     }
   | {
       type: 'choose_heal_damage';
       actor: PlayerId;
       prompt: string;
-      continueDamageChecks?: { targetOwner: PlayerId; remaining: number };
+      continueDamageChecks?: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
     }
   | {
       type: 'choose_trigger_discard';

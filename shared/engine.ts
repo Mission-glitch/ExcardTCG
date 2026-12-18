@@ -1,4 +1,4 @@
-import { CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK } from './cards';
+import { CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from './cards';
 import {
   ALL_SLOTS,
   BACK_SLOTS,
@@ -81,6 +81,7 @@ function buildPlayer(
       rested: false,
       skill1UsedThisTurn: false,
       skill2UsedThisTurn: false,
+      devourUsedThisTurn: 0,
       exShieldUsedThisTurn: false,
     },
     deck,
@@ -242,6 +243,10 @@ export function getEffectiveCost(state: GameState, owner: PlayerId, inst: CardIn
   if (def.id === 'ill-mirage-knight') {
     cost = Math.max(2, cost - p.spellsCastThisTurn);
   }
+  if (def.id === 'vera-maggot-king') {
+    const graveUnits = p.graveyard.filter((c) => getCardDef(c.defId).kind === 'unit').length;
+    cost = Math.max(2, cost - Math.floor(graveUnits / 3));
+  }
   if (isSpellCard(def.id) && p.leader.defId === 'leader-illusia' && p.leader.excarded) {
     cost = Math.max(0, cost - 1);
   }
@@ -254,11 +259,16 @@ export function getEffectivePower(state: GameState, owner: PlayerId, slot: SlotK
   if (!inst || !isUnitCard(inst)) return 0;
   const def = getCardDef(inst.defId);
   let power = inst.isLiarUnit ? 0 : (def.power ?? 0);
-  power += inst.tempPowerMod;
+  power += inst.tempPowerMod + (inst.untilNextTurnPowerMod ?? 0);
 
   // Krov Lans static aura for cost < 4 units
   if (p.leader.defId === 'leader-krov' && def.cost < 4) {
     power += p.leader.excarded ? 2 : 1;
+  }
+
+  // ปีศาจสังเวย: ขณะเราอยู่ในสถานะ Falsion -> พลัง +3
+  if (def.id === 'vera-sacrifice-fiend' && isFalsion(p)) {
+    power += 3;
   }
 
   return Math.max(0, power);
@@ -307,10 +317,20 @@ export function getEffectiveBp(state: GameState, owner: PlayerId, slot: SlotKey 
     const def = getCardDef(state.players[owner].leader.defId);
     return def.bp ?? 1;
   }
-  const inst = state.players[owner].board[slot];
+  const p = state.players[owner];
+  const inst = p.board[slot];
   if (!inst) return 0;
   const def = getCardDef(inst.defId);
-  return (def.bp ?? 1) + inst.tempBpMod;
+  let bp = (def.bp ?? 1) + inst.tempBpMod;
+
+  // Veramata Excard [ร่างผสาน]: พลัง 10–13 = BP 2 · 14–17 = BP 3 · 18+ = BP 4
+  if (p.leader.defId === 'leader-vera' && p.leader.excarded && isUnitCard(inst)) {
+    const pow = getEffectivePower(state, owner, slot);
+    if (pow >= 18) bp = Math.max(bp, 4);
+    else if (pow >= 14) bp = Math.max(bp, 3);
+    else if (pow >= 10) bp = Math.max(bp, 2);
+  }
+  return bp;
 }
 
 export const FALSION_DAMAGE_THRESHOLD = 6;
@@ -376,7 +396,8 @@ export function canPlayCardNow(state: GameState, player: PlayerId, inst: CardIns
 export function canUseLeaderSkill(state: GameState, player: PlayerId): boolean {
   if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
   const p = state.players[player];
-  if (p.leader.excarded) return false;
+  // Vera / Veramata keeps [ปลุกซาก] even while Excarded
+  if (p.leader.excarded && p.leader.defId !== 'leader-vera') return false;
   if (p.leader.skill2UsedThisTurn) return false;
   if (getFaceUpDamageCount(p) < 1) return false;
 
@@ -389,6 +410,36 @@ export function canUseLeaderSkill(state: GameState, player: PlayerId): boolean {
   if (p.leader.defId === 'leader-krov') {
     // [เรียกพล] Showdown only & needs empty slot
     return state.activePlayer === player && state.phase === 'Showdown' && getEmptySlots(p).length > 0;
+  }
+  if (p.leader.defId === 'leader-vera') {
+    // [ปลุกซาก] SB(1) (1/turn): summon unit cost <= 3 from graveyard to empty slot
+    if (state.activePlayer !== player || state.phase !== 'Showdown') return false;
+    if (getEmptySlots(p).length === 0) return false;
+    return p.graveyard.some((c) => {
+      const d = getCardDef(c.defId);
+      return d.kind === 'unit' && d.cost <= 3;
+    });
+  }
+  return false;
+}
+
+export function canUseVeraDevour(state: GameState, player: PlayerId): boolean {
+  if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
+  if (state.activePlayer !== player || state.phase !== 'Showdown') return false;
+  const p = state.players[player];
+  if (p.leader.defId !== 'leader-vera') return false;
+  if ((p.leader.devourUsedThisTurn ?? 0) >= 2) return false;
+  return getUnitSlots(p).length >= 2;
+}
+
+export function canUseUnitSkill(state: GameState, player: PlayerId, slot: SlotKey): boolean {
+  if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
+  if (state.activePlayer !== player || state.phase !== 'Showdown') return false;
+  const p = state.players[player];
+  const inst = p.board[slot];
+  if (!inst || !isUnitCard(inst)) return false;
+  if (inst.defId === 'vera-hungry-fiend') {
+    return getFaceUpDamageCount(p) >= 1;
   }
   return false;
 }
@@ -498,6 +549,7 @@ function sendToGraveyard(state: GameState, owner: PlayerId, inst: CardInstance):
   inst.faceDown = false;
   inst.tempPowerMod = 0;
   inst.tempHpMod = 0;
+  inst.untilNextTurnPowerMod = 0;
   inst.untilNextTurnHpMod = 0;
   inst.nextTurnPowerMod = 0;
   inst.tempBpMod = 0;
@@ -547,6 +599,9 @@ export function canActivateExcard(state: GameState, player: PlayerId): boolean {
       return isUnitCard(inst) && getCardDef(inst!.defId).cost < 4;
     }).length;
     return lowCostUnits >= 4;
+  }
+  if (p.leader.defId === 'leader-vera') {
+    return ALL_SLOTS.some((s) => isUnitCard(p.board[s]) && getEffectivePower(state, player, s) >= 10);
   }
   return false;
 }
@@ -718,7 +773,100 @@ export function useLeaderSkill(state: GameState, player: PlayerId): void {
     // [เรียกพล] SB(1): สร้างโทเคนพลทหารสีเงิน 1 ตัว
     addLog(state, `${p.name} ใช้ [เรียกพล] SB(1) → สร้างโทเคนพลทหารสีเงิน`);
     promptSummonTokens(state, player, 1);
+  } else if (p.leader.defId === 'leader-vera') {
+    // [ปลุกซาก] SB(1): เรียกยูนิตคอส 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง
+    const candidates = p.graveyard.filter((c) => {
+      const d = getCardDef(c.defId);
+      return d.kind === 'unit' && d.cost <= 3;
+    });
+    addLog(state, `${p.name} ใช้ [ปลุกซาก] SB(1) → ปลุกยูนิตจากสุสาน`);
+    if (candidates.length === 1) {
+      promptReviveIntoSlot(state, player, candidates[0].uid);
+    } else if (candidates.length > 1) {
+      state.pendingChoice = {
+        type: 'choose_grave_spell',
+        actor: player,
+        prompt: '[ปลุกซาก] เลือกยูนิตคอส 3 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง',
+        cardUids: candidates.map((c) => c.uid),
+        purpose: 'revive_unit',
+      };
+    }
   }
+}
+
+export function useVeraDevour(state: GameState, player: PlayerId): void {
+  if (!canUseVeraDevour(state, player)) return;
+  const p = state.players[player];
+  const myUnits = getUnitSlots(p);
+  state.pendingChoice = {
+    type: 'choose_unit',
+    actor: player,
+    prompt: `[กลืนกิน] (${(p.leader.devourUsedThisTurn ?? 0) + 1}/2) เลือกยูนิตของเรา 1 ตัวที่จะสังเวยลงสุสาน`,
+    targets: myUnits.map((slot) => ({ owner: player, slot })),
+    effectKey: 'vera_devour_food',
+    canSkip: true,
+  };
+}
+
+export function useUnitSkill(state: GameState, player: PlayerId, slot: SlotKey): void {
+  if (!canUseUnitSkill(state, player, slot)) return;
+  const p = state.players[player];
+  const inst = p.board[slot]!;
+  if (inst.defId === 'vera-hungry-fiend') {
+    if (!spendSoulbreak(state, player, 1)) return;
+    inst.tempPowerMod += 3;
+    addLog(state, `[อสูรหิวกระหาย] SB(1) → พลัง +3 จนจบเทิร์น!`);
+  }
+}
+
+function millCards(state: GameState, player: PlayerId, count: number): CardInstance[] {
+  const p = state.players[player];
+  const milled: CardInstance[] = [];
+  for (let i = 0; i < count; i++) {
+    if (p.deck.length === 0) {
+      checkDeckOut(state, player);
+      break;
+    }
+    const card = p.deck.shift()!;
+    sendToGraveyard(state, player, card);
+    milled.push(card);
+  }
+  return milled;
+}
+
+function promptReviveIntoSlot(state: GameState, player: PlayerId, cardUid: string): void {
+  const p = state.players[player];
+  const empty = getEmptySlots(p);
+  if (empty.length === 0) return;
+  const card = p.graveyard.find((c) => c.uid === cardUid);
+  if (!card) return;
+  if (empty.length === 1) {
+    reviveCardIntoSlot(state, player, cardUid, empty[0]);
+    return;
+  }
+  const def = getCardDef(card.defId);
+  state.pendingChoice = {
+    type: 'choose_slot',
+    actor: player,
+    prompt: `เลือกช่องว่างเพื่อปลุก "${def.name}" จากสุสานลงสนาม`,
+    allowedSlots: empty,
+    purpose: 'revive_unit',
+    cardUid,
+  };
+}
+
+function reviveCardIntoSlot(state: GameState, player: PlayerId, cardUid: string, slot: SlotKey): void {
+  const p = state.players[player];
+  if (p.board[slot] !== null) return;
+  const idx = p.graveyard.findIndex((c) => c.uid === cardUid);
+  if (idx === -1) return;
+  const [inst] = p.graveyard.splice(idx, 1);
+  inst.rested = false;
+  inst.damageTaken = 0;
+  p.board[slot] = inst;
+  const def = getCardDef(inst.defId);
+  addLog(state, `${p.name} ปลุก "${def.name}" จากสุสานลงช่อง ${slot}!`);
+  triggerOnUnitEnter(state, player, slot, true);
 }
 
 function promptSummonTokens(state: GameState, player: PlayerId, count: number): void {
@@ -807,7 +955,16 @@ function playCardIntoSlot(state: GameState, player: PlayerId, handUid: string, s
   p.board[slot] = inst;
   addLog(state, `${p.name} ลง "${def.name}" (จ่าย ${cost} Soul) ที่ช่อง ${slot}`);
 
-  // On-play effects for units
+  if (def.kind === 'unit') {
+    triggerOnUnitEnter(state, player, slot, false);
+  }
+}
+
+function triggerOnUnitEnter(state: GameState, player: PlayerId, slot: SlotKey, fromGrave: boolean): void {
+  const p = state.players[player];
+  const inst = p.board[slot];
+  if (!inst) return;
+  const def = getCardDef(inst.defId);
   const opp = opponentOf(player);
   const oppUnits = getUnitSlots(state.players[opp]);
   const myUnits = getUnitSlots(p);
@@ -867,6 +1024,37 @@ function playCardIntoSlot(state: GameState, player: PlayerId, handUid: string, s
       }
     }
     addLog(state, `[ผู้ถือธงแห่งการกอบกู้] ยูนิตคอสต่ำกว่า 4 ทุกตัวพลัง +1 จนจบเทิร์น!`);
+  } else if (def.id === 'vera-walking-bones' && fromGrave) {
+    inst.tempPowerMod += 2;
+    addLog(state, `[กระดูกเดินได้] ลงสนามจากสุสาน → พลัง +2 จนจบเทิร์น!`);
+  } else if (def.id === 'vera-risen-knight' && fromGrave) {
+    inst.untilNextTurnPowerMod = (inst.untilNextTurnPowerMod ?? 0) + 2;
+    inst.untilNextTurnHpMod = (inst.untilNextTurnHpMod ?? 0) + 2;
+    addLog(state, `[ซากอัศวินคืนชีพ] ลงสนามจากสุสาน → พลังและเลือด +2 จนจบเทิร์นศัตรูถัดไป!`);
+  } else if (def.id === 'vera-soul-thrall') {
+    const milled = millCards(state, player, 2);
+    if (milled.length > 0) {
+      addLog(
+        state,
+        `[ทาสวิญญาณ] ส่งหัวกอง ${milled.length} ใบลงสุสาน (${milled.map((c) => getCardDef(c.defId).name).join(', ')})`
+      );
+    }
+  } else if (def.id === 'vera-gravedigger') {
+    const graveUnits = p.graveyard.filter((c) => getCardDef(c.defId).kind === 'unit');
+    if (graveUnits.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_grave_spell',
+        actor: player,
+        prompt: '[ผู้ขุดหลุมศพ] เลือกยูนิต 1 ใบจากสุสานขึ้นมือ',
+        cardUids: graveUnits.map((c) => c.uid),
+        purpose: 'grave_to_hand',
+      };
+    }
+  } else if (def.id === 'vera-calamity-fiend') {
+    if (isFalsion(p)) {
+      addLog(state, `[อสูรหายนะ] อยู่ในสถานะ Falsion → Invoke(2)!`);
+      invokeDamage(state, player, 2);
+    }
   }
 }
 
@@ -992,6 +1180,67 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
       state,
       `[คำสั่งจู่โจมเต็มกำลัง] ยูนิตแถวหน้า ${powerBoosted} ตัวพลัง +2${bpBoosted > 0 ? ` และเพิ่ม BP เป็น 2 ให้ ${bpBoosted} ตัว` : ''} จนจบเทิร์น!`
     );
+  } else if (def.id === 'vera-price-of-power') {
+    addLog(state, `[ราคาแห่งพลัง] ดาเมจเช็คตัวเอง 1 ครั้ง แล้วจั่วการ์ด 2 ใบ!`);
+    performDamageChecks(state, player, 1, 2);
+  } else if (def.id === 'vera-rend') {
+    if (myUnits.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[ฉีกกระชาก] เลือกยูนิตของเรา 1 ตัวที่จะส่งลงสุสาน (ทำลายศัตรูที่เลือดไม่เกินพลังตัวนั้น)',
+        targets: myUnits,
+        effectKey: 'vera_rend_sacrifice',
+      };
+    } else {
+      addLog(state, `[ฉีกกระชาก] ไม่มียูนิตฝั่งเราให้สังเวย`);
+    }
+  } else if (def.id === 'vera-open-grave') {
+    const milled = millCards(state, player, 3);
+    const milledUnits = milled.filter((c) => getCardDef(c.defId).kind === 'unit');
+    addLog(
+      state,
+      `[หลุมฝังศพเปิด] ส่งหัวกอง ${milled.length} ใบลงสุสาน (${milled.map((c) => getCardDef(c.defId).name).join(', ')})`
+    );
+    if (milledUnits.length === 1) {
+      const idx = p.graveyard.findIndex((c) => c.uid === milledUnits[0].uid);
+      if (idx !== -1) {
+        const [picked] = p.graveyard.splice(idx, 1);
+        p.hand.push(picked);
+        addLog(state, `[หลุมฝังศพเปิด] นำ "${getCardDef(picked.defId).name}" ขึ้นมือ!`);
+      }
+    } else if (milledUnits.length > 1) {
+      state.pendingChoice = {
+        type: 'choose_grave_spell',
+        actor: player,
+        prompt: '[หลุมฝังศพเปิด] เลือกยูนิต 1 ใบจากการ์ดที่เพิ่งส่งลงสุสานขึ้นมือ',
+        cardUids: milledUnits.map((c) => c.uid),
+        purpose: 'grave_to_hand',
+      };
+    } else {
+      addLog(state, `[หลุมฝังศพเปิด] ไม่มียูนิตใน 3 ใบที่ส่งลงสุสาน`);
+    }
+  } else if (def.id === 'vera-revive-ritual') {
+    const empty = getEmptySlots(p);
+    const candidates = p.graveyard.filter((c) => {
+      const d = getCardDef(c.defId);
+      return d.kind === 'unit' && d.cost <= 2;
+    });
+    if (empty.length === 0) {
+      addLog(state, `[พิธีปลุกศพ] ไม่มีช่องว่างบนสนาม`);
+    } else if (candidates.length === 0) {
+      addLog(state, `[พิธีปลุกศพ] ไม่มียูนิตคอส 2 หรือต่ำกว่าในสุสาน`);
+    } else if (candidates.length === 1) {
+      promptReviveIntoSlot(state, player, candidates[0].uid);
+    } else {
+      state.pendingChoice = {
+        type: 'choose_grave_spell',
+        actor: player,
+        prompt: '[พิธีปลุกศพ] เลือกยูนิตคอส 2 หรือต่ำกว่า 1 ตัวจากสุสานลงช่องว่าง',
+        cardUids: candidates.map((c) => c.uid),
+        purpose: 'revive_unit',
+      };
+    }
   }
 
   // Illusia Excard [ภาพหลอน]: ทุกครั้งที่ร่ายเวท ยูนิตศัตรู 1 ตัวพลัง -2 (if no pendingChoice blocking, prompt now; else auto-apply to strongest enemy)
@@ -1275,9 +1524,20 @@ function finishCombat(state: GameState): void {
   }
 }
 
-function performDamageChecks(state: GameState, targetOwner: PlayerId, remaining: number): void {
+function performDamageChecks(
+  state: GameState,
+  targetOwner: PlayerId,
+  remaining: number,
+  afterDrawCount = 0
+): void {
   if (remaining <= 0 || state.winner !== null) {
-    finishCombat(state);
+    if (afterDrawCount > 0 && state.winner === null) {
+      drawCards(state, targetOwner, afterDrawCount);
+      addLog(state, `${state.players[targetOwner].name} จั่วการ์ด ${afterDrawCount} ใบ`);
+    }
+    if (state.combat) {
+      finishCombat(state);
+    }
     return;
   }
   const p = state.players[targetOwner];
@@ -1301,6 +1561,7 @@ function performDamageChecks(state: GameState, targetOwner: PlayerId, remaining:
   }
 
   const nextRem = remaining - 1;
+  const cont = { targetOwner, remaining: nextRem, afterDrawCount };
 
   if (def.kind === 'trigger') {
     if (def.triggerType === 'Haunted') {
@@ -1330,7 +1591,7 @@ function performDamageChecks(state: GameState, targetOwner: PlayerId, remaining:
           actor: targetOwner,
           prompt: `🔵 Revealed Trigger! การ์ดหัวกองคือ "${getCardDef(top.defId).name}" — วางบนสุดหรือใต้กอง?`,
           card: top,
-          continueDamageChecks: { targetOwner, remaining: nextRem },
+          continueDamageChecks: cont,
         };
         return;
       }
@@ -1341,7 +1602,7 @@ function performDamageChecks(state: GameState, targetOwner: PlayerId, remaining:
           type: 'choose_heal_damage',
           actor: targetOwner,
           prompt: `🟢 Heal Trigger! เลือกการ์ด 1 ใบในโซนดาเมจลงสุสาน`,
-          continueDamageChecks: { targetOwner, remaining: nextRem },
+          continueDamageChecks: cont,
         };
         return;
       } else {
@@ -1358,14 +1619,14 @@ function performDamageChecks(state: GameState, targetOwner: PlayerId, remaining:
           noLabel: 'เก็บไว้ในโซนดาเมจ',
           purpose: 'liar_trigger',
           cardUid: card.uid,
-          continueDamageChecks: { targetOwner, remaining: nextRem },
+          continueDamageChecks: cont,
         };
         return;
       }
     }
   }
 
-  performDamageChecks(state, targetOwner, nextRem);
+  performDamageChecks(state, targetOwner, nextRem, afterDrawCount);
 }
 
 // ===== PENDING CHOICE RESOLUTION =====
@@ -1398,6 +1659,8 @@ export function resolvePendingChoice(
     }
     if (ch.purpose === 'play_card' && ch.cardUid) {
       playCardIntoSlot(state, ch.actor, ch.cardUid, answer.slot);
+    } else if (ch.purpose === 'revive_unit' && ch.cardUid) {
+      reviveCardIntoSlot(state, ch.actor, ch.cardUid, answer.slot);
     } else if (ch.purpose === 'summon_token') {
       summonTokenInSlot(state, ch.actor, answer.slot);
       const rem = (ch.remainingTokens ?? 1) - 1;
@@ -1423,7 +1686,12 @@ export function resolvePendingChoice(
       }
     }
     if (ch.purpose === 'summon_liar' && ch.continueDamageChecks) {
-      performDamageChecks(state, ch.continueDamageChecks.targetOwner, ch.continueDamageChecks.remaining);
+      performDamageChecks(
+        state,
+        ch.continueDamageChecks.targetOwner,
+        ch.continueDamageChecks.remaining,
+        ch.continueDamageChecks.afterDrawCount ?? 0
+      );
     }
     return;
   }
@@ -1482,6 +1750,98 @@ export function resolvePendingChoice(
         destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
         addLog(state, `[Aida นักรบผู้ว่องไว] ทำลาย "${tName}" บนสนามคู่ต่อสู้!`);
         break;
+      case 'vera_devour_food': {
+        const actorP = state.players[ch.actor];
+        const foodPower = getEffectivePower(state, ch.actor, answer.targetSlot);
+        const hosts = getUnitSlots(actorP).filter((s) => s !== answer.targetSlot);
+        if (hosts.length > 0) {
+          state.pendingChoice = {
+            type: 'choose_unit',
+            actor: ch.actor,
+            prompt: `[กลืนกิน] เลือกยูนิตของเราที่จะกลืน "${tName}" (ได้รับพลัง +${foodPower})`,
+            targets: hosts.map((slot) => ({ owner: ch.actor, slot })),
+            effectKey: 'vera_devour_host',
+            canSkip: true,
+            extraSlot: answer.targetSlot,
+            extraPower: foodPower,
+          };
+        }
+        break;
+      }
+      case 'vera_devour_host': {
+        const actorP = state.players[ch.actor];
+        const foodSlot = ch.extraSlot;
+        if (!foodSlot || foodSlot === answer.targetSlot) break;
+        const foodInst = actorP.board[foodSlot];
+        if (!foodInst) break;
+        const foodDefId = foodInst.defId;
+        const foodName = getCardDef(foodDefId).name;
+        const foodPower = getEffectivePower(state, ch.actor, foodSlot);
+
+        destroyBoardCard(state, ch.actor, foodSlot);
+        actorP.leader.devourUsedThisTurn = (actorP.leader.devourUsedThisTurn ?? 0) + 1;
+        targetInst.tempPowerMod += foodPower;
+        addLog(
+          state,
+          `[กลืนกิน] ${tName} กลืน "${foodName}" → พลัง +${foodPower} จนจบเทิร์น! (ใช้แล้ว ${actorP.leader.devourUsedThisTurn}/2)`
+        );
+
+        // ซากหนูกลืนกระดูก: เมื่อถูกกลืน -> จั่ว 1 ใบ
+        if (foodDefId === 'vera-bone-rat') {
+          drawCards(state, ch.actor, 1);
+          addLog(state, `[ซากหนูกลืนกระดูก] ถูกกลืน → จั่วการ์ด 1 ใบ!`);
+        }
+
+        // ยักษ์ซากศพ: เมื่อได้รับพลังจาก [กลืนกิน] -> เลือด +3 จนจบเทิร์น
+        if (targetInst.defId === 'vera-corpse-giant') {
+          targetInst.tempHpMod += 3;
+          addLog(state, `[ยักษ์ซากศพ] ได้รับพลังจาก [กลืนกิน] → เลือด +3 จนจบเทิร์น!`);
+        }
+
+        // แท่นบูชาอสูร (Domain): ทุกครั้งที่ใช้ [กลืนกิน] -> ได้ Soul 1
+        let altarSoul = 0;
+        for (const s of ALL_SLOTS) {
+          if (actorP.board[s]?.defId === 'vera-demon-altar') {
+            altarSoul += 1;
+          }
+        }
+        if (altarSoul > 0) {
+          actorP.soulPool += altarSoul;
+          addLog(state, `[แท่นบูชาอสูร] ได้ Soul +${altarSoul} (พูล Soul: ${actorP.soulPool})`);
+        }
+        break;
+      }
+      case 'vera_rend_sacrifice': {
+        const sacPower = getEffectivePower(state, answer.targetOwner, answer.targetSlot);
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[ฉีกกระชาก] สังเวย "${tName}" (พลัง ${sacPower}) ลงสุสาน!`);
+        const oppId = opponentOf(ch.actor);
+        const oppP = state.players[oppId];
+        const killable = getUnitSlots(oppP)
+          .filter((s) => getCurrentHp(state, oppId, s) <= sacPower)
+          .map((slot) => ({ owner: oppId, slot }));
+        if (killable.length === 1) {
+          const victim = oppP.board[killable[0].slot]!;
+          const vName = getCardDef(victim.defId).name;
+          destroyBoardCard(state, oppId, killable[0].slot);
+          addLog(state, `[ฉีกกระชาก] ทำลาย "${vName}" ลงสุสาน!`);
+        } else if (killable.length > 1) {
+          state.pendingChoice = {
+            type: 'choose_unit',
+            actor: ch.actor,
+            prompt: `[ฉีกกระชาก] เลือกทำลายยูนิตศัตรู 1 ตัวที่มีเลือด ≤ ${sacPower}`,
+            targets: killable,
+            effectKey: 'vera_rend_target',
+          };
+        } else {
+          addLog(state, `[ฉีกกระชาก] ไม่มียูนิตศัตรูที่มีเลือด ≤ ${sacPower}`);
+        }
+        break;
+      }
+      case 'vera_rend_target':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[ฉีกกระชาก] ทำลาย "${tName}" ลงสุสาน!`);
+        break;
     }
     return;
   }
@@ -1489,11 +1849,15 @@ export function resolvePendingChoice(
   if (ch.type === 'choose_grave_spell') {
     if (!answer.cardUid) return;
     const p = state.players[ch.actor];
+    if (ch.purpose === 'revive_unit') {
+      promptReviveIntoSlot(state, ch.actor, answer.cardUid);
+      return;
+    }
     const idx = p.graveyard.findIndex((c) => c.uid === answer.cardUid);
     if (idx !== -1) {
       const [card] = p.graveyard.splice(idx, 1);
       p.hand.push(card);
-      addLog(state, `[บรรณารักษ์ต้องห้าม] นำ "${getCardDef(card.defId).name}" ขึ้นมือ`);
+      addLog(state, `${p.name} นำ "${getCardDef(card.defId).name}" จากสุสานขึ้นมือ`);
     }
     return;
   }
@@ -1508,7 +1872,12 @@ export function resolvePendingChoice(
       addLog(state, `วาง "${getCardDef(p.deck[0].defId).name}" ไว้บนสุดของกอง`);
     }
     if (ch.continueDamageChecks) {
-      performDamageChecks(state, ch.continueDamageChecks.targetOwner, ch.continueDamageChecks.remaining);
+      performDamageChecks(
+        state,
+        ch.continueDamageChecks.targetOwner,
+        ch.continueDamageChecks.remaining,
+        ch.continueDamageChecks.afterDrawCount ?? 0
+      );
     }
     return;
   }
@@ -1522,7 +1891,12 @@ export function resolvePendingChoice(
       addLog(state, `🟢 Heal! นำ "${getCardDef(healed.defId).name}" จากโซนดาเมจลงสุสาน (เหลือ ${p.damage.length}/10)`);
     }
     if (ch.continueDamageChecks) {
-      performDamageChecks(state, ch.continueDamageChecks.targetOwner, ch.continueDamageChecks.remaining);
+      performDamageChecks(
+        state,
+        ch.continueDamageChecks.targetOwner,
+        ch.continueDamageChecks.remaining,
+        ch.continueDamageChecks.afterDrawCount ?? 0
+      );
     }
     return;
   }
@@ -1592,7 +1966,12 @@ export function resolvePendingChoice(
         }
       }
       if (ch.continueDamageChecks) {
-        performDamageChecks(state, ch.continueDamageChecks.targetOwner, ch.continueDamageChecks.remaining);
+        performDamageChecks(
+          state,
+          ch.continueDamageChecks.targetOwner,
+          ch.continueDamageChecks.remaining,
+          ch.continueDamageChecks.afterDrawCount ?? 0
+        );
       }
     }
   }
@@ -1639,6 +2018,7 @@ function endTurn(state: GameState): void {
     pl.allCantInterceptThisTurn = false;
     pl.leader.skill1UsedThisTurn = false;
     pl.leader.skill2UsedThisTurn = false;
+    pl.leader.devourUsedThisTurn = 0;
     pl.leader.exShieldUsedThisTurn = false;
 
     for (const s of ALL_SLOTS) {
@@ -1680,6 +2060,9 @@ function endTurn(state: GameState): void {
       inst.damageTaken = 0;
       healedUnits += 1;
     }
+    if (inst.untilNextTurnPowerMod) {
+      inst.untilNextTurnPowerMod = 0;
+    }
     if (inst.untilNextTurnHpMod) {
       inst.untilNextTurnHpMod = 0;
     }
@@ -1709,9 +2092,9 @@ function endTurn(state: GameState): void {
   );
 }
 
-export function getDeckCountSummary(): { illusia: number; krov: number } {
+export function getDeckCountSummary(): { illusia: number; krov: number; vera: number } {
   const sum = (r: DeckRecipe) => r.entries.reduce((acc, e) => acc + e.count, 0);
-  return { illusia: sum(ILLUSIA_DECK), krov: sum(KROV_DECK) };
+  return { illusia: sum(ILLUSIA_DECK), krov: sum(KROV_DECK), vera: sum(VERA_DECK) };
 }
 
 export { CARD_DEFS };

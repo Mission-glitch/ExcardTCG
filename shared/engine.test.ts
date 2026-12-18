@@ -4,12 +4,15 @@ import {
   advancePhase,
   canActivateExcard,
   canAttackWith,
+  canUseLeaderSkill,
+  canUseVeraDevour,
   createGame,
   declareAttack,
   discardForSoul,
   getCurrentHp,
   getDeckCountSummary,
   getEffectiveBp,
+  getEffectiveCost,
   getEffectivePower,
   getPendingAttackStats,
   getValidInterceptors,
@@ -17,8 +20,11 @@ import {
   playCardFromHand,
   resolveCombat,
   resolvePendingChoice,
+  useLeaderSkill,
+  useUnitSkill,
+  useVeraDevour,
 } from './engine';
-import { CARD_DEFS, ILLUSIA_DECK, KROV_DECK } from './cards';
+import { CARD_DEFS, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from './cards';
 
 describe('Excard automated rules engine', () => {
   it('builds 60-card starter decks with 5 starting hand cards each', () => {
@@ -671,5 +677,91 @@ describe('Excard automated rules engine', () => {
     declareAttack(state, 0, 'front0', 'leader', true); // Synchronize!
     // BP must stay 2, NOT stack to 3
     expect(getPendingAttackStats(state).bp).toBe(2);
+  });
+
+  it('Vera Starter Deck: has 60 cards and supports [ปลุกซาก], [กลืนกิน], Veramata [ร่างผสาน] BP scaling, and key card effects', () => {
+    expect(getDeckCountSummary().vera).toBe(60);
+
+    const state = createGame(VERA_DECK, KROV_DECK, 202);
+    const p0 = state.players[0];
+    const p1 = state.players[1];
+
+    const mk = (uid: string, defId: string, owner: 0 | 1 = 0) => ({
+      uid,
+      defId,
+      owner,
+      rested: false,
+      damageTaken: 0,
+      faceDown: false,
+      tempPowerMod: 0,
+      tempHpMod: 0,
+      nextTurnPowerMod: 0,
+      tempBpMod: 0,
+      cantInterceptThisTurn: false,
+      interceptsUsedThisTurn: 0,
+    });
+
+    // Put 2 face-up damage for SB(1)
+    p0.damage.push(mk('d1', 'vera-bone-rat'), mk('d2', 'vera-bone-rat'));
+    // Put กระดูกเดินได้ in graveyard for [ปลุกซาก]
+    p0.graveyard.push(mk('g_bones', 'vera-walking-bones'));
+    // Put ยักษ์ซากศพ (6/6), ซากหนูกลืนกระดูก (2/1), แท่นบูชาอสูร (Domain), อสูรหิวกระหาย (4/3) on board
+    p0.board.front0 = mk('giant', 'vera-corpse-giant');
+    p0.board.front1 = mk('rat', 'vera-bone-rat');
+    p0.board.back0 = mk('altar', 'vera-demon-altar');
+    p0.board.front2 = mk('fiend', 'vera-hungry-fiend');
+
+    // 1. Test [ปลุกซาก] SB(1): revives กระดูกเดินได้ (1/3 -> +2 power = 3/3)
+    expect(canUseLeaderSkill(state, 0)).toBe(true);
+    useLeaderSkill(state, 0);
+    expect(state.pendingChoice?.type).toBe('choose_slot');
+    resolvePendingChoice(state, { slot: 'back1' });
+    expect(p0.board.back1?.defId).toBe('vera-walking-bones');
+    expect(getEffectivePower(state, 0, 'back1')).toBe(3); // 1 base + 2 from grave!
+
+    // 2. Test [กลืนกิน] #1: ยักษ์ซากศพ (6/6) devours ซากหนูกลืนกระดูก (2/1) -> power 8, HP 9, draw 1, altar +1 soul
+    const handBefore = p0.hand.length;
+    const soulBefore = p0.soulPool;
+    expect(canUseVeraDevour(state, 0)).toBe(true);
+    useVeraDevour(state, 0);
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front1' }); // food: rat
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front0' }); // host: giant
+    expect(p0.board.front1).toBeNull();
+    expect(getEffectivePower(state, 0, 'front0')).toBe(8);
+    expect(getCurrentHp(state, 0, 'front0')).toBe(9); // 6 + 3
+    expect(p0.hand.length).toBe(handBefore + 1); // rat draw!
+    expect(p0.soulPool).toBe(soulBefore + 1); // altar +1 soul!
+
+    // 3. Test อสูรหิวกระหาย SB(1): 4 -> 7 power, then [กลืนกิน] #2 into ยักษ์ซากศพ -> 8 + 7 = 15 power!
+    useUnitSkill(state, 0, 'front2');
+    expect(getEffectivePower(state, 0, 'front2')).toBe(7);
+
+    useVeraDevour(state, 0);
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front2' }); // food: hungry fiend (7 power)
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'front0' }); // host: giant -> 15 power!
+    expect(getEffectivePower(state, 0, 'front0')).toBe(15);
+    expect(canUseVeraDevour(state, 0)).toBe(false); // 2/2 used!
+
+    // 4. Test Veramata Excard: power >= 10 unlocked -> 15 power gets BP 3!
+    expect(canActivateExcard(state, 0)).toBe(true);
+    activateExcard(state, 0);
+    expect(p0.leader.excarded).toBe(true);
+    expect(getEffectiveBp(state, 0, 'front0')).toBe(3); // 14-17 power -> BP 3!
+
+    // 5. Test ราชาหนอนกินซาก cost reduction (2 units -> cost 4; 3 units -> cost 3; 6+ units -> cost 2 min)
+    const maggot = mk('mk1', 'vera-maggot-king');
+    expect(getEffectiveCost(state, 0, maggot)).toBe(4);
+    p0.graveyard.push(mk('g_extra1', 'vera-bone-rat'));
+    expect(getEffectiveCost(state, 0, maggot)).toBe(3);
+    p0.graveyard.push(mk('g_extra2', 'vera-bone-rat'), mk('g_extra3', 'vera-bone-rat'), mk('g_extra4', 'vera-bone-rat'));
+    expect(getEffectiveCost(state, 0, maggot)).toBe(2);
+
+    // 6. Test ฉีกกระชาก: sacrifice back1 (3 power) to destroy enemy 3 HP unit
+    p0.soulPool = 5;
+    p1.board.front0 = mk('e_unit', 'krov-spearman', 1); // 1/3
+    p0.hand.push(mk('rend1', 'vera-rend'));
+    playCardFromHand(state, 0, 'rend1');
+    resolvePendingChoice(state, { targetOwner: 0, targetSlot: 'back1' });
+    expect(p1.board.front0).toBeNull();
   });
 });

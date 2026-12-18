@@ -491,6 +491,31 @@ body {
   border: 1px solid rgba(148, 163, 184, 0.7);
 }
 
+.unit-skill-pill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 7;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1.5px solid #fca5a5;
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  color: #fff;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(220, 38, 38, 0.75);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.unit-skill-pill:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  filter: brightness(1.15);
+}
+
 .sync-choice-btn {
   display: inline-flex;
   align-items: center;
@@ -1501,6 +1526,13 @@ body {
   --aura-main: #fbbf24;
   --aura-outer: #ea580c;
   --aura-sub: #fed7aa;
+}
+
+.slot.leader-slot.excard-aura.aura-vera {
+  --aura-core: #fecaca;
+  --aura-main: #ef4444;
+  --aura-outer: #991b1b;
+  --aura-sub: #fca5a5;
 }
 
 .slot.leader-slot.excard-aura::before,

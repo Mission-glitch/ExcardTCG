@@ -14,6 +14,8 @@ import {
   resolvePendingChoice,
   soulbreakForSoul,
   useLeaderSkill,
+  useUnitSkill,
+  useVeraDevour,
 } from './engine';
 import {
   ALL_SLOTS,
@@ -39,6 +41,8 @@ export type GameAction =
   | { type: 'mulligan'; returnUids: string[] }
   | { type: 'next-phase' }
   | { type: 'leader-skill' }
+  | { type: 'leader-devour' }
+  | { type: 'unit-skill'; slot: SlotKey }
   | { type: 'activate-excard' }
   | { type: 'discard'; uid: string }
   | { type: 'discard-trigger'; uid: string; drawInstead: boolean }
@@ -76,9 +80,12 @@ export function parseAction(raw: unknown): GameAction | null {
       return { type: 'mulligan', returnUids: a.returnUids as string[] };
     case 'next-phase':
     case 'leader-skill':
+    case 'leader-devour':
     case 'activate-excard':
     case 'cancel-choice':
       return { type: a.type };
+    case 'unit-skill':
+      return isSlot(a.slot) ? { type: 'unit-skill', slot: a.slot } : null;
     case 'discard':
     case 'play-hand':
     case 'soulbreak':
@@ -138,6 +145,8 @@ function requiredActor(state: GameState, action: GameAction, requester: PlayerId
     case 'play-hand':
     case 'soulbreak':
     case 'leader-skill':
+    case 'leader-devour':
+    case 'unit-skill':
     case 'activate-excard':
       // Engine checks timing for the requester's own resources.
       return requester;
@@ -187,6 +196,12 @@ export function applyAction(
     case 'leader-skill':
       useLeaderSkill(state, who);
       break;
+    case 'leader-devour':
+      useVeraDevour(state, who);
+      break;
+    case 'unit-skill':
+      useUnitSkill(state, who, action.slot);
+      break;
     case 'activate-excard':
       activateExcard(state, who);
       break;
@@ -213,7 +228,10 @@ export function applyAction(
     case 'cancel-choice': {
       const ch = state.pendingChoice;
       const cancellable =
-        !!ch && ((ch.type === 'choose_slot' && ch.purpose === 'play_card') || ch.type === 'choose_trigger_discard');
+        !!ch &&
+        ((ch.type === 'choose_slot' && ch.purpose === 'play_card') ||
+          ch.type === 'choose_trigger_discard' ||
+          (ch.type === 'choose_unit' && !!ch.canSkip));
       if (!cancellable) return { ok: false, error: 'ยกเลิกไม่ได้' };
       state.pendingChoice = null;
       break;
