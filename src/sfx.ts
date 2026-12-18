@@ -17,6 +17,7 @@ export type SfxKind =
   | 'excard_blade'
   | 'excard_maw'
   | 'excard_chime'
+  | 'excard_slash'
   | 'phase'
   | 'awaken'
   | 'vengeance'
@@ -1167,6 +1168,15 @@ export function playSfx(kind: SfxKind): void {
         playFm(eng, now, { carrierFreq: f, modRatio: 3, modIndex: 1.1, modDecay: 0.09, dur: 0.7, gain: 0.05, delay: i * 0.085, attack: 0.003, dry: 0.7, wet: 0.9, pan: (i % 2 ? 1 : -1) * 0.35 });
       });
       playNoise(eng, now, { dur: 0.05, gain: 0.14, filterType: 'bandpass', startFreq: 2600 * p, endFreq: 1500, q: 6, attack: 0.001, dry: 1, wet: 0.3 });
+      break;
+    }
+
+    case 'excard_slash': {
+      // Blade whoosh, then a thin ring of steel
+      playNoise(eng, now, { dur: 0.22, gain: 0.3, filterType: 'bandpass', startFreq: 900 * p, endFreq: 6800, q: 1.4, attack: 0.02, dry: 1, wet: 0.35 });
+      [2637, 3951].forEach((f, i) => {
+        playFm(eng, now, { carrierFreq: f * p, modRatio: 1.41, modIndex: 1.6, modDecay: 0.12, dur: 0.55, gain: 0.045, delay: 0.05 + i * 0.015, attack: 0.002, dry: 0.7, wet: 0.8, pan: i ? 0.4 : -0.4 });
+      });
       break;
     }
 

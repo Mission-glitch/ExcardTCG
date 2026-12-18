@@ -139,6 +139,21 @@ const BUNNY_DOLL: Required<Part> = {
   detail: c(192, 214, 13, LIGHT) + line('M228 202L252 226M252 202L228 226', 6, 'var(--l)') + line('M190 250L244 250M200 243L200 257M217 243L217 257M234 243L234 257', 3.5) + heart(216, 352, 26) + line('M216 290L216 320M150 452L282 452', 3) + p('M170 290L216 304L170 320ZM262 290L216 304L262 320Z', GLOW),
 };
 
+// Back-alley pieces
+const bottle = (x: number, y: number, s: number, turn = 0): Part => ({
+  solid: g(p('M-16 -70L16 -70L16 -30C50 -18 58 10 58 40C58 76 40 88 0 88C-40 88 -58 76 -58 40C-58 10 -50 -18 -16 -30Z') + p('M-20 -92L20 -92L18 -72L-18 -72Z'), `translate(${x} ${y}) rotate(${turn}) scale(${s})`),
+  detail: g(p('M-48 30C-20 18 20 44 48 28C52 66 34 78 0 78C-34 78 -52 66 -48 30Z', GLOW) + c(-16, 52, 6, LIGHT) + c(14, 60, 4, LIGHT) + c(8, 44, 3, LIGHT) + line('M-38 10C-36 -4 -28 -12 -16 -16', 4, 'var(--l)') + line('M-18 -60L18 -60', 3), `translate(${x} ${y}) rotate(${turn}) scale(${s})`),
+});
+const dagger = (x: number, y: number, s: number, turn: number): Part => ({
+  solid: g(p('M-15 -20L-12 -150L0 -184L12 -150L15 -20Z') + p('M-44 -20C-20 -8 20 -8 44 -20L40 -2C20 4 -20 4 -40 -2Z') + p('M-9 0L9 0L8 62L-8 62Z') + c(0, 72, 13), `translate(${x} ${y}) rotate(${turn}) scale(${s})`),
+  detail: g(line('M0 -168L0 -26', 4, 'var(--l)') + p('M2 -164L12 -148L14 -24L2 -24Z', 'fill="var(--g)" opacity=".55"') + line('M-8 14L8 22M-8 30L8 38M-8 46L8 54', 3) + c(0, 72, 5, LIGHT), `translate(${x} ${y}) rotate(${turn}) scale(${s})`),
+});
+const chain = (x: number, y: number, n: number, turn: number): string =>
+  g(Array.from({ length: n }, (_, i) => e(i * 24, 0, i % 2 ? 15 : 12, i % 2 ? 4 : 9, 'fill="none" stroke="var(--g)" stroke-width="6"')).join(''), `translate(${x} ${y}) rotate(${turn})`);
+const page = (x: number, y: number, s: number, turn: number): string =>
+  g(p('M-60 -80L50 -80L60 -70L60 80L-60 80Z', LIGHT) + line('M-42 -54L36 -54M-42 -34L42 -34M-42 -14L30 -14M-42 6L40 6', 5, 'var(--s)'), `translate(${x} ${y}) rotate(${turn}) scale(${s})`);
+const smoke = (y: number, o: number): string => p(`M0 ${y}C70 ${y - 60} 120 ${y + 30} 200 ${y - 20}C290 ${y - 70} 350 ${y + 20} 432 ${y - 30}L432 576L0 576Z`, `fill="var(--d)" opacity="${o}"`);
+
 // ===== ONE PICTURE PER CARD =====
 const ART: Record<string, () => Art> = {
   'token-silver-soldier': () => fig('kettle', 'armor', ITEM.spear),
@@ -161,6 +176,23 @@ const ART: Record<string, () => Art> = {
   'alice-rabbit-hole': () => ({ detail: [...Array(9)].map((_, i) => g(`<ellipse cx="0" cy="0" rx="${205 - i * 22}" ry="${250 - i * 27}" fill="${i % 2 ? 'var(--g)' : 'var(--d)'}" opacity="${(0.95 - i * 0.03).toFixed(2)}"/>`, `translate(${216 + Math.round(Math.sin(i * 0.8) * 9)} ${280 + i * 5}) rotate(${i * 14})`)).join('') + g(playing('diamond'), 'translate(110 130) rotate(-30) scale(.9)') + g(playing('heart'), 'translate(318 210) rotate(24) scale(.75)') + g(playing('club'), 'translate(170 330) rotate(50) scale(.5)') + g(clock(0, 0, 40, 0.4), 'translate(290 400) rotate(20)') }),
   'alice-eternal-slumber': () => ({ behind: p('M290 50A130 130 0 1 0 366 270A106 106 0 1 1 290 50Z', LIGHT), solid: p('M30 430C60 380 140 372 180 404C240 380 340 390 402 430L402 500L30 500Z') + c(130, 372, 40) + p('M96 360C90 320 160 310 172 356C190 380 180 400 168 408L96 400Z') + p('M10 500L422 500L422 530L10 530Z') + p('M30 530L50 530L50 576L30 576Z') + p('M382 530L402 530L402 576L382 576Z'), detail: line('M112 376C118 382 126 382 132 376M142 376C148 382 156 382 162 376', 3, 'var(--l)') + [[210, 300, 26], [252, 240, 36], [304, 170, 50]].map(([x, y, s]) => line(`M${x} ${y}L${x + s} ${y}L${x} ${y + s}L${x + s} ${y + s}`, 6, 'var(--g)')).join('') + line('M190 420C250 400 330 410 396 440', 3) }),
   'alice-endless-tea': () => ({ ...join({ solid: p('M20 400L412 400L396 440L36 440Z') + p('M60 440L84 440L72 576L48 576Z') + p('M348 440L372 440L384 576L360 576Z') + p('M170 400C120 360 130 270 216 270C302 270 312 360 262 400Z') + p('M290 330C350 320 340 250 384 250L380 270C364 280 360 360 284 366Z') + p('M146 312C90 290 80 380 150 376L148 360C110 360 116 316 146 330Z') + p('M196 262L236 262L228 240C232 226 200 226 204 240Z') }, CUP(76, 366, 0.6), CUP(350, 372, 0.5), { detail: heart(216, 336, 40) + line('M20 400L412 400', 6) + line('M40 440C60 470 90 470 110 440C130 470 160 470 180 440C200 470 230 470 250 440C270 470 300 470 320 440C340 470 370 470 390 440', 4) }) }),
+
+  'token-poison': () => ({ behind: c(216, 300, 180, 'fill="url(#orb)"'), ...join(bottle(216, 300, 2), { detail: skull(216, 350, 1.25) + line('M170 80C150 50 200 40 180 10M240 90C220 60 270 46 250 16', 6, 'var(--g)') }) }),
+  'silas-apprentice': () => join(fig('hood', 'coat'), dagger(340, 400, 0.85, 24)),
+  'silas-raven': () => ({ solid: p('M60 300C90 190 160 130 236 132C262 96 320 96 340 132L404 152L344 170C344 250 300 330 220 350L110 470L130 372L40 440L86 346L10 372Z') + p('M214 340L226 440L204 456M248 330L266 430L246 448', 'fill="none" stroke="inherit" stroke-width="9"') + p('M150 452L330 440L334 462L150 474Z'), detail: c(306, 136, 11, LIGHT) + c(308, 136, 5, 'fill="#05060f"') + line('M236 180C190 190 140 230 108 290M250 220C210 236 170 270 140 320M262 258C232 276 200 300 172 336', 4) + p('M344 138L402 152L346 160Z', GLOW) }),
+  'silas-twin-blades': () => join(fig('ponytail', 'coat', ITEM.twinblades)),
+  'silas-poisoner': () => join(fig('witch', 'robe'), bottle(344, 400, 0.72, 8), bottle(84, 420, 0.5, -12)),
+  'silas-shadow-archer': () => join(fig('hood', 'cloak', ITEM.bow)),
+  'silas-pathfinder': () => join(fig('hair', 'armor'), { solid: line('M344 470L344 250', 8, 'inherit') + p('M318 250L370 250L378 320L310 320Z') + p('M314 250L344 220L374 250Z'), detail: c(344, 288, 70, 'fill="url(#orb)"') + p('M344 262C326 284 328 306 344 312C360 306 362 284 344 262Z', LIGHT) }),
+  'silas-debt-collector': () => join(fig('tophat', 'coat'), { detail: page(98, 410, 0.62, -8) + [0, 1, 2, 3, 4].map((i) => e(340 + (i % 2) * 5, 440 - i * 15, 32, 10, 'fill="var(--g)" stroke="var(--d)" stroke-width="3"')).join('') }),
+  'silas-executioner': () => join(fig('horns', 'brute'), { solid: line('M356 576L356 150', 12, 'inherit') + p('M350 110C300 116 276 170 284 226C310 206 334 206 350 216ZM362 110C412 116 436 170 428 226C402 206 378 206 362 216Z'), detail: line('M292 206C286 170 306 134 344 124M420 206C426 170 406 134 368 124', 5, 'var(--l)') }),
+  'silas-soul-sealer': () => join(fig('bun', 'robe'), { detail: circleRune(216, 400, 92) + chain(20, 330, 7, 24) + chain(412, 330, 7, 156) + p('M196 390L236 390L242 440L190 440Z', LIGHT) + line('M202 390C202 360 230 360 230 390', 7, 'var(--l)') + c(216, 412, 6, 'fill="var(--d)"') }),
+  'silas-nameless': () => ({ behind: [-70, -46, -23, 0, 23, 46, 70].map((a) => { const d = dagger(0, -190, 0.9, 0); return g(g(d.solid ?? '', '') + (d.detail ?? ''), `translate(216 300) rotate(${a})`); }).join(''), ...join(fig('hood', 'cloak'), dagger(96, 440, 0.8, 190), dagger(336, 440, 0.8, 170)) }),
+  'silas-backdoor': () => ({ solid: p('M110 500L110 210C110 60 322 60 322 210L322 500Z'), detail: p('M136 500L136 214C136 94 296 94 296 214L296 500Z', GLOW) + p('M136 500L136 214C136 110 206 96 226 130L226 500Z', 'fill="var(--d)"') + c(210, 320, 7, LIGHT) + g(join(BODY.cloak, HEAD.hood).solid ?? '', 'translate(172 296) scale(.42)') + g(eyes(204, 11), 'translate(172 296) scale(.42)') + p('M110 500L322 500L400 576L60 576Z', 'fill="var(--g)" opacity=".35"') }),
+  'silas-vanish': () => ({ behind: g((fig('hood', 'cloak').solid ?? ''), 'translate(-70 0)').replace('<g ', '<g opacity=".3" '), solid: g(fig('hood', 'cloak').solid ?? '', 'translate(40 0)'), detail: g(eyes(204, 11), 'translate(40 0)') + [...Array(9)].map((_, i) => line(`M${20 + i * 6} ${190 + i * 40}C${80 + i * 8} ${170 + i * 40} ${120 + i * 6} ${214 + i * 40} ${196 - i * 4} ${188 + i * 40}`, 6 - i * 0.4, i % 2 ? 'var(--l)' : 'var(--g)')).join('') }),
+  'silas-acid': () => ({ ...join({ detail: page(216, 360, 2.1, -6) + p('M120 300C150 280 170 330 200 310C240 290 250 340 290 320C330 310 340 360 320 400C330 450 300 440 296 480C290 520 270 470 250 440C230 420 220 470 200 500C186 520 180 450 160 430C120 420 100 340 120 300Z', 'fill="var(--d)"') + line('M120 300C150 280 170 330 200 310C240 290 250 340 290 320C330 310 340 360 320 400', 7) }, bottle(300, 130, 0.95, -118), { detail: p('M204 160C190 200 196 240 208 300C226 250 222 200 222 168Z', GLOW) + c(150, 250, 8, GLOW) + c(250, 240, 6, GLOW) }) }),
+  'silas-contract': () => ({ ...join({ detail: page(216, 340, 2.2, 5) }, { detail: c(262, 452, 34, 'fill="#8d1f14"') + c(262, 452, 22, 'fill="none" stroke="var(--g)" stroke-width="4"') }, { detail: g(dagger(216, 250, 1.25, 184).solid ?? '', '').replace('<g ', '<g fill="var(--d)" ') + (dagger(216, 250, 1.25, 184).detail ?? '') }) }),
+  'silas-dark-alley': () => ({ detail: p('M0 60L130 170L130 470L0 576Z', 'fill="var(--d)"') + p('M432 60L302 170L302 470L432 576Z', 'fill="var(--d)"') + line('M0 160L130 226M0 260L130 290M0 370L130 360M0 470L130 420M432 160L302 226M432 260L302 290M432 370L302 360M432 470L302 420', 3, 'var(--s)') + p('M130 470L302 470L432 576L0 576Z', 'fill="var(--g)" opacity=".22"') + c(302, 200, 80, 'fill="url(#orb)"') + p('M290 186L314 186L318 222L286 222Z', LIGHT) + line('M302 186L302 170L330 160', 5) + [[176, 330], [240, 372], [206, 420]].map(([x, y]) => p(`M${x - 14} ${y - 4}L${x - 3} ${y}L${x - 13} ${y + 5}ZM${x + 14} ${y - 4}L${x + 3} ${y}L${x + 13} ${y + 5}Z`, LIGHT)).join('') }),
 
   'trig-haunted': () => ({
     solid: [[216, 230, 1.35], [92, 330, 0.75], [344, 350, 0.8]].map(([x, y, s]) => g(p('M0 -110C-62 -110 -74 -40 -72 30L-84 130L-48 104L-24 138L0 108L26 138L48 104L84 130L72 30C74 -40 62 -110 0 -110Z'), `translate(${x} ${y}) scale(${s})`)).join(''),
@@ -250,7 +282,12 @@ function palette(id: string, factor: string): Palette {
   if (id === 'token-playing-card' || id === 'alice-card-soldier' || id === 'alice-queen-hearts' || id === 'alice-heart-knight') {
     return { sky: ['#24071f', '#a81e4d', '#2d0a24'], glow: '#ff7a9c', light: '#fff0f2', dark: '#250a1e' };
   }
+  if (id === 'token-poison' || id === 'silas-poisoner' || id === 'silas-acid') {
+    return { sky: ['#0d1204', '#5f7a14', '#141a06'], glow: '#c4e04a', light: '#fbffd9', dark: '#11170a' };
+  }
   const byFactor: Record<string, Palette> = {
+    Cascade: { sky: ['#03101f', '#1d5c86', '#071a2c'], glow: '#f2c14e', light: '#fff6d8', dark: '#06111d' },
+    Entropy: { sky: ['#140d03', '#94690f', '#1c1204'], glow: '#ffcb3d', light: '#fff5cf', dark: '#170f05' },
     Hex: { sky: ['#14042e', '#7a24b8', '#1c0838'], glow: '#d17bff', light: '#fbe9ff', dark: '#170a2c' },
     Lore: { sky: ['#050f33', '#2f5fd0', '#0b1440'], glow: '#7cb4ff', light: '#eaf3ff', dark: '#0a1230' },
     Resonance: { sky: ['#0d3a44', '#e79a3c', '#4b2a14'], glow: '#ffc861', light: '#fff5d6', dark: '#14262b' },
@@ -282,6 +319,16 @@ function backdrop(id: string, rnd: () => number): string {
     const stones = [r(10, 60), r(90, 130), r(300, 340), r(370, 410)].map((x, i) => p(i % 2 ? `M${x - 22} 480L${x - 22} 408C${x - 22} 380 ${x + 22} 380 ${x + 22} 408L${x + 22} 480Z` : `M${x - 6} 480L${x - 6} 424L${x - 24} 424L${x - 24} 412L${x - 6} 412L${x - 6} 386L${x + 6} 386L${x + 6} 412L${x + 24} 412L${x + 24} 424L${x + 6} 424L${x + 6} 480Z`, 'fill="var(--d)" opacity=".9"')).join('');
     const tree = (s: number) => g(line('M0 470C14 380 4 300 20 220C26 180 14 130 24 80M16 260C50 230 60 200 90 180M20 200C0 170 -10 150 -14 120M62 214C80 214 96 222 110 218M22 130C40 110 46 90 64 76', 9, 'var(--d)'), s > 0 ? 'translate(4 0)' : `translate(${W - 4} 0) scale(-1 1)`);
     return dots + c(moonX, 190, 126, 'fill="var(--l)" opacity=".78"') + c(moonX - 40, 160, 18, 'fill="var(--s)" opacity=".3"') + c(moonX + 36, 226, 26, 'fill="var(--s)" opacity=".28"') + tree(1) + tree(-1) + stones + p('M0 470C120 440 310 440 432 470L432 576L0 576Z', 'fill="var(--d)"');
+  }
+  if (id.startsWith('silas') || id === 'token-poison') {
+    // Rooftops at night with a few lit windows, and smoke along the ground
+    const houses = [0, 1, 2, 3, 4, 5].map((i) => {
+      const x = i * 76 - 14;
+      const y = r(150, 290) + (i === 2 || i === 3 ? 90 : 0);
+      const panes = Array.from({ length: 5 }, () => `<rect x="${x + r(8, 54)}" y="${y + r(30, 220)}" width="9" height="14" fill="var(--g)" opacity="${(0.35 + rnd() * 0.5).toFixed(2)}"/>`).join('');
+      return p(`M${x} 576L${x} ${y}L${x + 39} ${y - r(20, 44)}L${x + 78} ${y}L${x + 78} 576Z`, 'fill="var(--d)" opacity=".82"') + panes;
+    }).join('');
+    return dots + c(moonX, 130, 74, 'fill="var(--l)" opacity=".4"') + houses + smoke(470, 0.5) + smoke(520, 0.75);
   }
   if (id.startsWith('alice') || id.startsWith('token-dream') || id === 'token-playing-card') {
     // Checkered floor running to the horizon under giant mushrooms

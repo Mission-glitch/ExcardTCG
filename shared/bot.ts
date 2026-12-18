@@ -2,6 +2,8 @@
 import { GameAction } from './actions';
 import { getCardDef } from './cards';
 import {
+  backAttackBonus,
+  backRowCanAttack,
   canActivateExcard,
   canAttackWith,
   canDiscardForSoulNow,
@@ -50,6 +52,12 @@ const BACK_PREFERRED_IDS = new Set([
   'vera-demon-altar',
   'krov-aida',
   'alice-endless-tea',
+  'silas-apprentice',
+  'silas-twin-blades',
+  'silas-shadow-archer',
+  'silas-executioner',
+  'silas-debt-collector',
+  'silas-dark-alley',
   'alice-hatter',
 ]);
 
@@ -73,6 +81,29 @@ function dreamTokenSlot(state: GameState, botId: PlayerId): SlotKey | null {
     (a, b) => unitThreatScore(state, botId, a) - unitThreatScore(state, botId, b)
   )[0];
   return me.soulPool * 2.1 + 3 > unitThreatScore(state, botId, weakest) + 2 ? weakest : null;
+}
+
+/** A back-row unit that will be able to attack in this turn's Battle phase. */
+function canStrikeNow(state: GameState, botId: PlayerId, slot: SlotKey): boolean {
+  const p = state.players[botId];
+  const inst = p.board[slot];
+  return (
+    backRowCanAttack(p) &&
+    isUnitCard(inst) &&
+    !inst!.rested &&
+    (inst!.enteredTurn !== state.turn || inst!.defId === 'silas-apprentice')
+  );
+}
+
+/** Silas: joining forces is only worth it when the pair beats the best blocker and neither does alone. */
+function syncBeatsBlocker(state: GameState, botId: PlayerId, front: SlotKey, back: SlotKey): boolean {
+  const oppId = opponentOf(botId);
+  const hps = getUnitSlots(state.players[oppId], FRONT_SLOTS).map((s) => getCurrentHp(state, oppId, s));
+  if (hps.length === 0) return false;
+  const wall = Math.max(...hps);
+  const a = getEffectivePower(state, botId, front);
+  const b = getEffectivePower(state, botId, back);
+  return a <= wall && b <= wall && a + b > wall;
 }
 
 function chooseBestDiscardCard(state: GameState, botId: PlayerId, excludeUid: string, difficulty: BotDifficulty): CardInstance | null {
@@ -131,7 +162,15 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
       return { type: 'answer', answer: { drawInstead } };
     }
 
+    case 'choose_option': {
+      // Seal first, then poison on the second hit of the turn, else eat the deck
+      const has = (id: string) => ch.options.some((o) => o.id === id);
+      const second = (me.backHitsThisTurn ?? 0) >= 2;
+      return { type: 'answer', answer: { option: !second && has('seal') ? 'seal' : second ? 'poison' : 'corrode' } };
+    }
+
     case 'choose_slot': {
+      if (ch.purpose === 'move_unit') return { type: 'cancel-choice' };
       if (ch.purpose === 'dream_night' || ch.purpose === 'dream_come_true') {
         // A dream token is only useful in front: block with it, or attack with it
         const slot = dreamTokenSlot(state, botId);
@@ -173,6 +212,16 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
       };
 
       switch (ch.effectKey) {
+        case 'silas_vanish':
+          return { type: 'cancel-choice' }; // the bot only wants the power cut
+        case 'silas_backdoor': {
+          const t = pickBest((x) =>
+            x.slot === 'leader' || !canStrikeNow(state, botId, x.slot)
+              ? -1
+              : getEffectivePower(state, botId, x.slot) + (me.board[x.slot]?.defId === 'silas-executioner' ? 10 : 0)
+          );
+          return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
+        }
         case 'shadow_doll_debuff':
         case 'glint_debuff':
         case 'illusia_ex_hallucination': {
@@ -193,6 +242,7 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
         case 'alice_dream_destroy':
         case 'alice_queen_destroy':
         case 'alice_slumber':
+        case 'silas_contract':
         case 'ill_spark_damage': {
           const t = pickBest((x) => (x.slot === 'leader' ? 0 : unitThreatScore(state, x.owner, x.slot)));
           return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
@@ -302,6 +352,9 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
 
     case 'choose_revealed_order': {
       const d = getCardDef(ch.card.defId);
+      // Looking at the enemy's deck: leave them only weak cards
+      if (ch.deckOwner !== undefined) return { type: 'answer', answer: { putOnTop: d.kind !== 'trigger' && d.cost < 3 } };
+      if (d.id === 'token-poison') return { type: 'answer', answer: { putOnTop: false } };
       const wantTop =
         d.kind === 'trigger' || (d.cost <= 3 && d.kind === 'unit') || (d.kind === 'quick' && me.damage.length >= 5);
       return { type: 'answer', answer: { putOnTop: wantTop } };
@@ -374,6 +427,12 @@ function handleCombatDefense(state: GameState, botId: PlayerId, difficulty: BotD
     if (def.id === 'ill-glint') {
       // Worth casting if enemy attack is strong or lethal
       return c.attackerSlot !== 'leader' && (lethalIncoming || power >= 5);
+    }
+    if (def.id === 'silas-vanish') {
+      return getValidInterceptors(state).some((s) => {
+        const hp = getCurrentHp(state, botId, s);
+        return hp < power && hp + 2 >= power;
+      });
     }
     if (def.id === 'krov-raise-shield' || def.id === 'ill-mist' || def.id === 'alice-drink-me') {
       const interceptors = getValidInterceptors(state);
@@ -513,6 +572,12 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
     if (d.id === 'ill-glint' || d.id === 'krov-raise-shield' || d.id === 'ill-mist' || d.id === 'vera-rend') {
       return -50; // Save defensive Quick spells for Battle!
     }
+    if (d.id === 'silas-vanish') return -50;
+    if (d.id === 'silas-backdoor' && (oppUnits.length === 0 || !BACK_SLOTS.some((s) => canStrikeNow(state, botId, s)))) return -50;
+    if (d.id === 'silas-contract') {
+      const limit = opp.exile.length >= 6 ? 5 : 3;
+      if (!oppUnits.some((s) => getCurrentHp(state, oppId, s) <= limit)) return -50;
+    }
     if (d.id === 'alice-drink-me' || d.id === 'alice-wake-up') return -50;
     if (
       d.id === 'alice-eternal-slumber' &&
@@ -634,9 +699,11 @@ function handleBattle(state: GameState, botId: PlayerId, difficulty: BotDifficul
   const oppId = opponentOf(botId);
   const opp = state.players[oppId];
 
+  if (canActivateExcard(state, botId)) return { type: 'activate-excard' };
+
   const attackers: Array<SlotKey | 'leader'> = [];
   if (canAttackWith(state, botId, 'leader')) attackers.push('leader');
-  for (const s of FRONT_SLOTS) {
+  for (const s of ALL_SLOTS) {
     if (canAttackWith(state, botId, s)) attackers.push(s);
   }
 
@@ -660,9 +727,14 @@ function handleBattle(state: GameState, botId: PlayerId, difficulty: BotDifficul
   });
 
   const atk = attackers[0];
-  const atkPow = getEffectivePower(state, botId, atk);
+  const atkPow = getEffectivePower(state, botId, atk) + backAttackBonus(me, atk);
   const atkBp = getEffectiveBp(state, botId, atk);
-  const syncSlot = getValidSyncSlot(state, botId, atk);
+  const partner = getValidSyncSlot(state, botId, atk);
+  // A partner that can strike on its own is usually worth more as a second attack
+  const syncSlot =
+    partner && atk !== 'leader' && canStrikeNow(state, botId, partner) && !syncBeatsBlocker(state, botId, atk, partner)
+      ? null
+      : partner;
   const syncPow = syncSlot
     ? getEffectivePower(state, botId, syncSlot) + (me.board[syncSlot]?.defId === 'krov-archer' ? 1 : 0)
     : 0;

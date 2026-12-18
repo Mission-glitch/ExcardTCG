@@ -71,6 +71,7 @@ const FACTOR_ART_ASSETS: Partial<Record<Factor, string>> = {
   Cascade: '/assets/factors/cascade.png',
   Solace: '/assets/factors/solace.png',
   Requiem: '/assets/factors/requiem.png',
+  Entropy: '/assets/factors/entropy.png',
 };
 
 /**

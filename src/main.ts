@@ -56,6 +56,8 @@ import { applyAction, GameAction, HIDDEN_DEF_ID } from '../shared/actions';
 import { FACTOR_META, getCardDef, ILLUSIA_DECK, KROV_DECK } from '../shared/cards';
 import {
   canActivateExcard,
+  backAttackBonus,
+  backRowCanAttack,
   canAttackWith,
   canDiscardForSoulNow,
   canMulligan,
@@ -79,6 +81,7 @@ import {
   previewSoulGain,
   isUnitCard,
   opponentOf,
+  SILAS_EXCARD_ATTACKS,
   shuffle,
 } from '../shared/engine';
 import { setSoundscapeMood } from './soundscape';
@@ -742,6 +745,21 @@ function renderWithVfx(prev: GameState): void {
           spawnBurstAt(soulSel, '#46c8ff', 12, 1.4);
         }
         spawnFloatingTextAt(soulSel, `+${soulDiff} Soul`, '#46c8ff', uiIcon('soul', 14));
+      }
+
+      // Entropy: cards eaten from the deck, and sealed damage cards
+      const exiled = pNext.exile.length - pPrev.exile.length;
+      if (exiled > 0 && !castSpell) {
+        pulseZone(`[data-exile-zone="${pid}"]`, '#f5b301');
+        spawnBurstAt(`[data-deck-zone="${pid}"]`, '#f5b301', 14, 1.5);
+        spawnFloatingTextAt(`[data-exile-zone="${pid}"]`, `Exile +${exiled}`, '#ffcb3d', uiIcon('exile', 14));
+      }
+      if (prev.pendingChoice?.type === 'choose_option' || next.log[0]?.includes('ผนึก "')) {
+        const open = new Set(pPrev.damage.filter((c) => !c.faceDown).map((c) => c.uid));
+        if (pNext.damage.some((c) => c.faceDown && open.has(c.uid))) {
+          spawnBurstAt(`[data-dmg-zone="${pid}"]`, '#f5b301', 14, 1.6);
+          spawnFloatingTextAt(`[data-dmg-zone="${pid}"]`, 'ผนึก!', '#ffcb3d', uiIcon('soul', 14));
+        }
       }
 
       // 5. Damage check & Triggers (shown via Dear Days Cut-In Queue below + zone burst)
@@ -2034,6 +2052,16 @@ function renderActionBanner(): string {
         </div>
       `;
     }
+    if (ch.type === 'choose_option') {
+      return `
+        <div class="action-banner action-banner-visual">
+          <div class="action-banner-title">${uiIcon('spark', 15)} ${escapeHtml(ch.prompt)}</div>
+          <div class="action-banner-btns">
+            ${ch.options.map((o) => `<button class="btn btn-gold" data-action="choice-option" data-option="${o.id}">${escapeHtml(o.label)}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    }
     if (ch.type === 'choose_trigger_discard') {
       const actorP = state.players[ch.actor];
       const trigCard = findCardByUid(actorP, ch.cardUid);
@@ -2165,7 +2193,9 @@ function renderActionBanner(): string {
   if (selectedAttacker !== null) {
     const syncSlot = getValidSyncSlot(state, state.activePlayer, selectedAttacker);
     const willSync = selectedAttackForceSync ?? autoSync;
-    const atkPow = getEffectivePower(state, state.activePlayer, selectedAttacker);
+    const atkPow =
+      getEffectivePower(state, state.activePlayer, selectedAttacker) +
+      backAttackBonus(state.players[state.activePlayer], selectedAttacker);
     if (syncSlot !== null) {
       const syncInst = state.players[state.activePlayer].board[syncSlot];
       const syncBonus = syncInst?.defId === 'krov-archer' ? 1 : 0;
@@ -2838,7 +2868,11 @@ function render(): void {
           ? bottomP.leader.excarded
             ? `${uiIcon('moon', 14)} [ฝันที่เป็นจริง] ใช้ ${bottomP.soulPool} Soul`
             : `${uiIcon('moon', 14)} [ฝันค้างคืน] ทำงานตอนจบเทิร์น`
-          : `${uiIcon('shield', 14)} [เรียกพล] SB(1)`;
+          : bottomP.leader.defId === 'leader-silas'
+            ? bottomP.leader.excarded
+              ? `${uiIcon('spark', 14)} [แปรผัน] ${Math.min(2, bottomP.backHitsThisTurn ?? 0)}/2`
+              : `${uiIcon('swords', 14)} โจมตี ${Math.min(SILAS_EXCARD_ATTACKS, bottomP.attacksThisTurn ?? 0)}/${SILAS_EXCARD_ATTACKS} → Excard`
+            : `${uiIcon('shield', 14)} [เรียกพล] SB(1)`;
   const veraDevourBtn =
     bottomP.leader.defId === 'leader-vera'
       ? `<button class="btn btn-danger" data-action="leader-devour" ${canUseVeraDevour(state, viewingSide) ? '' : 'disabled'}>
@@ -3544,6 +3578,11 @@ document.addEventListener('click', (e) => {
       if (isPhaseTransitionLocked()) return;
       selectedAttacker = selectedAttacker === slot ? null : slot;
       selectedAttackForceSync = null;
+      if (selectedAttacker !== null && backRowCanAttack(state.players[state.activePlayer])) {
+        // Silas: a partner that could still attack on its own must not be spent on Synchronize by accident
+        const partner = getValidSyncSlot(state, state.activePlayer, selectedAttacker);
+        if (partner && canAttackWith(state, state.activePlayer, partner)) selectedAttackForceSync = false;
+      }
       render();
       return;
     case 'set-attack-sync':
@@ -3623,6 +3662,9 @@ document.addEventListener('click', (e) => {
       return;
     case 'choice-no':
       dispatchAction({ type: 'answer', answer: { yes: false } }, state.pendingChoice?.actor ?? viewingSide);
+      return;
+    case 'choice-option':
+      dispatchAction({ type: 'answer', answer: { option: target.dataset.option } }, state.pendingChoice?.actor ?? viewingSide);
       return;
     case 'trigger-soul':
       dispatchAction({ type: 'answer', answer: { drawInstead: false } }, state.pendingChoice?.actor ?? viewingSide);

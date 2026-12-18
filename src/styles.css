@@ -6163,3 +6163,11 @@ body {
     font-size: 8px;
   }
 }
+
+/* Leader pictures whose face is not near 20% from the top, for the wide crops */
+img[src$='/leader-silas.jpg'] {
+  object-position: center 4% !important;
+}
+img[src$='/leader-silas-ex.jpg'] {
+  object-position: center 52% !important;
+}

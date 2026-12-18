@@ -36,6 +36,7 @@ export type PendingAnswer = {
   yes?: boolean;
   putOnTop?: boolean;
   drawInstead?: boolean;
+  option?: string;
 };
 
 export type GameAction =
@@ -123,6 +124,10 @@ export function parseAction(raw: unknown): GameAction | null {
       if (ans.cardUid !== undefined) {
         if (!isStr(ans.cardUid)) return null;
         out.cardUid = ans.cardUid;
+      }
+      if (ans.option !== undefined) {
+        if (!isStr(ans.option)) return null;
+        out.option = ans.option;
       }
       for (const k of ['yes', 'putOnTop', 'drawInstead'] as const) {
         if (ans[k] !== undefined) {
@@ -273,7 +278,8 @@ export function redactStateFor(state: GameState, viewer: PlayerId): GameState {
   const ch = copy.pendingChoice;
   if (ch && ch.type === 'choose_revealed_order' && ch.actor !== viewer) {
     ch.card = hideCard(ch.card);
-    ch.prompt = 'คู่แข่งกำลังดูการ์ดหัวกองของตัวเอง';
+    ch.prompt =
+      ch.deckOwner === viewer ? 'คู่แข่งกำลังดูการ์ดหัวกองของคุณ' : 'คู่แข่งกำลังดูการ์ดหัวกองของตัวเอง';
   }
   return copy;
 }

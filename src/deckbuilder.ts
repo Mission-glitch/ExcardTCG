@@ -321,7 +321,7 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
           <div class="db-fchips">
             ${chip('db-filter-factor', 'val', 'leader', `ตาม Leader (${leaderFactors.join('/')})`, db.filter.factor === 'leader')}
             ${chip('db-filter-factor', 'val', 'all', 'ทั้งหมด', db.filter.factor === 'all')}
-            ${(['Hex', 'Lore', 'Resonance', 'Aegis', 'Requiem', 'Havoc', 'Solace', 'None'] as Factor[])
+            ${(['Hex', 'Lore', 'Resonance', 'Aegis', 'Requiem', 'Havoc', 'Solace', 'Cascade', 'Entropy', 'None'] as Factor[])
               .map((fac) => chip('db-filter-factor', 'val', fac, fac === 'None' ? 'กลาง' : fac, db.filter.factor === fac))
               .join('')}
           </div>

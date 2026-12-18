@@ -54,6 +54,38 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     description:
       'ความสามารถนี้ทำงานเฉพาะเมื่อ Leader ของเราคือ Alice (Leader อื่นลงยูนิตได้แต่ไม่มีความสามารถ ส่วนเวทและ Domain ใช้ไม่ได้)',
   },
+  corrode: {
+    id: 'corrode',
+    label: 'กัดกร่อน(n)',
+    accent: '#f5b301',
+    description: 'นำการ์ดหัวกองของศัตรู n ใบไปโซน Exile (ไม่ลงสุสาน จึงนำกลับมาใช้จากสุสานไม่ได้)',
+  },
+  taint: {
+    id: 'taint',
+    label: 'ปนเปื้อน(n)',
+    accent: '#a3c62f',
+    description:
+      'สับการ์ด "ยาพิษ" n ใบเข้าเด็คศัตรู · จั่วเจอ = Exile และเสียการจั่วครั้งนั้น · เปิดเจอในดาเมจเช็ค = ดาเมจเช็คเพิ่มอีก 1 ครั้ง',
+  },
+  drain: {
+    id: 'drain',
+    label: 'รีดพลัง',
+    accent: '#e0a458',
+    description: 'ในเทิร์นถัดไปของศัตรู Soul ที่ได้รับครั้งแรกน้อยลง 1',
+  },
+  seal: {
+    id: 'seal',
+    label: 'ผนึก(n)',
+    accent: '#c9a227',
+    description: 'คว่ำการ์ดหงายที่ให้ Soul สูงสุดในโซนดาเมจศัตรู n ใบ ใบที่ถูกคว่ำใช้จ่าย Soulbreak ไม่ได้',
+  },
+  shadowStrike: {
+    id: 'shadowStrike',
+    label: '[เงาจู่โจม]',
+    accent: '#0ea5e9',
+    description:
+      'ความสามารถของ Silas: ยูนิตแถวหลังโจมตีเองได้ ตัวที่เพิ่งลงสนามต้องรอเทิร์นหน้า และใช้ Synchronize ร่วมไม่ได้ (ตัวที่นอน Synchronize ไปแล้วก็โจมตีไม่ได้)',
+  },
   counter: {
     id: 'counter',
     label: 'สวนกลับ',
@@ -133,6 +165,11 @@ const KEYWORD_RULES: KeywordRule[] = [
   { pattern: /\bDomain\b/gi, id: 'domain' },
   { pattern: /\[กลืนกิน\]/g, id: 'devour' },
   { pattern: /\[ปลุกซาก\]/g, id: 'revive' },
+  { pattern: /กัดกร่อน\(\d+\)/g, id: 'corrode' },
+  { pattern: /ปนเปื้อน\(\d+\)/g, id: 'taint' },
+  { pattern: /รีดพลัง/g, id: 'drain' },
+  { pattern: /ผนึก\(\d+\)/g, id: 'seal' },
+  { pattern: /\[เงาจู่โจม\]/g, id: 'shadowStrike' },
   { pattern: /สวนกลับ/g, id: 'counter' },
   { pattern: /รับแทน/g, id: 'intercept' },
   { pattern: /\bPhenomenon\b/gi, id: 'trigger' },

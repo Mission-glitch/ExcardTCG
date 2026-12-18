@@ -8,6 +8,7 @@ export type Factor =
   | 'Solace'
   | 'Requiem'
   | 'Lore'
+  | 'Entropy'
   | 'None';
 
 export type CardKind =
@@ -99,6 +100,9 @@ export interface CardInstance {
   baseHp?: number;
   /** The card leaves the board when this player's turn ends. */
   expiresAfterTurnOf?: PlayerId;
+  /** Turn number in which this card reached the board. Back-row attackers must wait one turn. */
+  enteredTurn?: number;
+  unblockableThisTurn?: boolean;
 }
 
 export interface LeaderState {
@@ -128,6 +132,11 @@ export interface PlayerState {
   exiledThisTurnUids: string[];
   towerSoulUsedThisTurn: boolean;
   soulGainedThisTurn?: boolean;
+  attacksThisTurn?: number;
+  /** Back-row hits on the enemy Leader this turn. */
+  backHitsThisTurn?: number;
+  /** รีดพลัง: the first Soul gain of this player's next turn is 1 smaller. */
+  soulDrained?: boolean;
   allCantInterceptThisTurn: boolean;
 }
 
@@ -142,13 +151,18 @@ export interface PendingCombat {
   bonusBp: number;
 }
 
+/** What Silas Ex may do each time his back row hits the enemy Leader. */
+export type SilasVariation = 'corrode' | 'poison' | 'seal';
+
 export type PendingChoice =
   | {
       type: 'choose_slot';
       actor: PlayerId;
       prompt: string;
       allowedSlots: SlotKey[];
-      purpose: 'play_card' | 'summon_token' | 'summon_liar' | 'revive_unit' | 'dream_night' | 'dream_come_true';
+      purpose: 'play_card' | 'summon_token' | 'summon_liar' | 'revive_unit' | 'dream_night' | 'dream_come_true' | 'move_unit';
+      /** The unit being moved when purpose is 'move_unit'. */
+      fromSlot?: SlotKey;
       cardUid?: string;
       remainingTokens?: number;
       tokenDefId?: string;
@@ -183,7 +197,10 @@ export type PendingChoice =
         | 'alice_queen_destroy'
         | 'alice_drink'
         | 'alice_wake'
-        | 'alice_slumber';
+        | 'alice_slumber'
+        | 'silas_backdoor'
+        | 'silas_vanish'
+        | 'silas_contract';
       canSkip?: boolean;
       extraSlot?: SlotKey;
       extraPower?: number;
@@ -200,6 +217,8 @@ export type PendingChoice =
       actor: PlayerId;
       prompt: string;
       card: CardInstance;
+      /** Whose deck the card is on; the actor's own when missing. */
+      deckOwner?: PlayerId;
       continueDamageChecks?: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
     }
   | {
@@ -211,6 +230,13 @@ export type PendingChoice =
       purpose: 'illusia_mirage' | 'illusia_sleeve' | 'liar_trigger';
       cardUid: string;
       continueDamageChecks?: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
+    }
+  | {
+      type: 'choose_option';
+      actor: PlayerId;
+      prompt: string;
+      options: Array<{ id: SilasVariation; label: string }>;
+      continueDamageChecks: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
     }
   | {
       type: 'choose_heal_damage';

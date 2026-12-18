@@ -1,4 +1,4 @@
-import { ALICE_DECK, CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from './cards';
+import { ALICE_DECK, CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK, SILAS_DECK, VERA_DECK } from './cards';
 import {
   ALL_SLOTS,
   BACK_SLOTS,
@@ -242,6 +242,98 @@ export function invokeDamage(state: GameState, player: PlayerId, count = 1): num
   return flipped;
 }
 
+// ===== SILAS / ENTROPY =====
+
+export const SILAS_EXCARD_ATTACKS = 3;
+const SILAS_HITS_PER_TURN = 2;
+
+/** Cascade: this player's back row may attack on its own. */
+export function backRowCanAttack(p: PlayerState): boolean {
+  return p.leader.defId === 'leader-silas';
+}
+
+/** Extra power a unit gets while it attacks from the back row. */
+export function backAttackBonus(p: PlayerState, slot: SlotKey | 'leader'): number {
+  if (slot === 'leader' || !isBackSlot(slot)) return 0;
+  const alleys = ALL_SLOTS.filter((s) => p.board[s]?.defId === 'silas-dark-alley').length;
+  return alleys + (p.board[slot]?.defId === 'silas-apprentice' ? 1 : 0);
+}
+
+/** กัดกร่อน(n): the top cards of the victim's deck go to Exile. Emptying a deck this way does not end the game by itself. */
+function corrode(state: GameState, victim: PlayerId, count: number, source: string): void {
+  const v = state.players[victim];
+  const cards = v.deck.splice(0, count);
+  v.exile.push(...cards);
+  if (cards.length > 0) {
+    addLog(
+      state,
+      `[${source}] กัดกร่อน(${count}) → Exile หัวกองของ ${v.name}: ${cards.map((c) => getCardDef(c.defId).name).join(', ')}`
+    );
+  }
+}
+
+/** ปนเปื้อน(1): shuffles one poison card into the victim's deck. */
+function plantPoison(state: GameState, victim: PlayerId, source: string): void {
+  const v = state.players[victim];
+  const at = Math.floor(Math.random() * (v.deck.length + 1));
+  v.deck.splice(at, 0, makeInstance(state, 'token-poison', victim));
+  addLog(state, `[${source}] ปนเปื้อน → สับ "ยาพิษ" 1 ใบเข้าเด็คของ ${v.name}`);
+}
+
+/** ผนึก(1): turns the best face-up damage card face-down. */
+function sealDamage(state: GameState, victim: PlayerId, source: string): void {
+  const v = state.players[victim];
+  const worth = (c: CardInstance) => {
+    const d = getCardDef(c.defId);
+    return d.triggerType === 'Haunted' ? 6 : d.soul;
+  };
+  const best = v.damage.filter((c) => !c.faceDown).sort((a, b) => worth(b) - worth(a))[0];
+  if (!best) {
+    addLog(state, `[${source}] ไม่มีการ์ดหงายในโซนดาเมจศัตรูให้ผนึก`);
+    return;
+  }
+  best.faceDown = true;
+  addLog(state, `[${source}] ผนึก "${getCardDef(best.defId).name}" ในโซนดาเมจของ ${v.name}!`);
+}
+
+/** Runs when an attack gets through to a Leader, before the damage checks. May open a choice. */
+function onLeaderHit(state: GameState, bp: number): void {
+  const c = state.combat!;
+  const me = state.players[c.attackerOwner];
+  const victim = c.targetOwner;
+  const attackerId = c.attackerSlot === 'leader' ? undefined : me.board[c.attackerSlot]?.defId;
+  if (attackerId === 'silas-debt-collector') {
+    state.players[victim].soulDrained = true;
+    addLog(state, `[นักทวงหนี้] รีดพลัง → ${state.players[victim].name} ได้ Soul ครั้งแรกในเทิร์นหน้าน้อยลง 1`);
+  }
+  if (c.attackerSlot !== 'leader' && isBackSlot(c.attackerSlot)) {
+    if (attackerId === 'silas-twin-blades') {
+      drawCards(state, c.attackerOwner, 1);
+      addLog(state, `[มีดคู่ในตรอก] แทงจากเงามืด → จั่ว 1 ใบ`);
+    }
+    me.backHitsThisTurn = (me.backHitsThisTurn ?? 0) + 1;
+    if (me.leader.defId === 'leader-silas' && state.winner === null) {
+      if (me.leader.excarded && me.backHitsThisTurn <= SILAS_HITS_PER_TURN) {
+        const canSeal = getFaceUpDamageCount(state.players[victim]) > 0;
+        state.pendingChoice = {
+          type: 'choose_option',
+          actor: c.attackerOwner,
+          prompt: `[แปรผัน] เลือก 1 อย่าง (ครั้งที่ ${me.backHitsThisTurn}/${SILAS_HITS_PER_TURN} ของเทิร์นนี้)`,
+          options: [
+            { id: 'corrode', label: 'กัดกร่อน(2): Exile หัวกอง 2 ใบ' },
+            { id: 'poison', label: 'ปนเปื้อน(1): สับยาพิษเข้าเด็ค' },
+            ...(canSeal ? [{ id: 'seal' as const, label: 'ผนึก(1): คว่ำการ์ดดาเมจ 1 ใบ' }] : []),
+          ],
+          continueDamageChecks: { targetOwner: victim, remaining: bp },
+        };
+        return;
+      }
+      if (!me.leader.excarded && me.backHitsThisTurn === 1) corrode(state, victim, 2, 'Silas');
+    }
+  }
+  performDamageChecks(state, victim, bp);
+}
+
 export function isSpellCard(defId: string): boolean {
   const k = getCardDef(defId).kind;
   return k === 'spell' || k === 'quick';
@@ -389,7 +481,7 @@ export function canPlayCardNow(state: GameState, player: PlayerId, inst: CardIns
   if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
   const p = state.players[player];
   const def = getCardDef(inst.defId);
-  if (def.kind === 'trigger') return false;
+  if (def.kind === 'trigger' || def.id === 'token-poison') return false;
   // A unit may still be called as a plain body, but a spell or Domain would do nothing at all
   if (def.kind !== 'unit' && !leaderKeywordMet(p, def.id)) return false;
 
@@ -485,13 +577,15 @@ export function canAttackWith(state: GameState, player: PlayerId, slot: SlotKey 
   if (slot === 'leader') {
     return p.leader.defId === 'leader-vera' && getEffectivePower(state, player, 'leader') > 0;
   }
-  if (!isFrontSlot(slot)) return false;
   const inst = p.board[slot];
-  return isUnitCard(inst) && !inst!.rested;
+  if (!isUnitCard(inst) || inst!.rested) return false;
+  if (isFrontSlot(slot)) return true;
+  return backRowCanAttack(p) && (inst!.enteredTurn !== state.turn || inst!.defId === 'silas-apprentice');
 }
 
 export function getValidSyncSlot(state: GameState, player: PlayerId, attackerSlot: SlotKey | 'leader'): BackSlotKey | null {
   const p = state.players[player];
+  if (attackerSlot !== 'leader' && isBackSlot(attackerSlot)) return null; // back-row attacks are always solo
   const backSlot: BackSlotKey =
     attackerSlot === 'leader' ? 'back1' : getBackSlotForFront(attackerSlot as FrontSlotKey);
   const backInst = p.board[backSlot];
@@ -568,6 +662,11 @@ function drawCards(state: GameState, player: PlayerId, count: number): CardInsta
   for (let i = 0; i < count; i++) {
     if (checkDeckOut(state, player)) break;
     const card = p.deck.shift()!;
+    if (card.defId === 'token-poison') {
+      p.exile.push(card);
+      addLog(state, `[ยาพิษ] ${p.name} จั่วเจอยาพิษ → Exile และเสียการจั่วครั้งนี้`);
+      continue;
+    }
     p.hand.push(card);
     drawn.push(card);
   }
@@ -591,6 +690,8 @@ function sendToGraveyard(state: GameState, owner: PlayerId, inst: CardInstance):
   inst.cantInterceptThisTurn = false;
   inst.interceptsUsedThisTurn = 0;
   inst.isLiarUnit = false;
+  inst.enteredTurn = undefined;
+  inst.unblockableThisTurn = false;
   state.players[owner].graveyard.push(inst);
 }
 
@@ -622,17 +723,19 @@ export function previewSoulGain(state: GameState, player: PlayerId, amount: numb
   const p = state.players[player];
   let gain = amount;
   if (p.leader.defId === 'leader-alice') gain += 1;
+  if (p.soulDrained && state.activePlayer === player) gain -= 1;
   if (!p.soulGainedThisTurn && leaderKeywordMet(p, 'alice-hatter')) {
     gain += ALL_SLOTS.filter((s) => p.board[s]?.defId === 'alice-hatter').length;
   }
-  return gain;
+  return Math.max(0, gain);
 }
 
 /** Every Soul gain goes through here so bonuses apply to all sources. */
 function gainSoul(state: GameState, player: PlayerId, amount: number): number {
   const gain = previewSoulGain(state, player, amount);
-  if (gain <= 0) return 0;
   const p = state.players[player];
+  if (amount > 0 && state.activePlayer === player) p.soulDrained = false;
+  if (gain <= 0) return 0;
   p.soulPool += gain;
   p.soulGainedThisTurn = true;
   return gain;
@@ -673,6 +776,9 @@ export function canActivateExcard(state: GameState, player: PlayerId): boolean {
   }
   if (p.leader.defId === 'leader-vera') {
     return getEffectivePower(state, player, 'leader') >= 10;
+  }
+  if (p.leader.defId === 'leader-silas') {
+    return state.activePlayer === player && (p.attacksThisTurn ?? 0) >= SILAS_EXCARD_ATTACKS;
   }
   if (p.leader.defId === 'leader-alice') {
     return state.activePlayer === player && state.strongDeathLastTurn === true;
@@ -925,6 +1031,7 @@ function summonDreamToken(
     addLog(state, `${p.name} Call ทับ "${getCardDef(replaced.defId).name}" (ลงสุสานทันที)`);
   }
   const token = makeInstance(state, defId, player);
+  token.enteredTurn = state.turn;
   token.basePower = size;
   token.baseHp = size;
   token.expiresAfterTurnOf = opponentOf(player);
@@ -1050,6 +1157,7 @@ function reviveCardIntoSlot(state: GameState, player: PlayerId, cardUid: string,
   const [inst] = p.graveyard.splice(idx, 1);
   inst.rested = false;
   inst.damageTaken = 0;
+  inst.enteredTurn = state.turn;
   p.board[slot] = inst;
   const def = getCardDef(inst.defId);
   addLog(state, `${p.name} ปลุก "${def.name}" จากสุสานลงช่อง ${slot}!`);
@@ -1087,6 +1195,7 @@ function summonTokenInSlot(
 ): void {
   const p = state.players[player];
   const token = makeInstance(state, tokenDefId, player);
+  token.enteredTurn = state.turn;
   p.board[slot] = token;
   addLog(state, `${p.name} สร้างโทเคน "${getCardDef(tokenDefId).name}" ลงช่อง ${slot}`);
 }
@@ -1150,6 +1259,7 @@ function playCardIntoSlot(state: GameState, player: PlayerId, handUid: string, s
 
   p.soulPool -= cost;
   p.hand.splice(idx, 1);
+  inst.enteredTurn = state.turn;
   p.board[slot] = inst;
   addLog(state, `${p.name} ลง "${def.name}" (จ่าย ${cost} Soul) ที่ช่อง ${slot}`);
 
@@ -1279,6 +1389,31 @@ function triggerOnUnitEnter(state: GameState, player: PlayerId, slot: SlotKey, f
         effectKey: 'alice_queen_sacrifice',
         canSkip: true,
       };
+    }
+  } else if (def.id === 'silas-raven') {
+    const top = state.players[opp].deck[0];
+    if (top) {
+      state.pendingChoice = {
+        type: 'choose_revealed_order',
+        actor: player,
+        prompt: `[อีกาสอดแนม] การ์ดหัวกองศัตรูคือ "${getCardDef(top.defId).name}" — วางไว้ที่เดิมหรือใต้กอง?`,
+        card: top,
+        deckOwner: opp,
+      };
+    }
+  } else if (def.id === 'silas-poisoner') {
+    plantPoison(state, opp, 'นักปรุงพิษ');
+  } else if (def.id === 'silas-soul-sealer') {
+    sealDamage(state, opp, 'ผู้ผนึกวิญญาณ');
+  } else if (def.id === 'silas-nameless') {
+    corrode(state, opp, 3, 'เจ้าแห่งคมมีดไร้นาม');
+    if (state.players[opp].exile.length >= 8 && oppUnits.length > 0) {
+      const victim = oppUnits.reduce((a, b) =>
+        getEffectivePower(state, opp, b) > getEffectivePower(state, opp, a) ? b : a
+      );
+      const victimName = getCardDef(state.players[opp].board[victim]!.defId).name;
+      destroyBoardCard(state, opp, victim);
+      addLog(state, `[เจ้าแห่งคมมีดไร้นาม] ทำลาย "${victimName}" ลงสุสาน!`);
     }
   } else if (def.id === 'vera-calamity-fiend') {
     if (isFalsion(p)) {
@@ -1435,7 +1570,7 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
       addLog(state, `[ตื่นจากฝัน] ไม่มียูนิตฝั่งเราให้ปลุก`);
     }
   } else if (def.id === 'alice-rabbit-hole') {
-    const opened = millCards(state, player, 3);
+    const opened = millCards(state, player, 3).filter((c) => !getCardDef(c.defId).isTokenSpell);
     addLog(state, `[โพรงกระต่าย] เปิดหัวกอง: ${opened.map((c) => getCardDef(c.defId).name).join(', ')}`);
     if (opened.length > 0 && state.winner === null) {
       state.pendingChoice = {
@@ -1458,6 +1593,56 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
       };
     } else {
       addLog(state, `[นิทรานิรันดร์] ไม่มียูนิตศัตรูที่มีเลือด ${p.soulPool} หรือน้อยกว่า`);
+    }
+  } else if (def.id === 'silas-acid') {
+    corrode(state, opp, 3, 'น้ำกรดกัดตำรา');
+    drawCards(state, player, 1);
+  } else if (def.id === 'silas-backdoor') {
+    const back = myUnits.filter((t) => isBackSlot(t.slot));
+    if (back.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[ลอบเข้าข้างหลัง] เลือกยูนิตแถวหลังของเรา 1 ตัว การโจมตีในเทิร์นนี้รับแทนไม่ได้',
+        targets: back,
+        effectKey: 'silas_backdoor',
+      };
+    } else {
+      addLog(state, `[ลอบเข้าข้างหลัง] ไม่มียูนิตแถวหลังของเรา`);
+    }
+  } else if (def.id === 'silas-vanish') {
+    const c = state.combat;
+    if (c && c.attackerOwner === opp) {
+      c.tempAttackPowerMod -= 2;
+      addLog(state, `[หายตัวในเงา] ผู้โจมตีพลัง -2!`);
+    }
+    // A unit in the middle of its own attack cannot slip away
+    const movable = myUnits.filter(
+      (t) => !(c && c.attackerOwner === player && (c.attackerSlot === t.slot || c.syncSlot === t.slot))
+    );
+    if (movable.length > 0 && getEmptySlots(p).length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[หายตัวในเงา] เลือกยูนิตของเรา 1 ตัวที่จะย้ายไปช่องว่าง (ข้ามได้)',
+        targets: movable,
+        effectKey: 'silas_vanish',
+        canSkip: true,
+      };
+    }
+  } else if (def.id === 'silas-contract') {
+    const limit = state.players[opp].exile.length >= 6 ? 5 : 3;
+    const eligible = oppUnits.filter((t) => getCurrentHp(state, t.owner, t.slot) <= limit);
+    if (eligible.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: `[สัญญาฆ่า] เลือกทำลายยูนิตศัตรู 1 ตัวที่เลือด ${limit} หรือน้อยกว่า`,
+        targets: eligible,
+        effectKey: 'silas_contract',
+      };
+    } else {
+      addLog(state, `[สัญญาฆ่า] ไม่มียูนิตศัตรูที่เลือด ${limit} หรือน้อยกว่า`);
     }
   } else if (def.id === 'vera-price-of-power') {
     addLog(state, `[ราคาแห่งพลัง] ดาเมจเช็คตัวเอง 1 ครั้ง แล้วจั่วการ์ด 2 ใบ!`);
@@ -1599,6 +1784,8 @@ export function declareAttack(
     }
   }
 
+  p.attacksThisTurn = (p.attacksThisTurn ?? 0) + 1;
+
   let bonusBp = 0;
   const attackerName =
     attackerSlot === 'leader'
@@ -1623,9 +1810,25 @@ export function declareAttack(
     targetOwner: opp,
     targetSlot,
     unblockableSlots: [],
-    tempAttackPowerMod: 0,
+    tempAttackPowerMod: backAttackBonus(p, attackerSlot),
     bonusBp,
   };
+  const attacker = attackerSlot === 'leader' ? null : p.board[attackerSlot];
+  if (attacker && attackerSlot !== 'leader') {
+    if (isBackSlot(attackerSlot)) {
+      if (attacker.defId === 'silas-executioner') state.combat.bonusBp += 1;
+      if (attacker.defId === 'silas-shadow-archer') {
+        state.combat.unblockableSlots.push(getFrontSlotForBack(attackerSlot));
+      }
+    } else if (attacker.defId === 'silas-pathfinder') {
+      const behind = p.board[getBackSlotForFront(attackerSlot as FrontSlotKey)];
+      if (isUnitCard(behind)) {
+        behind!.tempPowerMod += 2;
+        addLog(state, `[ผู้เปิดทาง] ${getCardDef(behind!.defId).name} พลัง +2 จนจบเทิร์น`);
+      }
+    }
+    if (attacker.unblockableThisTurn) state.combat.unblockableSlots.push(...FRONT_SLOTS);
+  }
 
   const targetName =
     targetSlot === 'leader'
@@ -1752,7 +1955,7 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
       `🔥 ${intDef.name} ตาย และพลังตีเกิน (${power} > ${intHp}) — ทะลุเข้า Leader! เกิดดาเมจเช็ค ${bp} ครั้ง!`
     );
     applyCounterStrike();
-    performDamageChecks(state, c.targetOwner, bp);
+    onLeaderHit(state, bp);
     return;
   }
 
@@ -1761,13 +1964,14 @@ export function resolveCombat(state: GameState, interceptSlot: FrontSlotKey | nu
 
   if (c.targetSlot === 'leader') {
     addLog(state, `💥 โจมตีเข้า Leader ${defender.name}! เกิดดาเมจเช็ค ${bp} ครั้ง`);
-    performDamageChecks(state, c.targetOwner, bp);
+    onLeaderHit(state, bp);
     return;
   }
 
   // Target is a board unit or domain
   const targetInst = defender.board[c.targetSlot];
   if (!targetInst) {
+    addLog(state, `💨 เป้าหมายหายไปแล้ว การโจมตีพลาด!`);
     finishCombat(state);
     return;
   }
@@ -1868,7 +2072,11 @@ function performDamageChecks(
     return;
   }
 
-  const nextRem = remaining - 1;
+  let nextRem = remaining - 1;
+  if (def.id === 'token-poison') {
+    nextRem += 1;
+    addLog(state, `[ยาพิษ] พิษกำเริบ → ดาเมจเช็คเพิ่มอีก 1 ครั้ง!`);
+  }
   const cont = { targetOwner, remaining: nextRem, afterDrawCount };
 
   if (def.kind === 'trigger') {
@@ -1949,6 +2157,7 @@ export function resolvePendingChoice(
     yes?: boolean;
     putOnTop?: boolean;
     drawInstead?: boolean;
+    option?: string;
   }
 ): void {
   const ch = state.pendingChoice;
@@ -1957,6 +2166,20 @@ export function resolvePendingChoice(
 
   if (ch.type === 'choose_trigger_discard') {
     completeDiscardForSoul(state, ch.actor, ch.cardUid, !!answer.drawInstead);
+    return;
+  }
+
+  if (ch.type === 'choose_option') {
+    const picked = ch.options.find((o) => o.id === answer.option);
+    if (!picked) {
+      state.pendingChoice = ch;
+      return;
+    }
+    const { targetOwner, remaining } = ch.continueDamageChecks;
+    if (picked.id === 'corrode') corrode(state, targetOwner, 2, 'แปรผัน');
+    else if (picked.id === 'poison') plantPoison(state, targetOwner, 'แปรผัน');
+    else sealDamage(state, targetOwner, 'แปรผัน');
+    performDamageChecks(state, targetOwner, remaining);
     return;
   }
 
@@ -1974,6 +2197,14 @@ export function resolvePendingChoice(
       const rem = (ch.remainingTokens ?? 1) - 1;
       if (rem > 0) {
         promptSummonTokens(state, ch.actor, rem, ch.tokenDefId);
+      }
+    } else if (ch.purpose === 'move_unit' && ch.fromSlot) {
+      const board = state.players[ch.actor].board;
+      const moved = board[ch.fromSlot];
+      if (moved && board[answer.slot] === null) {
+        board[answer.slot] = moved;
+        board[ch.fromSlot] = null;
+        addLog(state, `[หายตัวในเงา] ${getCardDef(moved.defId).name} ย้ายไปช่อง ${answer.slot}`);
       }
     } else if (ch.purpose === 'dream_night') {
       summonDreamToken(state, ch.actor, answer.slot, 'token-dream-doll');
@@ -2313,6 +2544,25 @@ export function resolvePendingChoice(
         destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
         addLog(state, `[นิทรานิรันดร์] "${tName}" หลับไปตลอดกาล!`);
         break;
+      case 'silas_backdoor':
+        targetInst.unblockableThisTurn = true;
+        addLog(state, `[ลอบเข้าข้างหลัง] การโจมตีของ ${tName} รับแทนไม่ได้ในเทิร์นนี้!`);
+        break;
+      case 'silas_vanish':
+        state.pendingChoice = {
+          type: 'choose_slot',
+          actor: ch.actor,
+          prompt: `[หายตัวในเงา] เลือกช่องว่างที่จะย้าย "${tName}" ไป`,
+          allowedSlots: getEmptySlots(state.players[ch.actor]),
+          purpose: 'move_unit',
+          fromSlot: answer.targetSlot,
+          canSkip: true,
+        };
+        break;
+      case 'silas_contract':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[สัญญาฆ่า] ทำลาย "${tName}" ลงสุสาน!`);
+        break;
       case 'vera_rend_target':
         destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
         addLog(state, `[ฉีกกระชาก] ทำลาย "${tName}" ลงสุสาน!`);
@@ -2341,8 +2591,12 @@ export function resolvePendingChoice(
   }
 
   if (ch.type === 'choose_revealed_order') {
-    const p = state.players[ch.actor];
-    if (p.deck.length > 0 && !answer.putOnTop) {
+    const p = state.players[ch.deckOwner ?? ch.actor];
+    if (ch.deckOwner !== undefined) {
+      // The owner must not learn which card it was
+      if (p.deck.length > 0 && !answer.putOnTop) p.deck.push(p.deck.shift()!);
+      addLog(state, `[อีกาสอดแนม] วางการ์ดหัวกองของ ${p.name} ไว้${answer.putOnTop ? 'ที่เดิม' : 'ใต้กอง'}`);
+    } else if (p.deck.length > 0 && !answer.putOnTop) {
       const top = p.deck.shift()!;
       p.deck.push(top);
       addLog(state, `วาง "${getCardDef(top.defId).name}" ไว้ใต้กอง`);
@@ -2525,6 +2779,9 @@ function endTurn(state: GameState): void {
     pl.towerSoulUsedThisTurn = false;
     pl.soulGainedThisTurn = false;
     pl.allCantInterceptThisTurn = false;
+    pl.attacksThisTurn = 0;
+    pl.backHitsThisTurn = 0;
+    if (pl.id === active) pl.soulDrained = false;
     pl.leader.tempPowerMod = 0;
     pl.leader.skill1UsedThisTurn = false;
     pl.leader.skill2UsedThisTurn = false;
@@ -2549,6 +2806,7 @@ function endTurn(state: GameState): void {
       inst.tempHpMod = 0;
       inst.tempBpMod = 0;
       inst.cantInterceptThisTurn = false;
+      inst.unblockableThisTurn = false;
       inst.interceptsUsedThisTurn = 0;
     }
 
@@ -2610,9 +2868,9 @@ function endTurn(state: GameState): void {
   );
 }
 
-export function getDeckCountSummary(): { illusia: number; krov: number; vera: number; alice: number } {
+export function getDeckCountSummary(): { illusia: number; krov: number; vera: number; alice: number; silas: number } {
   const sum = (r: DeckRecipe) => r.entries.reduce((acc, e) => acc + e.count, 0);
-  return { illusia: sum(ILLUSIA_DECK), krov: sum(KROV_DECK), vera: sum(VERA_DECK), alice: sum(ALICE_DECK) };
+  return { illusia: sum(ILLUSIA_DECK), krov: sum(KROV_DECK), vera: sum(VERA_DECK), alice: sum(ALICE_DECK), silas: sum(SILAS_DECK) };
 }
 
 export { CARD_DEFS };

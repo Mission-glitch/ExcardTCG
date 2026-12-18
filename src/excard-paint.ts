@@ -1,5 +1,5 @@
 // Shared canvas helpers for the Excard transformation scene and the Excard aura.
-export type ExcardStyle = 'illusion' | 'dawn' | 'abyss' | 'dream';
+export type ExcardStyle = 'illusion' | 'dawn' | 'abyss' | 'dream' | 'trick';
 
 export interface ExcardTheme {
   style: ExcardStyle;
@@ -15,6 +15,7 @@ const THEMES: Record<string, ExcardTheme> = {
   'leader-illusia': DEFAULT_THEME,
   'leader-krov': { style: 'dawn', deep: '#33180a', main: '#ffb02e', core: '#fff3c4' },
   'leader-vera': { style: 'abyss', deep: '#170206', main: '#ff2a3c', core: '#ffc2b8' },
+  'leader-silas': { style: 'trick', deep: '#120d04', main: '#f5b301', core: '#fff0b0' },
   'leader-alice': { style: 'dream', deep: '#141c4a', main: '#6fa8ff', core: '#fff0b8' },
 };
 
@@ -347,4 +348,129 @@ export function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, w
     clouds.set(shade, sprite);
   }
   ctx.drawImage(sprite, x - width / 2, y - width / 4, width, width / 2);
+}
+
+/** Tapered wisp of black smoke with a burning gold rim, following an ellipse. Angles in radians. */
+export function drawWisp(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  start: number,
+  length: number,
+  width: number,
+  theme: ExcardTheme
+): void {
+  const steps = 26;
+  const outer: Array<[number, number]> = [];
+  const inner: Array<[number, number]> = [];
+  for (let i = 0; i <= steps; i++) {
+    const k = i / steps;
+    const a = start + k * length;
+    const half = (width / 2) * Math.pow(Math.sin(k * Math.PI), 0.8) * (0.7 + 0.3 * Math.sin(k * 9 + start * 3));
+    const x = cx + Math.cos(a) * rx;
+    const y = cy + Math.sin(a) * ry;
+    outer.push([x + Math.cos(a) * half, y + Math.sin(a) * half]);
+    inner.push([x - Math.cos(a) * half, y - Math.sin(a) * half]);
+  }
+  ctx.beginPath();
+  outer.forEach(([x, y]) => ctx.lineTo(x, y));
+  inner.reverse().forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.closePath();
+  ctx.fillStyle = '#0a0806';
+  ctx.fill();
+  ctx.beginPath();
+  outer.forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.strokeStyle = `${theme.main}55`;
+  ctx.lineWidth = Math.max(2, width * 0.34);
+  ctx.stroke();
+  ctx.strokeStyle = theme.core;
+  ctx.lineWidth = Math.max(0.8, width * 0.08);
+  ctx.stroke();
+}
+
+/** Throwing dagger centred on the origin, point up. */
+export function drawDagger(ctx: CanvasRenderingContext2D, size: number, theme: ExcardTheme): void {
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = side < 0 ? theme.core : theme.main;
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.lineTo(side * size * 0.15, -size * 0.66);
+    ctx.lineTo(side * size * 0.11, size * 0.18);
+    ctx.lineTo(0, size * 0.18);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#17110a';
+  ctx.strokeStyle = theme.main;
+  ctx.lineWidth = Math.max(0.6, size * 0.04);
+  ctx.beginPath();
+  ctx.rect(-size * 0.32, size * 0.18, size * 0.64, size * 0.1);
+  ctx.rect(-size * 0.07, size * 0.28, size * 0.14, size * 0.48);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, size * 0.84, size * 0.11, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+}
+
+// Little gold signs like the ones in Silas Ex's art; each is a set of strokes on a -1..1 sheet
+const RUNES = [
+  [[-0.8, -0.6, -0.1, -1, 0.1, 0, 0.8, -0.5], [0.1, 0, -0.4, 1]],
+  [[0, -1, 0, 1], [-0.7, -0.4, 0, 0.1, 0.7, -0.4]],
+  [[-0.6, 1, -0.6, -0.6, 0.6, 0.6, 0.6, -1]],
+  [[-0.7, 0.8, 0, -0.9, 0.7, 0.8], [-0.4, 0.2, 0.9, 0.2]],
+  [[0.6, -0.9, -0.5, -0.2, 0.5, 0.3, -0.6, 1]],
+];
+
+/** Gold sign number n, centred on the origin. */
+export function drawRune(ctx: CanvasRenderingContext2D, size: number, n: number, color: string): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1, size * 0.16);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const stroke of RUNES[n % RUNES.length]) {
+    ctx.moveTo(stroke[0] * size, stroke[1] * size);
+    for (let i = 2; i < stroke.length; i += 2) ctx.lineTo(stroke[i] * size, stroke[i + 1] * size);
+  }
+  ctx.stroke();
+}
+
+/** The cracked die of Entropy, centred on the origin. apart pushes its faces outwards. */
+export function drawDie(ctx: CanvasRenderingContext2D, r: number, apart: number, theme: ExcardTheme): void {
+  const at = (i: number, d: number): [number, number] => [
+    Math.cos((i / 6) * TAU - Math.PI / 2) * d,
+    Math.sin((i / 6) * TAU - Math.PI / 2) * d,
+  ];
+  const tri = [0, 2, 4].map((i) => at(i, r * 0.56));
+  const hex = [0, 1, 2, 3, 4, 5].map((i) => at(i, r));
+  const faces = [
+    tri,
+    ...[0, 1, 2].flatMap((i) => {
+      const a = tri[i];
+      const b = tri[(i + 1) % 3];
+      const j = i * 2;
+      return [
+        [a, hex[j], hex[j + 1]],
+        [a, hex[j + 1], b],
+        [b, hex[j + 1], hex[(j + 2) % 6]],
+      ];
+    }),
+  ];
+  faces.forEach((f, i) => {
+    const mx = (f[0][0] + f[1][0] + f[2][0]) / 3;
+    const my = (f[0][1] + f[1][1] + f[2][1]) / 3;
+    const push = apart * (0.6 + 0.4 * Math.sin(i * 2.7));
+    ctx.save();
+    ctx.translate(mx * (1 + push), my * (1 + push));
+    ctx.rotate(push * Math.sin(i * 5.1) * 0.8);
+    ctx.scale(0.94, 0.94);
+    ctx.beginPath();
+    f.forEach(([x, y]) => ctx.lineTo(x - mx, y - my));
+    ctx.closePath();
+    ctx.fillStyle = i % 3 === 0 ? theme.core : i % 3 === 1 ? theme.main : '#9a6a12';
+    ctx.fill();
+    ctx.restore();
+  });
 }

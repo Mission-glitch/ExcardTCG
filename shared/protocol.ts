@@ -1,9 +1,9 @@
 // Messages exchanged between the browser and the online game server.
-import { ALICE_DECK, DeckRecipe, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from './cards';
+import { ALICE_DECK, DeckRecipe, ILLUSIA_DECK, KROV_DECK, SILAS_DECK, VERA_DECK } from './cards';
 import { GameAction } from './actions';
 import { GameState, PlayerId } from './types';
 
-export type DeckKey = 'illusia' | 'krov' | 'vera' | 'alice';
+export type DeckKey = 'illusia' | 'krov' | 'vera' | 'alice' | 'silas';
 
 export const STARTER_DECKS: Record<DeckKey, { recipe: DeckRecipe; short: string; factors: string; art?: string }> = {
   illusia: {
@@ -29,6 +29,12 @@ export const STARTER_DECKS: Record<DeckKey, { recipe: DeckRecipe; short: string;
     short: 'Alice',
     factors: 'Solace / Requiem',
     art: '/assets/cards/leader-alice.jpg',
+  },
+  silas: {
+    recipe: SILAS_DECK,
+    short: 'Silas',
+    factors: 'Cascade / Entropy',
+    art: '/assets/cards/leader-silas.jpg',
   },
 };
 

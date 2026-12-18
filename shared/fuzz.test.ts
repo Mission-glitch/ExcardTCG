@@ -21,7 +21,7 @@ import {
   useLeaderSkill,
   completeDiscardForSoul,
 } from './engine';
-import { ILLUSIA_DECK, KROV_DECK, getCardDef } from './cards';
+import { ALICE_DECK, DeckRecipe, ILLUSIA_DECK, KROV_DECK, SILAS_DECK, VERA_DECK, getCardDef } from './cards';
 import { ALL_SLOTS, GameState, PlayerId } from './types';
 
 function rng(seed: number) {
@@ -64,6 +64,9 @@ function answerPending(state: GameState, r: () => number): void {
       resolvePendingChoice(state, { cardUid: fu?.uid });
       break;
     }
+    case 'choose_option':
+      resolvePendingChoice(state, { option: ch.options[Math.floor(r() * ch.options.length)].id });
+      break;
     case 'choose_trigger_discard':
       resolvePendingChoice(state, { drawInstead: r() < 0.5 });
       break;
@@ -73,11 +76,8 @@ function answerPending(state: GameState, r: () => number): void {
 function checkInvariants(state: GameState): void {
   for (const p of state.players) {
     const total =
-      p.deck.length +
-      p.hand.filter((c) => !getCardDef(c.defId).isTokenSpell).length +
-      p.damage.length +
-      p.graveyard.length +
-      p.exile.length +
+      p.deck.filter((c) => !getCardDef(c.defId).isTokenSpell).length +
+      [...p.hand, ...p.damage, ...p.graveyard, ...p.exile].filter((c) => !getCardDef(c.defId).isTokenSpell).length +
       ALL_SLOTS.filter((s) => p.board[s] && getCardDef(p.board[s]!.defId).kind !== 'token').length;
     // Cards can only leave via token vanishing; nonnegative counts & no duplicates
     expect(total).toBeLessThanOrEqual(60);
@@ -95,9 +95,9 @@ function checkInvariants(state: GameState): void {
   }
 }
 
-function playRandomGame(seed: number): { winner: PlayerId | null; steps: number } {
+function playRandomGame(seed: number, deck0: DeckRecipe = ILLUSIA_DECK, deck1: DeckRecipe = KROV_DECK): { winner: PlayerId | null; steps: number } {
   const r = rng(seed);
-  const state = createGame(ILLUSIA_DECK, KROV_DECK, seed);
+  const state = createGame(deck0, deck1, seed);
   let steps = 0;
 
   while (state.winner === null && steps < 4000) {
@@ -169,5 +169,14 @@ describe('random-play fuzz', () => {
     }
     console.log(`finished=${finished} unfinished=${stuck}`);
     expect(finished).toBeGreaterThan(200);
+  }, 15000);
+
+  it('Silas survives random play against every deck', () => {
+    const foes = [ILLUSIA_DECK, KROV_DECK, VERA_DECK, ALICE_DECK, SILAS_DECK];
+    let finished = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      if (playRandomGame(seed, SILAS_DECK, foes[seed % foes.length]).winner !== null) finished++;
+    }
+    expect(finished).toBeGreaterThan(150);
   }, 15000);
 });

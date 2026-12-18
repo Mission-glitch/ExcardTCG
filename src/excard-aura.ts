@@ -4,9 +4,13 @@ import {
   drawBolt,
   drawCloud,
   drawCrescent,
+  drawDagger,
+  drawDie,
   drawEye,
+  drawRune,
   drawTentacle,
   drawTwinkle,
+  drawWisp,
   excardTheme,
   ExcardStyle,
   ExcardTheme,
@@ -84,6 +88,27 @@ function orbitShards(
     ctx.lineTo(-s * 0.15, s);
     ctx.lineTo(-s * 0.5, -s * 0.1);
     ctx.fill();
+    ctx.restore();
+  }
+}
+
+/** Four daggers circle the card point-first; half of each orbit passes in front. */
+function orbitDaggers(
+  ctx: CanvasRenderingContext2D,
+  t: number,
+  w: number,
+  h: number,
+  theme: ExcardTheme,
+  inFront: boolean
+): void {
+  for (let i = 0; i < 4; i++) {
+    const a = t * 0.9 + (i / 4) * TAU;
+    if (Math.sin(a) > 0 !== inFront) continue;
+    ctx.save();
+    ctx.translate(w / 2 + Math.cos(a) * (w / 2 + 22), h * 0.56 + Math.sin(a) * h * 0.44);
+    ctx.rotate(Math.atan2(Math.cos(a) * h * 0.44, -Math.sin(a) * (w / 2 + 22)) + Math.PI / 2);
+    ctx.globalAlpha = inFront ? 1 : 0.75;
+    drawDagger(ctx, 12 * (1 + Math.sin(a) * 0.2), theme);
     ctx.restore();
   }
 }
@@ -226,6 +251,23 @@ const BACK: Record<ExcardStyle, Painter> = {
       ctx.globalAlpha = 1;
     }
   },
+  trick(ctx, t, w, h, theme) {
+    glow(ctx, theme.main, w / 2, h / 2, w * 0.72, h * 1, 0.55 + 0.1 * Math.sin(t * 1.7));
+    // Black smoke with a gold rim coils around him in both directions
+    for (let i = 0; i < 7; i++) {
+      const dir = i % 2 ? -1 : 1;
+      const out = 6 + (i % 4) * 7 + Math.sin(t * 1.3 + i) * 4;
+      drawWisp(ctx, w / 2, h / 2, w / 2 + out, h / 2 + out, dir * t * (0.5 + rnd(i, 61) * 0.5) + i * 0.95, 1.5 + rnd(i, 62), 13, theme);
+    }
+    // The cracked die of Entropy breaks apart and closes again above him
+    ctx.save();
+    ctx.translate(w / 2, -16 + Math.sin(t * 1.1) * 2.5);
+    glow(ctx, theme.main, 0, 0, 34, 34, 0.7);
+    ctx.rotate(Math.sin(t * 0.6) * 0.35);
+    drawDie(ctx, 18, 0.12 + 0.28 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.4), 3), theme);
+    ctx.restore();
+    orbitDaggers(ctx, t, w, h, theme, false);
+  },
 };
 
 const FRONT: Record<ExcardStyle, Painter> = {
@@ -287,6 +329,26 @@ const FRONT: Record<ExcardStyle, Painter> = {
       drawTentacle(ctx, side < 0 ? -10 : w + 10, h + 12, angle, 44, 12, t * 1.6 + side, side * -1.1, LIMB, theme.main);
     }
     risingMotes(ctx, t, w, h, theme.main, 10, 23);
+  },
+  trick(ctx, t, w, h, theme) {
+    // Wisps lick over the lower corners only, so the art and the name stay clear
+    for (const side of [0, 1]) {
+      const base = side ? 0.12 : Math.PI - 0.95;
+      drawWisp(ctx, w / 2, h / 2, w / 2 + 3, h / 2 + 5, base + Math.sin(t * 0.9 + side * 2) * 0.16, 0.83, 11, theme);
+    }
+    orbitDaggers(ctx, t, w, h, theme, true);
+    // Signs appear, drift up and go out; each one is different from the last
+    for (let i = 0; i < 6; i++) {
+      const age = t * (0.28 + rnd(i, 71) * 0.14) + rnd(i, 72);
+      const turn = Math.floor(age);
+      const life = age - turn;
+      const left = rnd(i + turn * 7, 73) < 0.5;
+      ctx.save();
+      ctx.translate(left ? -10 - rnd(i + turn, 74) * 22 : w + 10 + rnd(i + turn, 74) * 22, h * (0.95 - life * 0.9));
+      ctx.globalAlpha = Math.sin(life * Math.PI);
+      drawRune(ctx, 5, i + turn, theme.core);
+      ctx.restore();
+    }
   },
 };
 

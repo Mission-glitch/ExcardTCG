@@ -54,6 +54,11 @@
   - การได้ Soul ทุกทางต้องผ่าน `gainSoul()` · การตายแยกสาเหตุใน `destroyBoardCard(..., cause)`
   - ออร่า Ex = พระจันทร์เสี้ยวกับทะเลเมฆ (เจ้าของเลือก ให้ต่างจาก Illusia) สีฟ้ากลางคืน+ทอง อย่าใช้ของหมุนวนรอบการ์ด
   - ภาพ Leader จากเจ้าของ: `leader-alice.jpg` และ `leader-alice-ex.jpg`
+- [x] **Leader ที่ 5: Silas (Cascade / Entropy)** + เด็คเริ่มต้น 60 ใบ (`SILAS_DECK`) เทสต์อยู่ใน `shared/silas.test.ts`
+  - [เงาจู่โจม] แถวหลังโจมตีเอง: `backRowCanAttack()` · โบนัสพลังแถวหลัง `backAttackBonus()` · ยูนิตที่เพิ่งลงต้องรอเทิร์นหน้า
+  - Entropy ใช้ `corrode()`, `plantPoison()`, `sealDamage()`, `soulDrained` ใน `shared/engine.ts` · Ex เลือกความสามารถผ่าน `pendingChoice` ชนิด `choose_option`
+  - ฉาก/ออร่าแบบ `trick` = ควันดำขอบทอง มีดสั้น อักษรทอง ลูกเต๋าแตก
+  - บอทปะทะบอท 400 เกมต่อคู่: Silas ชนะ Illusia 76% · Alice 41% · Krov 40% · Vera 40%
 - [x] **เว็บจริง:** https://excard-online.onrender.com · push `master` ไปที่ `origin/main` แล้ว Render อัปเดตเอง (`git push origin master:main`)
 - [x] **ภาพการ์ดครบทุกใบ**: 50 ใบวาดด้วยโค้ดจาก `scripts/make-card-art.ts` เป็นไฟล์ `.svg` · มีภาพจริงเมื่อไร วางไฟล์แล้วเปลี่ยน `art` ใน `shared/cards.ts`
 - [x] สร้าง `START_GAME.bat` ดับเบิลคลิกเปิดเล่นในเบราว์เซอร์ได้ทันที (รันทั้งเซิร์ฟเวอร์ออนไลน์และตัวเกมพร้อมกัน)

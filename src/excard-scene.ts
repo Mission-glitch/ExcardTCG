@@ -3,9 +3,13 @@ import {
   drawBolt,
   drawButterfly,
   drawClock,
+  drawDagger,
+  drawDie,
   drawEye,
   drawPlayingCard,
+  drawRune,
   drawTentacle,
+  drawWisp,
   easeOut,
   excardTheme,
   ExcardStyle,
@@ -618,7 +622,114 @@ const dream: StyleDef = {
   },
 };
 
-const STYLES: Record<ExcardStyle, StyleDef> = { illusion, dawn, abyss, dream };
+// ===== TRICK: the old form multiplies, the copies trade places, and every one of them was a lie =====
+
+const CUTS = [
+  { at: 0.5, angle: -0.5 },
+  { at: 0.86, angle: 0.62 },
+  { at: FLIP, angle: -0.24 },
+];
+
+const trick: StyleDef = {
+  hits: CUTS.map((c) => ({ at: c.at, sfx: 'excard_slash' as const, shake: c.at === FLIP ? 22 : 6 })),
+  reveal: (t) => ({ opacity: span(t, FLIP, FLIP + 0.12), open: 1 }),
+  back(f) {
+    const { ctx, t, w, h, cx, cy, theme } = f;
+    const after = easeOut(span(t, FLIP, FLIP + 0.7));
+    glow(ctx, theme.main, cx, cy, w * 0.55, h * 0.8, 0.32 * span(t, 0.1, 0.8) - 0.1 * after);
+    // The die of Entropy turns behind him, then flies apart
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = 0.5 * span(t, 0.15, 0.6);
+    ctx.rotate(t * 0.35);
+    drawDie(ctx, h * mix(0.3, 0.44, after), mix(0.04 + 0.1 * span(t, 0.5, FLIP), 0.75, after) + (t > FLIP ? (t - FLIP) * 0.05 : 0), theme);
+    ctx.restore();
+    for (let i = 0; i < 12; i++) {
+      const s = f.seeds[i];
+      const grow = easeOut(span(t, 0.05 + s[1] * 0.4, 0.8 + s[1] * 0.4));
+      const reach = (0.26 + (i / 12) * 0.42) * grow * (1 + after * 0.18);
+      drawWisp(ctx, cx, cy, w * reach, h * (0.3 + (i / 12) * 0.32) * grow, (i % 2 ? -1 : 1) * t * (0.9 + s[0]) + i * 1.7, 1.2 + s[2] * 1.3, h * (0.035 + s[3] * 0.045), theme);
+    }
+  },
+  front(f) {
+    const { ctx, t, w, h, cx, cy, card, theme, seeds } = f;
+    if (t < FLIP + 0.5) {
+      // Copies slide out from the real one and swap seats like cups in a shell game
+      const copies = 5;
+      const fan = easeOut(span(t, 0.4, 0.75)) * (1 - 0.6 * span(t, 1.1, FLIP));
+      const gone = span(t, FLIP, FLIP + 0.5);
+      const shuffle = span(t, 0.75, 1.2) * Math.PI * 2;
+      const seats = Array.from({ length: copies }, (_, i) => {
+        const a = (i / copies) * TAU + shuffle;
+        return { i, x: Math.sin(a), depth: Math.cos(a) };
+      }).sort((a, b) => a.depth - b.depth);
+      for (const { i, x, depth } of seats) {
+        const real = i === 0;
+        if (!real && fan <= 0) continue;
+        const size = mix(1, 0.74 + 0.2 * depth, fan);
+        ctx.save();
+        ctx.globalAlpha = (real ? 1 : fan) * (1 - gone) * span(t, 0.05, 0.35);
+        ctx.translate(cx + x * w * 0.3 * fan + (seeds[i][0] - 0.5) * gone * 240, cy - gone * 80);
+        ctx.scale(size, size);
+        ctx.translate(-cx, -cy);
+        drawOldArt(f);
+        ctx.fillStyle = `rgba(10, 7, 2, ${(0.2 - 0.2 * depth) * fan})`;
+        ctx.fillRect(card.x, card.y, card.w, card.h);
+        ctx.strokeStyle = theme.main;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(card.x, card.y, card.w, card.h);
+        ctx.restore();
+      }
+    }
+    // Gold cuts across the whole screen
+    for (const c of CUTS) {
+      const k = span(t, c.at - 0.06, c.at + 0.05);
+      const fade = 1 - span(t, c.at + 0.08, c.at + 0.55);
+      if (k <= 0 || fade <= 0) continue;
+      const reach = Math.hypot(w, h) * 0.62;
+      const thick = h * (c.at === FLIP ? 0.028 : 0.013) * fade;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(c.angle);
+      ctx.globalAlpha = fade;
+      const end = mix(-reach, reach, k);
+      for (const [color, size] of [[`${theme.main}66`, 4], [theme.core, 1]] as Array<[string, number]>) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(-reach, 0);
+        ctx.quadraticCurveTo((end - reach) / 2, -thick * size, end, 0);
+        ctx.quadraticCurveTo((end - reach) / 2, thick * size, -reach, 0);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (t > FLIP) {
+      const k = t - FLIP;
+      const out = easeOut(Math.min(1, k / 0.8));
+      // Daggers burst out to the sides and hang in the air, pointing away from him
+      seeds.slice(0, 18).forEach(([a, b, c], i) => {
+        const angle = (a - 0.5) * 1.9 + (i % 2) * Math.PI;
+        const dist = out * (0.5 + 0.6 * b) * w * 0.56 + k * 10;
+        ctx.save();
+        ctx.translate(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist * 0.7);
+        ctx.rotate(angle + Math.PI / 2 + Math.sin(t * 2 + i) * 0.05);
+        drawDagger(ctx, h * (0.035 + c * 0.035), theme);
+        ctx.restore();
+      });
+      seeds.slice(18, 42).forEach(([a, b, c, d], i) => {
+        const side = i % 2 ? 1 : -1;
+        ctx.save();
+        ctx.globalAlpha = span(k, 0.1 + c * 0.5, 0.4 + c * 0.5) * (0.55 + 0.45 * Math.sin(t * 3 + d * TAU));
+        ctx.translate(cx + side * w * (0.2 + a * 0.3), h * b - k * 22);
+        drawRune(ctx, h * (0.01 + c * 0.013), i, theme.core);
+        ctx.restore();
+      });
+    }
+    drawRising(f, theme.main, 0.2, 7);
+  },
+};
+
+const STYLES: Record<ExcardStyle, StyleDef> = { illusion, dawn, abyss, dream, trick };
 
 let active: { finish: (landed: boolean) => void; endsAt: number } | null = null;
 
