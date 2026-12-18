@@ -768,6 +768,62 @@ body {
   color: #93c5fd;
 }
 
+/* ===== BGM VOLUME CONTROL BAR ===== */
+.bgm-control-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+}
+
+.bgm-mini-btn {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.bgm-mini-btn:hover {
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.bgm-mini-btn.muted {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+.bgm-slider {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+.bgm-pct {
+  width: 30px;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
 /* ===== SIDE ZONES (DECK, DAMAGE, GRAVE, EXILE, SOUL) ===== */
 .side-zones {
   display: flex;

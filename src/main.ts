@@ -1,5 +1,14 @@
 import './styles.css';
 import { initAmbientBackground } from './bg3d';
+import {
+  adjustBgmVolume,
+  getBgmVolume,
+  isBgmMuted,
+  setBgmVolume,
+  startBattleBgm,
+  stopBattleBgm,
+  toggleBgmMute,
+} from './bgm';
 import { factorIcon, IconName, statusDot, stripLogEmojis, uiIcon } from './icons';
 import {
   animateCardDiscard,
@@ -2529,6 +2538,9 @@ function renderLobby(): string {
 
 function render(): void {
   const app = document.getElementById('app')!;
+  if (screen !== 'game') {
+    stopBattleBgm();
+  }
   if (screen === 'menu') {
     clearCombatTargetingArrows();
     app.className = 'screen-full';
@@ -2567,6 +2579,7 @@ function render(): void {
   }
 
   app.className = '';
+  startBattleBgm();
   const isOnline = mode === 'online';
   const isBotMode = mode === 'bot';
   const isTutorial = mode === 'tutorial';
@@ -2719,6 +2732,15 @@ function render(): void {
       <button class="btn btn-toggle ${isSoundEnabled() ? 'on' : ''}" data-action="toggle-sound">
         ${isSoundEnabled() ? uiIcon('soundOn', 14) : uiIcon('soundOff', 14)} Sound: ${isSoundEnabled() ? 'ON' : 'OFF'}
       </button>
+      <div class="bgm-control-bar" title="ปรับระดับเสียงเพลงประกอบ (BGM)">
+        <button class="bgm-mini-btn ${isBgmMuted() ? 'muted' : ''}" data-action="bgm-toggle" title="${isBgmMuted() ? 'เปิดเพลง' : 'ปิดเสียงเพลง'}">
+          ${isBgmMuted() ? uiIcon('soundOff', 13) : uiIcon('soundOn', 13)}
+        </button>
+        <button class="bgm-mini-btn" data-action="bgm-down" title="ลดเสียงเพลง">−</button>
+        <input id="bgm-vol-slider" class="bgm-slider" type="range" min="0" max="100" step="1" value="${isBgmMuted() ? 0 : Math.round(getBgmVolume() * 100)}" />
+        <button class="bgm-mini-btn" data-action="bgm-up" title="เพิ่มเสียงเพลง">+</button>
+        <span id="bgm-vol-pct" class="bgm-pct">${isBgmMuted() ? 'ปิด' : `${Math.round(getBgmVolume() * 100)}%`}</span>
+      </div>
       ${leftExtraControls}
       <div class="log-box">
         ${state.log.map((l) => `<div class="log-entry">${escapeHtml(stripLogEmojis(l))}</div>`).join('')}
@@ -2824,6 +2846,11 @@ document.addEventListener('input', (e) => {
   } else if (el.id === 'db-deck-name') {
     deckBuilder.editing.name = el.value;
     deckBuilder.dirty = true;
+  } else if (el.id === 'bgm-vol-slider') {
+    const pct = Math.max(0, Math.min(100, Number(el.value) || 0));
+    setBgmVolume(pct / 100);
+    const pctEl = document.getElementById('bgm-vol-pct');
+    if (pctEl) pctEl.textContent = pct === 0 ? 'ปิด' : `${pct}%`;
   } else if (el.id === 'db-search-input') {
     deckBuilder.filter.search = el.value;
     const cursorPos = el.selectionStart ?? el.value.length;
@@ -3182,6 +3209,21 @@ document.addEventListener('click', (e) => {
       return;
     case 'toggle-sound':
       if (toggleSound()) playSfx('ui_click');
+      render();
+      return;
+    case 'bgm-toggle':
+      toggleBgmMute();
+      playSfx('ui_click');
+      render();
+      return;
+    case 'bgm-down':
+      adjustBgmVolume(-0.05);
+      playSfx('ui_click');
+      render();
+      return;
+    case 'bgm-up':
+      adjustBgmVolume(0.05);
+      playSfx('ui_click');
       render();
       return;
     case 'toggle-speed':
