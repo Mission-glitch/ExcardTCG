@@ -13,6 +13,9 @@ export type SfxKind =
   | 'intercept'
   | 'excard'
   | 'excard_revert'
+  | 'excard_glass'
+  | 'excard_blade'
+  | 'excard_maw'
   | 'phase'
   | 'awaken'
   | 'vengeance'
@@ -1124,6 +1127,51 @@ export function playSfx(kind: SfxKind): void {
           pan: (i % 2 === 0 ? -1 : 1) * (0.25 + (i % 3) * 0.22),
         });
       });
+      break;
+    }
+
+    case 'excard_glass': {
+      // Mirror cracking: a dry snap, then scattered high splinters
+      playNoise(eng, now, { dur: 0.16, gain: 0.2, filterType: 'highpass', startFreq: 3200 * p, endFreq: 7000, attack: 0.002, dry: 0.9, wet: 0.5 });
+      [2093, 2793.8, 3520, 4186, 3135.9, 4698.6].forEach((f, i) => {
+        playFm(eng, now, {
+          carrierFreq: f * p,
+          modRatio: 2.76,
+          modIndex: 1.8,
+          modDecay: 0.05,
+          dur: 0.24,
+          gain: 0.04,
+          delay: 0.01 + i * 0.035,
+          attack: 0.002,
+          dry: 0.7,
+          wet: 0.85,
+          pan: (i % 2 ? 1 : -1) * 0.5,
+        });
+      });
+      break;
+    }
+
+    case 'excard_blade': {
+      // Heavy sword driven into the ground: ringing steel over a thud
+      playFm(eng, now, { carrierFreq: 880 * p, modRatio: 1.414, modIndex: 4.2, modDecay: 0.18, dur: 0.6, gain: 0.09, attack: 0.002, dry: 0.8, wet: 0.7 });
+      playFm(eng, now, { carrierFreq: 1318.5 * p, modRatio: 2.4, modIndex: 2.2, modDecay: 0.1, dur: 0.4, gain: 0.05, attack: 0.002, dry: 0.7, wet: 0.8 });
+      playNoise(eng, now, { dur: 0.2, gain: 0.18, filterType: 'lowpass', startFreq: 1400 * p, endFreq: 180, attack: 0.003, dry: 1, wet: 0.25 });
+      playSubDrop(eng, now, 130 * p, 38, 0.32, 0.26);
+      break;
+    }
+
+    case 'excard_maw': {
+      // Low growl and a wet crunch
+      for (const [startFreq, gain] of [
+        [74, 0.16],
+        [78.5, 0.13],
+      ]) {
+        playTone(eng, now, { type: 'sawtooth', startFreq: startFreq * p, endFreq: 40 * p, dur: 0.55, gain, attack: 0.04, filterType: 'lowpass', filterStart: 900, filterEnd: 160, filterQ: 4, dry: 0.9, wet: 0.45 });
+      }
+      for (const delay of [0, 0.05, 0.11]) {
+        playNoise(eng, now, { dur: 0.09, gain: 0.17, filterType: 'bandpass', startFreq: 1500 * p, endFreq: 320, q: 2.2, delay, attack: 0.002, dry: 1, wet: 0.3 });
+      }
+      playSubDrop(eng, now, 110 * p, 28, 0.5, 0.3);
       break;
     }
 

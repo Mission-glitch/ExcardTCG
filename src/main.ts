@@ -11,6 +11,9 @@ import {
   stopBattleBgm,
   toggleBgmMute,
 } from './bgm';
+import { mountExcardAuras } from './excard-aura';
+import { excardTheme } from './excard-paint';
+import { cancelExcardScene, excardSceneRemaining, playExcardScene, skipExcardScene } from './excard-scene';
 import { cancelFinisher, playFinisher, skipFinisher } from './finisher';
 import { factorTags } from './factors';
 import { factorGlyph, factorIcon, IconName, slotCrest, statusDot, stripLogEmojis, uiIcon } from './icons';
@@ -42,7 +45,6 @@ import {
   skipPhaseStep,
   spawnAttackBeam,
   spawnBurstAt,
-  spawnExcardCinematic,
   spawnExcardRevert,
   spawnFloatingTextAt,
   spawnRevealSpotlight,
@@ -320,7 +322,7 @@ function scheduleBotTurnIfNeeded(): void {
   if (!nextAct) return;
 
   // Give the player a comfortable beat to read every bot action & animation
-  const delayMs = isFastMode() ? 320 : 720;
+  const delayMs = (isFastMode() ? 320 : 720) + excardSceneRemaining();
   botTimer = window.setTimeout(() => {
     botTimer = null;
     if (screen !== 'game' || (mode !== 'bot' && mode !== 'tutorial') || state.winner !== null) return;
@@ -500,7 +502,10 @@ function startFinisher(prev: GameState, next: GameState, winner: PlayerId): void
 
 function renderWithVfx(prev: GameState): void {
   const justWon = prev.winner === null && state.winner !== null;
-  if (justWon) finisherPlaying = true;
+  if (justWon) {
+    finisherPlaying = true;
+    cancelExcardScene();
+  }
   newlyDrawnUids.clear();
   newlySummonedSlots.clear();
 
@@ -603,23 +608,16 @@ function renderWithVfx(prev: GameState): void {
       const graveSel = `[data-grave-zone="${pid}"]`;
       const soulSel = `[data-soul-zone="${pid}"]`;
 
-      // 1. Excard flip (grand ~2.5s cinematic) & Revert (~1.85s power-down)
+      // 1. Excard flip (full-screen scene per Leader) & Revert (~1.85s power-down)
       if (!pPrev.leader.excarded && pNext.leader.excarded) {
         const lDef = getCardDef(pNext.leader.defId);
-        const exColor =
-          pNext.leader.defId === 'leader-krov'
-            ? '#f59e0b'
-            : pNext.leader.defId === 'leader-vera'
-              ? '#dc2626'
-              : '#d946ef';
-        playSfx('excard');
-        spawnExcardCinematic(
-          `[data-slot-id="${pid}:leader"]`,
-          lDef.exName ?? lDef.name,
-          exColor,
-          lDef.exArt
-        );
-        shakeArena();
+        playExcardScene({
+          leaderId: lDef.id,
+          slotSelector: `[data-slot-id="${pid}:leader"]`,
+          exName: lDef.exName ?? lDef.name,
+          art: lDef.art,
+          exArt: lDef.exArt,
+        });
       } else if (pPrev.leader.excarded && !pNext.leader.excarded) {
         const lDef = getCardDef(pNext.leader.defId);
         const revColor =
@@ -1299,6 +1297,12 @@ function renderSoulDiamonds(count: number): string {
   return uiIcon('soul', 11).repeat(Math.min(count, 6));
 }
 
+/** Style attribute with the colours used by the Excard frames in styles.css. */
+function excardColors(p: PlayerState): string {
+  const { core, main } = excardTheme(p.leader.defId);
+  return ` style="--aura-core:${core};--aura-main:${main};"`;
+}
+
 function renderPortrait(p: PlayerState, isActive: boolean): string {
   const def = getCardDef(p.leader.defId);
   const ex = p.leader.excarded;
@@ -1319,7 +1323,7 @@ function renderPortrait(p: PlayerState, isActive: boolean): string {
     : '';
 
   return `
-    <div class="${cls}" data-hover-leader="${p.id}">
+    <div class="${cls}" data-hover-leader="${p.id}"${ex ? excardColors(p) : ''}>
       ${imgHtml}
       ${badgeHtml}
       ${falsionBadge}
@@ -1556,12 +1560,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
 
   let cls = 'slot leader-slot';
   if (ex) {
-    cls +=
-      p.leader.defId === 'leader-krov'
-        ? ' excard-aura aura-krov'
-        : p.leader.defId === 'leader-vera'
-          ? ' excard-aura aura-vera'
-          : ' excard-aura';
+    cls += ' excard-aura';
   } else if (exReady) {
     cls += ' excard-ready';
   }
@@ -1621,7 +1620,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
         : '';
 
   return `
-    <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="leader" data-slot-id="${p.id}:leader" data-hover-leader="${p.id}">
+    <div class="${cls}" data-action="${clickAction}" data-player="${p.id}" data-slot="leader" data-slot-id="${p.id}:leader" data-leader-id="${p.leader.defId}" data-hover-leader="${p.id}"${ex ? excardColors(p) : ''}>
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
         ${bgHtml}
         <div class="card-mini-top">
@@ -2756,6 +2755,7 @@ function render(): void {
   dangerVignette.classList.toggle('on', mood.bottom.tension > 0);
   if (screen !== 'game' || state.winner === null) stopFinisher();
   if (screen !== 'game') {
+    cancelExcardScene();
     stopBattleBgm();
     clearTutorialSpotlight();
   }
@@ -2989,6 +2989,8 @@ function render(): void {
     ${onlineToastHtml}
     ${winnerHtml}
   `;
+
+  mountExcardAuras();
 
   if (state.combat) {
     const c = state.combat;
@@ -3929,7 +3931,7 @@ document.addEventListener('keydown', (e) => {
       dispatchAction({ type: 'cancel-choice' }, state.pendingChoice!.actor);
     }
   } else if (e.key === ' ') {
-    if (!skipFinisher() && !skipPhaseStep()) {
+    if (!skipFinisher() && !skipExcardScene() && !skipPhaseStep()) {
       skipCurrentCutIn();
     }
   } else if (mode === 'practice' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
