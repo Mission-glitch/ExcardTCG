@@ -1,5 +1,5 @@
 // Saved deck storage & official Excard deck validation rules (spec.md §2 & §10)
-import { CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from '../shared/cards';
+import { ALICE_DECK, CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from '../shared/cards';
 import { CardDef, Factor } from '../shared/types';
 
 export interface SavedDeck {
@@ -40,6 +40,13 @@ export const BUILTIN_DECKS: SavedDeck[] = [
     name: 'Vera Starter (Requiem / Havoc)',
     leaderId: VERA_DECK.leaderId,
     entries: VERA_DECK.entries.map((e) => ({ ...e })),
+    builtIn: true,
+  },
+  {
+    id: 'builtin-alice',
+    name: 'Alice Starter (Solace / Requiem)',
+    leaderId: ALICE_DECK.leaderId,
+    entries: ALICE_DECK.entries.map((e) => ({ ...e })),
     builtIn: true,
   },
 ];
@@ -165,11 +172,7 @@ export function savedDeckToRecipe(deck: SavedDeck): DeckRecipe {
 
 export function cloneStarterForLeader(leaderId: string): Array<{ defId: string; count: number }> {
   const src =
-    leaderId === 'leader-krov'
-      ? KROV_DECK
-      : leaderId === 'leader-vera'
-        ? VERA_DECK
-        : ILLUSIA_DECK;
+    [KROV_DECK, VERA_DECK, ALICE_DECK].find((d) => d.leaderId === leaderId) ?? ILLUSIA_DECK;
   return src.entries.map((e) => ({ ...e }));
 }
 

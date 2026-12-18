@@ -47,6 +47,13 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     accent: '#facc15',
     description: 'พลิก Leader เป็นร่าง Ex ที่แข็งแกร่งขึ้นเมื่อทำเงื่อนไขครบ (ใช้งานได้ในเทิร์นของเรา)',
   },
+  aliceOnly: {
+    id: 'aliceOnly',
+    label: 'เฉพาะ Alice',
+    accent: '#ff8cc6',
+    description:
+      'ความสามารถนี้ทำงานเฉพาะเมื่อ Leader ของเราคือ Alice (Leader อื่นลงยูนิตได้แต่ไม่มีความสามารถ ส่วนเวทและ Domain ใช้ไม่ได้)',
+  },
   counter: {
     id: 'counter',
     label: 'สวนกลับ',
@@ -109,6 +116,7 @@ interface KeywordRule {
 
 // Ordered longest / most-specific first to avoid partial collisions
 const KEYWORD_RULES: KeywordRule[] = [
+  { pattern: /\[เฉพาะ Alice\]/g, id: 'aliceOnly' },
   { pattern: /\[Quick\]/gi, id: 'quick' },
   { pattern: /\[Domain\]/gi, id: 'domain' },
   { pattern: /Invoke\(\d+\)/gi, id: 'invoke' },

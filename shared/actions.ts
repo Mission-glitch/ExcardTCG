@@ -12,6 +12,7 @@ import {
   playCardFromHand,
   resolveCombat,
   resolvePendingChoice,
+  skipDreamNight,
   soulbreakForSoul,
   useLeaderSkill,
   useUnitSkill,
@@ -229,12 +230,13 @@ export function applyAction(
       const ch = state.pendingChoice;
       const cancellable =
         !!ch &&
-        ((ch.type === 'choose_slot' && ch.purpose === 'play_card') ||
+        ((ch.type === 'choose_slot' && (ch.purpose === 'play_card' || !!ch.canSkip)) ||
           ch.type === 'choose_trigger_discard' ||
           ch.type === 'choose_sb_damage' ||
           (ch.type === 'choose_unit' && !!ch.canSkip));
       if (!cancellable) return { ok: false, error: 'ยกเลิกไม่ได้' };
-      state.pendingChoice = null;
+      if (ch.type === 'choose_slot' && ch.purpose === 'dream_night') skipDreamNight(state);
+      else state.pendingChoice = null;
       break;
     }
     case 'attack':
@@ -271,6 +273,7 @@ export function redactStateFor(state: GameState, viewer: PlayerId): GameState {
   const ch = copy.pendingChoice;
   if (ch && ch.type === 'choose_revealed_order' && ch.actor !== viewer) {
     ch.card = hideCard(ch.card);
+    ch.prompt = 'คู่แข่งกำลังดูการ์ดหัวกองของตัวเอง';
   }
   return copy;
 }

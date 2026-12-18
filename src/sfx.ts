@@ -16,6 +16,7 @@ export type SfxKind =
   | 'excard_glass'
   | 'excard_blade'
   | 'excard_maw'
+  | 'excard_chime'
   | 'phase'
   | 'awaken'
   | 'vengeance'
@@ -1157,6 +1158,15 @@ export function playSfx(kind: SfxKind): void {
       playFm(eng, now, { carrierFreq: 1318.5 * p, modRatio: 2.4, modIndex: 2.2, modDecay: 0.1, dur: 0.4, gain: 0.05, attack: 0.002, dry: 0.7, wet: 0.8 });
       playNoise(eng, now, { dur: 0.2, gain: 0.18, filterType: 'lowpass', startFreq: 1400 * p, endFreq: 180, attack: 0.003, dry: 1, wet: 0.25 });
       playSubDrop(eng, now, 130 * p, 38, 0.32, 0.26);
+      break;
+    }
+
+    case 'excard_chime': {
+      // Music box phrase over a soft clock tick
+      [1046.5, 1318.5, 1568, 2093, 1760, 1568].forEach((f, i) => {
+        playFm(eng, now, { carrierFreq: f, modRatio: 3, modIndex: 1.1, modDecay: 0.09, dur: 0.7, gain: 0.05, delay: i * 0.085, attack: 0.003, dry: 0.7, wet: 0.9, pan: (i % 2 ? 1 : -1) * 0.35 });
+      });
+      playNoise(eng, now, { dur: 0.05, gain: 0.14, filterType: 'bandpass', startFreq: 2600 * p, endFreq: 1500, q: 6, attack: 0.001, dry: 1, wet: 0.3 });
       break;
     }
 

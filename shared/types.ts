@@ -67,6 +67,8 @@ export interface CardDef {
   bp?: number;
   triggerType?: TriggerType;
   keywords?: Keyword[];
+  /** The ability only works while the owner's Leader has this word in its name. */
+  leaderKeyword?: string;
   isTokenSpell?: boolean;
   text: string;
   art?: string;
@@ -92,6 +94,11 @@ export interface CardInstance {
   cantInterceptThisTurn: boolean;
   interceptsUsedThisTurn: number;
   isLiarUnit?: boolean;
+  /** Tokens whose size is decided when they are made (Alice's dream tokens). */
+  basePower?: number;
+  baseHp?: number;
+  /** The card leaves the board when this player's turn ends. */
+  expiresAfterTurnOf?: PlayerId;
 }
 
 export interface LeaderState {
@@ -120,6 +127,7 @@ export interface PlayerState {
   spellsCastThisTurn: number;
   exiledThisTurnUids: string[];
   towerSoulUsedThisTurn: boolean;
+  soulGainedThisTurn?: boolean;
   allCantInterceptThisTurn: boolean;
 }
 
@@ -140,9 +148,11 @@ export type PendingChoice =
       actor: PlayerId;
       prompt: string;
       allowedSlots: SlotKey[];
-      purpose: 'play_card' | 'summon_token' | 'summon_liar' | 'revive_unit';
+      purpose: 'play_card' | 'summon_token' | 'summon_liar' | 'revive_unit' | 'dream_night' | 'dream_come_true';
       cardUid?: string;
       remainingTokens?: number;
+      tokenDefId?: string;
+      canSkip?: boolean;
       continueDamageChecks?: { targetOwner: PlayerId; remaining: number; afterDrawCount?: number };
     }
   | {
@@ -167,7 +177,13 @@ export type PendingChoice =
         | 'vera_giant_destroy'
         | 'vera_rend_sacrifice'
         | 'vera_rend_target'
-        | 'ill_spark_damage';
+        | 'ill_spark_damage'
+        | 'alice_dream_destroy'
+        | 'alice_queen_sacrifice'
+        | 'alice_queen_destroy'
+        | 'alice_drink'
+        | 'alice_wake'
+        | 'alice_slumber';
       canSkip?: boolean;
       extraSlot?: SlotKey;
       extraPower?: number;
@@ -227,6 +243,9 @@ export interface GameState {
   winReason: string | null;
   log: string[];
   nextUid: number;
+  /** A unit with power 5+ was killed (not expired or called over) this turn / last turn. */
+  strongDeathThisTurn?: boolean;
+  strongDeathLastTurn?: boolean;
   /** Which players have finished their one-time mulligan (both true = game started). */
   mulliganDone?: [boolean, boolean];
 }

@@ -1,5 +1,5 @@
 // Shared canvas helpers for the Excard transformation scene and the Excard aura.
-export type ExcardStyle = 'illusion' | 'dawn' | 'abyss';
+export type ExcardStyle = 'illusion' | 'dawn' | 'abyss' | 'dream';
 
 export interface ExcardTheme {
   style: ExcardStyle;
@@ -15,6 +15,7 @@ const THEMES: Record<string, ExcardTheme> = {
   'leader-illusia': DEFAULT_THEME,
   'leader-krov': { style: 'dawn', deep: '#33180a', main: '#ffb02e', core: '#fff3c4' },
   'leader-vera': { style: 'abyss', deep: '#170206', main: '#ff2a3c', core: '#ffc2b8' },
+  'leader-alice': { style: 'dream', deep: '#2a1440', main: '#ff8cc6', core: '#fff0fa' },
 };
 
 export const excardTheme = (leaderId: string): ExcardTheme => THEMES[leaderId] ?? DEFAULT_THEME;
@@ -177,4 +178,98 @@ export function drawBolt(
   ctx.strokeStyle = theme.core;
   ctx.lineWidth = width;
   ctx.stroke();
+}
+
+/** Playing card centred on the origin. suit 0 = heart, 1 = diamond, 2 = club, 3 = spade. */
+export function drawPlayingCard(ctx: CanvasRenderingContext2D, h: number, suit: number): void {
+  const w = h * 0.7;
+  ctx.fillStyle = '#fffaf5';
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, h * 0.1);
+  ctx.fill();
+  ctx.strokeStyle = '#d9a4c2';
+  ctx.lineWidth = Math.max(0.6, h * 0.025);
+  ctx.stroke();
+  const r = h * 0.2;
+  ctx.fillStyle = suit < 2 ? '#e11d5c' : '#33235c';
+  ctx.beginPath();
+  if (suit === 1) {
+    ctx.moveTo(0, -r * 1.2);
+    ctx.lineTo(r * 0.85, 0);
+    ctx.lineTo(0, r * 1.2);
+    ctx.lineTo(-r * 0.85, 0);
+  } else if (suit === 2) {
+    for (const [x, y] of [[0, -r * 0.5], [-r * 0.55, r * 0.25], [r * 0.55, r * 0.25]]) {
+      ctx.moveTo(x + r * 0.5, y);
+      ctx.arc(x, y, r * 0.5, 0, TAU);
+    }
+    ctx.rect(-r * 0.12, 0, r * 0.24, r * 1.1);
+  } else {
+    // A spade is an upside-down heart with a stem
+    const d = suit === 3 ? -1 : 1;
+    ctx.moveTo(0, r * d);
+    ctx.bezierCurveTo(-r * 1.7, -r * 0.1 * d, -r * 0.8, -r * 1.3 * d, 0, -r * 0.45 * d);
+    ctx.bezierCurveTo(r * 0.8, -r * 1.3 * d, r * 1.7, -r * 0.1 * d, 0, r * d);
+    if (suit === 3) ctx.rect(-r * 0.12, 0, r * 0.24, r * 1.1);
+  }
+  ctx.fill();
+}
+
+/** Butterfly centred on the origin. flap goes from 0 (wings shut) to 1 (wide open). */
+export function drawButterfly(ctx: CanvasRenderingContext2D, size: number, flap: number, theme: ExcardTheme): void {
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side * (0.2 + 0.8 * flap), 1);
+    ctx.fillStyle = theme.main;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(size * 0.3, -size * 1.1, size * 1.3, -size, size, -size * 0.1);
+    ctx.bezierCurveTo(size * 1.1, size * 0.7, size * 0.3, size * 0.8, 0, 0);
+    ctx.fill();
+    ctx.fillStyle = theme.core;
+    ctx.beginPath();
+    ctx.ellipse(size * 0.62, -size * 0.36, size * 0.2, size * 0.26, 0.4, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#3b1d52';
+  ctx.fillRect(-size * 0.06, -size * 0.45, size * 0.12, size * 0.9);
+}
+
+/** Pocket-watch face centred on the origin. Angles are in turns. */
+export function drawClock(ctx: CanvasRenderingContext2D, r: number, hour: number, minute: number, theme: ExcardTheme): void {
+  ctx.strokeStyle = theme.core;
+  ctx.lineWidth = r * 0.035;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, TAU);
+  ctx.stroke();
+  ctx.lineWidth = r * 0.012;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.9, 0, TAU);
+  ctx.stroke();
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * TAU;
+    const big = i % 5 === 0;
+    ctx.lineWidth = r * (big ? 0.03 : 0.008);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r * (big ? 0.74 : 0.84), Math.sin(a) * r * (big ? 0.74 : 0.84));
+    ctx.lineTo(Math.cos(a) * r * 0.88, Math.sin(a) * r * 0.88);
+    ctx.stroke();
+  }
+  ctx.fillStyle = theme.core;
+  for (const [turn, len, wide] of [
+    [hour, 0.48, 0.05],
+    [minute, 0.76, 0.034],
+  ]) {
+    ctx.save();
+    ctx.rotate(turn * TAU);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * len);
+    ctx.lineTo(r * wide, -r * len * 0.62);
+    ctx.lineTo(r * 0.014, r * 0.08);
+    ctx.lineTo(-r * 0.014, r * 0.08);
+    ctx.lineTo(-r * wide, -r * len * 0.62);
+    ctx.fill();
+    ctx.restore();
+  }
 }

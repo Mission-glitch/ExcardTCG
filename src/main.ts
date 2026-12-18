@@ -74,13 +74,15 @@ import {
   getValidAttackTargets,
   getValidInterceptors,
   getValidSyncSlot,
+  isDreamToken,
   isFalsion,
+  previewSoulGain,
   isUnitCard,
   opponentOf,
   shuffle,
 } from '../shared/engine';
 import { setSoundscapeMood } from './soundscape';
-import { DeckKey, LobbyPlayer, ServerMsg, STARTER_DECKS } from '../shared/protocol';
+import { DeckKey, isDeckKey, LobbyPlayer, ServerMsg, STARTER_DECKS } from '../shared/protocol';
 import { GameConnection, loadSession, NetStatus, saveSession } from './net';
 import {
   createDeckBuilderState,
@@ -146,12 +148,8 @@ let deckFilter: 'all' | 'trigger' | 'unit' | 'spell' = 'all';
 let conn: GameConnection | null = null;
 let netStatus: NetStatus = 'closed';
 let playerName = localStorage.getItem('excard-player-name') || 'ผู้เล่น';
-let selectedDeck: DeckKey =
-  localStorage.getItem('excard-deck') === 'krov'
-    ? 'krov'
-    : localStorage.getItem('excard-deck') === 'vera'
-      ? 'vera'
-      : 'illusia';
+const savedDeckKey = localStorage.getItem('excard-deck');
+let selectedDeck: DeckKey = isDeckKey(savedDeckKey) ? savedDeckKey : 'illusia';
 let joinCode = '';
 let roomCode: string | null = null;
 let lobbyPlayers: LobbyPlayer[] = [];
@@ -620,12 +618,7 @@ function renderWithVfx(prev: GameState): void {
         });
       } else if (pPrev.leader.excarded && !pNext.leader.excarded) {
         const lDef = getCardDef(pNext.leader.defId);
-        const revColor =
-          pNext.leader.defId === 'leader-krov'
-            ? '#fbbf24'
-            : pNext.leader.defId === 'leader-vera'
-              ? '#ef4444'
-              : '#c084fc';
+        const revColor = excardTheme(lDef.id).main;
         playSfx('excard_revert');
         spawnExcardRevert(`[data-slot-id="${pid}:leader"]`, lDef.name, revColor);
       }
@@ -844,7 +837,11 @@ function renderWithVfx(prev: GameState): void {
       const nextRawName = next.players[nextOwner].name.split(' ')[0];
       const prevName = escapeHtml(prevRawName);
       const nextName = escapeHtml(nextRawName);
-      const prevSoulLost = prev.players[prevOwner].soulPool;
+      const dreamMade = ALL_SLOTS.some((s) => {
+        const made = next.players[prevOwner].board[s];
+        return isDreamToken(made) && made!.uid !== prev.players[prevOwner].board[s]?.uid;
+      });
+      const prevSoulLost = dreamMade ? 0 : prev.players[prevOwner].soulPool;
       const falsionNow = isFalsion(next.players[nextOwner]);
 
       const healedSlots = ALL_SLOTS.filter(
@@ -873,7 +870,9 @@ function renderWithVfx(prev: GameState): void {
           kicker: `TURN ${prev.turn} · ${prevName}`,
           title: 'END PHASE',
           detail:
-            prevSoulLost > 0
+            dreamMade
+              ? 'จบเทิร์น · Soul ที่เหลือกลายเป็น "ตุ๊กตาแห่งฝัน"'
+              : prevSoulLost > 0
               ? `จบเทิร์น · พูล Soul ที่เหลือ (${prevSoulLost} Soul) หายไป`
               : 'จบเทิร์น · ล้างบัฟชั่วคราวและพูล Soul',
           icon: uiIcon('moon', 32),
@@ -1223,10 +1222,20 @@ function renderWithVfx(prev: GameState): void {
   });
 }
 
+/** Skipping Alice's [ฝันค้างคืน] ends the turn, so a stray Esc must not do it. */
+function endsTurnIfSkipped(): boolean {
+  return state.pendingChoice?.type === 'choose_slot' && state.pendingChoice.purpose === 'dream_night';
+}
+
+/** Soul the player would really get from Soulbreaking this card. */
+function soulbreakGain(pid: PlayerId, def: CardDef): number {
+  return previewSoulGain(state, pid, def.triggerType === 'Haunted' ? 6 : def.soul);
+}
+
 function isCancellableChoice(): boolean {
   const ch = state.pendingChoice;
   if (!ch) return false;
-  if (ch.type === 'choose_slot' && ch.purpose === 'play_card') return true;
+  if (ch.type === 'choose_slot' && (ch.purpose === 'play_card' || ch.canSkip)) return true;
   if (ch.type === 'choose_trigger_discard') return true;
   if (ch.type === 'choose_sb_damage') return true;
   if (ch.type === 'choose_unit' && ch.canSkip) return true;
@@ -1366,7 +1375,7 @@ function renderHandCard(
          </div>`;
 
   const discardBtn = canDiscard
-    ? `<button class="hc-discard-btn" data-action="discard" data-player="${p.id}" data-uid="${inst.uid}" title="ทิ้งการ์ดนี้เพื่อรับ Soul">${uiIcon('soul', 9)}+${def.soul}</button>`
+    ? `<button class="hc-discard-btn" data-action="discard" data-player="${p.id}" data-uid="${inst.uid}" title="ทิ้งการ์ดนี้เพื่อรับ Soul">${uiIcon('soul', 9)}+${previewSoulGain(state, p.id, def.soul)}</button>`
     : '';
 
   const mullBadge = isMullPicked ? `<div class="hc-mulligan-badge">${uiIcon('mulligan', 11)} เปลี่ยน</div>` : '';
@@ -1859,7 +1868,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
     const c = p.damage[i];
     if (c) {
       const def = getCardDef(c.defId);
-      const soulVal = def.triggerType === 'Haunted' ? 6 : def.soul;
+      const soulVal = soulbreakGain(p.id, def);
       const sbReady = !c.faceDown && canSB;
       const sbCostReady = !c.faceDown && isSbCostPick;
       const act = isHealPick
@@ -1989,7 +1998,7 @@ function renderActionBanner(): string {
       const cardsHtml = faceUp
         .map((c) => {
           const d = getCardDef(c.defId);
-          const soulVal = d.triggerType === 'Haunted' ? 6 : d.soul;
+          const soulVal = soulbreakGain(ch.actor, d);
           return renderVisualCard(d, {
             action: 'pick-sb-damage',
             uid: c.uid,
@@ -2037,7 +2046,7 @@ function renderActionBanner(): string {
           <div class="action-banner-title">${escapeHtml(ch.prompt)}</div>
           ${cardVisual}
           <div class="action-banner-btns">
-            <button class="btn btn-primary" data-action="trigger-soul">รับ Soul +5</button>
+            <button class="btn btn-primary" data-action="trigger-soul">รับ Soul +${previewSoulGain(state, ch.actor, 5)}</button>
             <button class="btn btn-gold" data-action="trigger-draw">จั่วการ์ด 1 ใบ</button>
             <button class="btn" data-action="cancel-choice">ยกเลิก</button>
           </div>
@@ -2107,7 +2116,7 @@ function renderActionBanner(): string {
         <div class="action-banner-title">${uiIcon('target', 15)} ${escapeHtml(ch.prompt)} (คลิกช่องที่เรืองแสงบนกระดาน)</div>
         ${
           isCancellableChoice()
-            ? `<div class="action-banner-btns"><button class="btn" data-action="cancel-choice">ยกเลิก</button></div>`
+            ? `<div class="action-banner-btns"><button class="btn" data-action="cancel-choice">${endsTurnIfSkipped() ? 'ไม่สร้าง · จบเทิร์น' : 'ยกเลิก'}</button></div>`
             : ''
         }
       </div>
@@ -2620,7 +2629,7 @@ function renderTutorialCoach(): string {
 }
 
 function renderDeckPicker(): string {
-  const keys: DeckKey[] = ['illusia', 'krov', 'vera'];
+  const keys = Object.keys(STARTER_DECKS) as DeckKey[];
   return `
     <div class="deck-picker-grid">
       ${keys
@@ -2633,7 +2642,7 @@ function renderDeckPicker(): string {
                 ${
                   d.art
                     ? `<img src="${d.art}" alt="${escapeHtml(d.short)}" />`
-                    : `<div class="deck-choice-fallback">${k === 'illusia' ? factorIcon('Hex', 32) : factorIcon('Aegis', 32)}</div>`
+                    : `<div class="deck-choice-fallback">${factorIcon(getCardDef(d.recipe.leaderId).factor, 32)}</div>`
                 }
               </div>
               <div class="deck-choice-info">
@@ -2825,7 +2834,11 @@ function render(): void {
       ? `${uiIcon('spark', 14)} [ไพ่ในแขนเสื้อ] SB(1)`
       : bottomP.leader.defId === 'leader-vera'
         ? `${uiIcon('grave', 14)} [ปลุกซาก] SB(1)`
-        : `${uiIcon('shield', 14)} [เรียกพล] SB(1)`;
+        : bottomP.leader.defId === 'leader-alice'
+          ? bottomP.leader.excarded
+            ? `${uiIcon('moon', 14)} [ฝันที่เป็นจริง] ใช้ ${bottomP.soulPool} Soul`
+            : `${uiIcon('moon', 14)} [ฝันค้างคืน] ทำงานตอนจบเทิร์น`
+          : `${uiIcon('shield', 14)} [เรียกพล] SB(1)`;
   const veraDevourBtn =
     bottomP.leader.defId === 'leader-vera'
       ? `<button class="btn btn-danger" data-action="leader-devour" ${canUseVeraDevour(state, viewingSide) ? '' : 'disabled'}>
@@ -3399,7 +3412,7 @@ document.addEventListener('click', (e) => {
       return;
     case 'pick-deck': {
       const dk = target.dataset.deck as DeckKey | undefined;
-      if (dk === 'illusia' || dk === 'krov' || dk === 'vera') {
+      if (isDeckKey(dk)) {
         selectedDeck = dk;
         localStorage.setItem('excard-deck', dk);
         render();
@@ -3768,7 +3781,7 @@ document.addEventListener('contextmenu', (e) => {
       if (canDiscardForSoulNow(state, pid)) {
         if (def.kind === 'trigger') {
           items.push({
-            label: 'ทิ้งรับ Soul (+5)',
+            label: `ทิ้งรับ Soul (+${previewSoulGain(state, pid, 5)})`,
             run: () => dispatchAction({ type: 'discard-trigger', uid, drawInstead: false }, pid),
           });
           items.push({
@@ -3777,7 +3790,7 @@ document.addEventListener('contextmenu', (e) => {
           });
         } else {
           items.push({
-            label: `ทิ้งรับ Soul (+${def.soul})`,
+            label: `ทิ้งรับ Soul (+${previewSoulGain(state, pid, def.soul)})`,
             run: () => dispatchAction({ type: 'discard', uid }, pid),
           });
         }
@@ -3860,9 +3873,16 @@ document.addEventListener('contextmenu', (e) => {
       if (canUseLeaderSkill(state, pid)) {
         const isIllusia = p.leader.defId === 'leader-illusia';
         const isVera = p.leader.defId === 'leader-vera';
+        const isAlice = p.leader.defId === 'leader-alice';
         items.push({
-          label: isIllusia ? 'ใช้ [ไพ่ในแขนเสื้อ] SB(1)' : isVera ? 'ใช้ [ปลุกซาก] SB(1)' : 'ใช้ [เรียกพล] SB(1)',
-          icon: isIllusia ? 'spark' : isVera ? 'grave' : 'shield',
+          label: isIllusia
+            ? 'ใช้ [ไพ่ในแขนเสื้อ] SB(1)'
+            : isVera
+              ? 'ใช้ [ปลุกซาก] SB(1)'
+              : isAlice
+                ? `ใช้ [ฝันที่เป็นจริง] (${p.soulPool} Soul)`
+                : 'ใช้ [เรียกพล] SB(1)',
+          icon: isIllusia ? 'spark' : isVera ? 'grave' : isAlice ? 'moon' : 'shield',
           tone: 'accent',
           run: () => dispatchAction({ type: 'leader-skill' }, pid),
         });
@@ -3891,7 +3911,7 @@ document.addEventListener('contextmenu', (e) => {
           run: () => dispatchAction({ type: 'answer', answer: { cardUid: uid } }, pid),
         });
       } else if (!c.faceDown && canSoulbreakNow(state, pid)) {
-        const gain = def.triggerType === 'Haunted' ? 6 : def.soul;
+        const gain = soulbreakGain(pid, def);
         items.push({
           label: `Soulbreak รับ Soul (+${gain})`,
           icon: 'soul',
@@ -3927,7 +3947,7 @@ document.addEventListener('keydown', (e) => {
       selectedAttacker = null;
       selectedAttackForceSync = null;
       render();
-    } else if (isCancellableChoice()) {
+    } else if (isCancellableChoice() && !endsTurnIfSkipped()) {
       dispatchAction({ type: 'cancel-choice' }, state.pendingChoice!.actor);
     }
   } else if (e.key === ' ') {

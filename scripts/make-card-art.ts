@@ -107,10 +107,61 @@ const boneHand = (x: number, y: number, s: number): Part => ({
 });
 const soldier = (x: number, y: number, s: number): Part => move(fig('kettle', 'armor', ITEM.spear), `translate(${x} ${y}) scale(${s})`);
 
+// Wonderland pieces
+const heart = (x: number, y: number, r: number, extra = GLOW): string =>
+  p(`M${x} ${y + r}C${x - r * 1.7} ${y - r * 0.1} ${x - r * 0.8} ${y - r * 1.3} ${x} ${y - r * 0.45}C${x + r * 0.8} ${y - r * 1.3} ${x + r * 1.7} ${y - r * 0.1} ${x} ${y + r}Z`, extra);
+const clock = (x: number, y: number, r: number, turn: number): string => {
+  const at = (a: number, d: number) => `${(x + Math.sin(a * 2 * Math.PI) * r * d).toFixed(1)} ${(y - Math.cos(a * 2 * Math.PI) * r * d).toFixed(1)}`;
+  return (
+    c(x, y, r, 'fill="#fff7ee"') + c(x, y, r, `fill="none" stroke="var(--g)" stroke-width="${(r * 0.1).toFixed(1)}"`) +
+    Array.from({ length: 12 }, (_, i) => line(`M${at(i / 12, 0.72)}L${at(i / 12, 0.86)}`, r * 0.05, '#3a2148')).join('') +
+    line(`M${x} ${y}L${at(turn, 0.46)}`, r * 0.08, '#3a2148') + line(`M${x} ${y}L${at(turn * 5 + 0.15, 0.68)}`, r * 0.05, '#3a2148') + c(x, y, r * 0.07, GLOW)
+  );
+};
+const suitShape = (suit: string): string =>
+  suit === 'heart' ? heart(0, 0, 20, 'fill="#d6184f"')
+    : suit === 'diamond' ? p('M0 -24L17 0L0 24L-17 0Z', 'fill="#d6184f"')
+      : suit === 'spade' ? g(heart(0, 0, 20, 'fill="#2b1a4a"'), 'rotate(180)') + p('M-3 4L3 4L7 26L-7 26Z', 'fill="#2b1a4a"')
+        : c(0, -11, 10, 'fill="#2b1a4a"') + c(-11, 5, 10, 'fill="#2b1a4a"') + c(11, 5, 10, 'fill="#2b1a4a"') + p('M-3 0L3 0L7 26L-7 26Z', 'fill="#2b1a4a"');
+const playing = (suit: string): string => `<rect x="-42" y="-60" width="84" height="120" rx="10" fill="#fff7ee" stroke="var(--g)" stroke-width="4"/>${suitShape(suit)}`;
+const butterfly = (x: number, y: number, s: number): string =>
+  g([1, -1].map((m) => g(p('M0 0C12 -46 56 -42 42 -4C46 30 12 34 0 0Z', GLOW) + e(26, -14, 8, 11, LIGHT), `scale(${m} 1)`)).join('') + line('M0 -18L0 18', 4, 'var(--d)'), `translate(${x} ${y}) scale(${s}) rotate(-12)`);
+const CUP = (x: number, y: number, s: number): Part => ({
+  solid: g(p('M-62 -40L62 -40C60 20 34 46 0 46C-34 46 -60 20 -62 -40Z') + p('M58 -28C104 -36 100 24 44 22L48 8C80 8 80 -18 56 -14Z') + e(0, 52, 78, 11), `translate(${x} ${y}) scale(${s})`),
+  detail: g(e(0, -40, 60, 10, GLOW) + heart(0, 2, 15) + line('M-70 54L70 54', 3), `translate(${x} ${y}) scale(${s})`),
+});
+const cardGuard = (suit: string, x: number, y: number, s: number): Art => ({
+  solid: g(c(216, 150, 36) + p('M176 138C178 96 254 96 256 138Z') + p('M128 210L304 210L304 450L128 450Z') + p('M128 220L84 330L104 340L140 280Z') + p('M304 220L348 330L328 340L292 280Z') + p('M160 450L196 450L190 560L156 560Z') + p('M236 450L272 450L276 560L242 560Z'), `translate(${x} ${y}) scale(${s})`),
+  detail: g(`<rect x="140" y="222" width="152" height="216" rx="12" fill="#fff7ee" stroke="var(--g)" stroke-width="5"/>` + g(suitShape(suit), 'translate(216 330) scale(2.4)') + g(suitShape(suit), 'translate(164 250) scale(.6)') + g(suitShape(suit), 'translate(268 410) rotate(180) scale(.6)') + eyes(154), `translate(${x} ${y}) scale(${s})`),
+});
+const BUNNY_DOLL: Required<Part> = {
+  solid: c(216, 220, 70) + p('M172 170C140 110 130 50 158 34C188 50 200 110 204 158Z') + p('M228 158C236 110 260 60 296 76C310 100 290 150 258 176Z') + p('M160 284L272 284L296 456L136 456Z') + p('M162 292L92 372L110 394L178 346Z') + p('M270 292L340 372L322 394L254 346Z') + p('M150 450L204 450L200 546L144 546Z') + p('M228 450L282 450L288 546L232 546Z'),
+  detail: c(192, 214, 13, LIGHT) + line('M228 202L252 226M252 202L228 226', 6, 'var(--l)') + line('M190 250L244 250M200 243L200 257M217 243L217 257M234 243L234 257', 3.5) + heart(216, 352, 26) + line('M216 290L216 320M150 452L282 452', 3) + p('M170 290L216 304L170 320ZM262 290L216 304L262 320Z', GLOW),
+};
+
 // ===== ONE PICTURE PER CARD =====
 const ART: Record<string, () => Art> = {
   'token-silver-soldier': () => fig('kettle', 'armor', ITEM.spear),
   'token-ill-spark': () => ({ behind: circleRune(216, 250, 140), detail: star(216, 250, 150) + c(216, 250, 46, 'fill="url(#orb)"') + star(96, 130, 34) + star(340, 390, 42) + star(330, 110, 22) }),
+  'token-dream-doll': () => ({ behind: clock(216, 220, 150, 0.8), solid: BUNNY_DOLL.solid, detail: BUNNY_DOLL.detail }),
+  'token-dream-true': () => ({ behind: clock(216, 200, 176, 0), solid: join(BODY.robe, HEAD.hair).solid + p('M190 168L174 116L216 138L258 116L242 168Z'), detail: join(BODY.robe, HEAD.hair).detail + star(216, 120, 34) + [[70, 170], [362, 150], [84, 420], [350, 440]].map(([x, y]) => butterfly(x, y, 0.8)).join('') }),
+  'token-playing-card': () => cardGuard('heart', 0, 0, 1),
+  'alice-clock-rabbit': () => join({ solid: p('M180 170C150 100 150 40 176 20C204 40 204 110 204 164Z') + p('M228 164C228 110 240 44 270 30C290 56 276 120 252 172Z') + c(216, 204, 46) }, BODY.coat, { detail: p('M180 130C170 90 170 60 178 46C190 70 192 110 194 140Z', GLOW) + p('M240 140C242 110 252 72 266 54C274 78 262 116 250 144Z', GLOW) + eyes(202, 18) + p('M208 222L224 222L216 232Z', LIGHT) + line('M184 224L150 216M184 230L152 236M248 224L282 216M248 230L280 236', 2) + clock(338, 420, 46, 0.3) + line('M300 400C280 380 262 372 240 372', 3) }),
+  'alice-rag-doll': () => ({ solid: BUNNY_DOLL.solid, detail: BUNNY_DOLL.detail + line('M140 470L180 500M146 494L174 474M262 420L290 440M266 440L286 418', 4, 'var(--l)') }),
+  'alice-cheshire': () => ({ solid: p('M110 250C96 170 110 110 124 90L176 140C200 130 232 130 256 140L308 90C322 110 336 170 322 250C316 330 270 366 216 366C162 366 116 330 110 250Z') + p('M330 360C420 330 420 440 350 450C300 458 300 520 380 520C440 520 440 470 420 450C440 520 360 576 300 540C240 500 270 440 330 420C370 406 360 380 330 384Z'), detail: e(168, 216, 26, 18, LIGHT) + e(264, 216, 26, 18, LIGHT) + e(168, 216, 5, 16, 'fill="#1b0a2c"') + e(264, 216, 5, 16, 'fill="#1b0a2c"') + p('M128 262C170 300 262 300 304 262C296 342 136 342 128 262Z', LIGHT) + line('M152 280L156 318M178 290L180 328M204 294L204 332M230 294L230 332M254 290L252 328M280 280L276 318', 3, '#1b0a2c') + line('M190 130L196 164M216 126L216 162M242 130L236 164M336 352C400 344 404 430 350 436', 6) }),
+  'alice-tea-guest': () => join(fig('ponytail', 'coat'), { solid: CUP(300, 420, 0.8).solid, detail: CUP(300, 420, 0.8).detail }),
+  'alice-hatter': () => join(fig('tophat', 'coat'), { solid: p('M256 130L300 96L296 150Z'), detail: p('M262 126L292 106L288 144Z', LIGHT) + c(98, 400, 15, GLOW) + c(98, 356, 12, LIGHT) + c(98, 320, 9, GLOW) }, move(CUP(0, 0, 1), 'translate(340 412) scale(.62)')),
+  'alice-card-soldier': () => join(cardGuard('spade', 0, 0, 1), ITEM.spear),
+  'alice-heart-knight': () => join(fig('plume', 'armor', ITEM.shield), { detail: p('M140 380L292 380L292 470L140 470Z', 'fill="var(--d)"') + heart(216, 420, 76) }),
+  'alice-dream-keeper': () => ({ behind: p('M300 60A150 150 0 1 0 380 320A120 120 0 1 1 300 60Z', LIGHT), ...join(BODY.cloak, HEAD.hood, { solid: line('M100 576L100 180', 9, 'inherit') + p('M100 190C60 190 50 130 100 120C124 116 140 136 130 150C112 136 84 150 100 190Z'), detail: c(134, 214, 26, 'fill="url(#orb)"') + star(134, 214, 26) + line('M110 160L134 190', 3) + star(330, 300, 16) + star(356, 250, 10) }) }),
+  'alice-queen-hearts': () => join(BODY.robe, { solid: c(216, 204, 38) + p('M160 168L150 92L188 132L216 76L244 132L282 92L272 168Z') + p('M120 300C70 260 80 200 130 214C150 180 180 220 176 262Z') + p('M312 300C362 260 352 200 302 214C282 180 252 220 256 262Z') + line('M346 576L346 250', 9, 'inherit') }, { detail: eyes(206) + heart(216, 146, 22) + heart(346, 222, 46) + heart(216, 356, 40) + line('M162 162L270 162', 5) }),
+  'alice-afternoon-tea': () => ({ behind: c(216, 220, 150, 'fill="url(#orb)"'), ...join(CUP(216, 350, 1.7), { detail: line('M170 190C140 150 200 130 170 80M220 180C190 140 250 110 220 60M270 190C240 150 300 130 270 80', 6, 'var(--l)') }) }),
+  'alice-drink-me': () => ({ behind: c(216, 300, 190, 'fill="url(#orb)"'), solid: p('M184 90L248 90L248 190C320 220 330 300 330 400C330 480 300 510 216 510C132 510 102 480 102 400C102 300 112 220 184 190Z') + p('M190 50L242 50L246 92L186 92Z'), detail: p('M124 340C160 320 200 360 240 338C270 324 296 330 308 340L306 410C304 470 276 488 216 488C156 488 128 470 126 410Z', GLOW) + p('M150 262L282 250L288 316L156 328Z', LIGHT) + heart(220, 290, 26) + c(176, 400, 10, LIGHT) + c(248, 440, 14, LIGHT) + c(226, 382, 7, LIGHT) + line('M200 110L200 190', 5, 'var(--l)') }),
+  'alice-wake-up': () => ({ behind: [...Array(12)].map((_, i) => g(p('M-12 -330L12 -330L0 -120Z', 'fill="var(--l)" opacity=".55"'), `translate(216 290) rotate(${i * 30})`)).join(''), solid: c(120, 140, 48) + c(312, 140, 48) + line('M140 440L104 500M292 440L328 500', 18, 'inherit') + c(216, 300, 160), detail: clock(216, 300, 136, 0.08) + line('M216 110L216 140M196 104L236 104', 8) }),
+  'alice-rabbit-hole': () => ({ detail: [...Array(9)].map((_, i) => g(`<ellipse cx="0" cy="0" rx="${205 - i * 22}" ry="${250 - i * 27}" fill="${i % 2 ? 'var(--g)' : 'var(--d)'}" opacity="${(0.95 - i * 0.03).toFixed(2)}"/>`, `translate(${216 + Math.round(Math.sin(i * 0.8) * 9)} ${280 + i * 5}) rotate(${i * 14})`)).join('') + g(playing('diamond'), 'translate(110 130) rotate(-30) scale(.9)') + g(playing('heart'), 'translate(318 210) rotate(24) scale(.75)') + g(playing('club'), 'translate(170 330) rotate(50) scale(.5)') + g(clock(0, 0, 40, 0.4), 'translate(290 400) rotate(20)') }),
+  'alice-eternal-slumber': () => ({ behind: p('M290 50A130 130 0 1 0 366 270A106 106 0 1 1 290 50Z', LIGHT), solid: p('M30 430C60 380 140 372 180 404C240 380 340 390 402 430L402 500L30 500Z') + c(130, 372, 40) + p('M96 360C90 320 160 310 172 356C190 380 180 400 168 408L96 400Z') + p('M10 500L422 500L422 530L10 530Z') + p('M30 530L50 530L50 576L30 576Z') + p('M382 530L402 530L402 576L382 576Z'), detail: line('M112 376C118 382 126 382 132 376M142 376C148 382 156 382 162 376', 3, 'var(--l)') + [[210, 300, 26], [252, 240, 36], [304, 170, 50]].map(([x, y, s]) => line(`M${x} ${y}L${x + s} ${y}L${x} ${y + s}L${x + s} ${y + s}`, 6, 'var(--g)')).join('') + line('M190 420C250 400 330 410 396 440', 3) }),
+  'alice-endless-tea': () => ({ ...join({ solid: p('M20 400L412 400L396 440L36 440Z') + p('M60 440L84 440L72 576L48 576Z') + p('M348 440L372 440L384 576L360 576Z') + p('M170 400C120 360 130 270 216 270C302 270 312 360 262 400Z') + p('M290 330C350 320 340 250 384 250L380 270C364 280 360 360 284 366Z') + p('M146 312C90 290 80 380 150 376L148 360C110 360 116 316 146 330Z') + p('M196 262L236 262L228 240C232 226 200 226 204 240Z') }, CUP(76, 366, 0.6), CUP(350, 372, 0.5), { detail: heart(216, 336, 40) + line('M20 400L412 400', 6) + line('M40 440C60 470 90 470 110 440C130 470 160 470 180 440C200 470 230 470 250 440C270 470 300 470 320 440C340 470 370 470 390 440', 4) }) }),
+
   'trig-haunted': () => ({
     solid: [[216, 230, 1.35], [92, 330, 0.75], [344, 350, 0.8]].map(([x, y, s]) => g(p('M0 -110C-62 -110 -74 -40 -72 30L-84 130L-48 104L-24 138L0 108L26 138L48 104L84 130L72 30C74 -40 62 -110 0 -110Z'), `translate(${x} ${y}) scale(${s})`)).join(''),
     detail: [[216, 230, 1.35], [92, 330, 0.75], [344, 350, 0.8]].map(([x, y, s]) => g(e(-26, -34, 13, 19, LIGHT) + e(26, -34, 13, 19, LIGHT) + e(0, 22, 15, 26, GLOW), `translate(${x} ${y}) scale(${s})`)).join(''),
@@ -196,12 +247,16 @@ function palette(id: string, factor: string): Palette {
   if (id === 'trig-revealed') return { sky: ['#03152e', '#0b5c94', '#05203c'], glow: '#38bdf8', light: '#e2f6ff', dark: '#06162b' };
   if (id === 'trig-heal') return { sky: ['#04210f', '#15803d', '#052b16'], glow: '#4ade80', light: '#f0ffe9', dark: '#06301a' };
   if (id === 'trig-liar') return { sky: ['#2b0420', '#a11767', '#2c0522'], glow: '#f472b6', light: '#ffe6f3', dark: '#2a0820' };
+  if (id === 'token-playing-card' || id === 'alice-card-soldier' || id === 'alice-queen-hearts' || id === 'alice-heart-knight') {
+    return { sky: ['#24071f', '#a81e4d', '#2d0a24'], glow: '#ff7a9c', light: '#fff0f2', dark: '#250a1e' };
+  }
   const byFactor: Record<string, Palette> = {
     Hex: { sky: ['#14042e', '#7a24b8', '#1c0838'], glow: '#d17bff', light: '#fbe9ff', dark: '#170a2c' },
     Lore: { sky: ['#050f33', '#2f5fd0', '#0b1440'], glow: '#7cb4ff', light: '#eaf3ff', dark: '#0a1230' },
     Resonance: { sky: ['#0d3a44', '#e79a3c', '#4b2a14'], glow: '#ffc861', light: '#fff5d6', dark: '#14262b' },
     Aegis: { sky: ['#3b2c52', '#f0b04a', '#4a3216'], glow: '#ffd98a', light: '#fffbea', dark: '#241d2c' },
     Havoc: { sky: ['#1a0208', '#c4281c', '#26040a'], glow: '#ff6a3d', light: '#ffe9c9', dark: '#1a060a' },
+    Solace: { sky: ['#1b1045', '#b0529c', '#2c1250'], glow: '#ff9fcf', light: '#fff3fb', dark: '#271040' },
     Requiem: { sky: ['#02181b', '#147a72', '#04211f'], glow: '#3fe0c5', light: '#e6fff8', dark: '#06191b' },
   };
   return byFactor[factor] ?? { sky: ['#1f2937', '#94a3b8', '#1f2937'], glow: '#e2e8f0', light: '#ffffff', dark: '#111827' };
@@ -227,6 +282,18 @@ function backdrop(id: string, rnd: () => number): string {
     const stones = [r(10, 60), r(90, 130), r(300, 340), r(370, 410)].map((x, i) => p(i % 2 ? `M${x - 22} 480L${x - 22} 408C${x - 22} 380 ${x + 22} 380 ${x + 22} 408L${x + 22} 480Z` : `M${x - 6} 480L${x - 6} 424L${x - 24} 424L${x - 24} 412L${x - 6} 412L${x - 6} 386L${x + 6} 386L${x + 6} 412L${x + 24} 412L${x + 24} 424L${x + 6} 424L${x + 6} 480Z`, 'fill="var(--d)" opacity=".9"')).join('');
     const tree = (s: number) => g(line('M0 470C14 380 4 300 20 220C26 180 14 130 24 80M16 260C50 230 60 200 90 180M20 200C0 170 -10 150 -14 120M62 214C80 214 96 222 110 218M22 130C40 110 46 90 64 76', 9, 'var(--d)'), s > 0 ? 'translate(4 0)' : `translate(${W - 4} 0) scale(-1 1)`);
     return dots + c(moonX, 190, 126, 'fill="var(--l)" opacity=".78"') + c(moonX - 40, 160, 18, 'fill="var(--s)" opacity=".3"') + c(moonX + 36, 226, 26, 'fill="var(--s)" opacity=".28"') + tree(1) + tree(-1) + stones + p('M0 470C120 440 310 440 432 470L432 576L0 576Z', 'fill="var(--d)"');
+  }
+  if (id.startsWith('alice') || id.startsWith('token-dream') || id === 'token-playing-card') {
+    // Checkered floor running to the horizon under giant mushrooms
+    const floor = Array.from({ length: 6 }, (_, row) => {
+      const y0 = 440 + row * row * 5.6;
+      const y1 = 440 + (row + 1) * (row + 1) * 5.6;
+      const at = (n: number, y: number) => (216 + (n - 6) * (26 + (y - 440) * 0.62)).toFixed(0);
+      return Array.from({ length: 12 }, (_, n) => ((n + row) % 2 ? '' : p(`M${at(n, y0)} ${y0}L${at(n + 1, y0)} ${y0}L${at(n + 1, y1)} ${y1}L${at(n, y1)} ${y1}Z`, 'fill="var(--l)" opacity=".28"'))).join('');
+    }).join('');
+    const mushroom = (x: number, y: number, s: number) =>
+      g(p('M-16 0L-12 -120L12 -120L16 0Z', 'fill="var(--d)" opacity=".8"') + p('M-84 -108C-80 -190 80 -190 84 -108C50 -92 -50 -92 -84 -108Z', 'fill="var(--d)" opacity=".9"') + c(-34, -136, 12, 'fill="var(--g)" opacity=".7"') + c(14, -150, 15, 'fill="var(--g)" opacity=".7"') + c(50, -124, 9, 'fill="var(--g)" opacity=".7"'), `translate(${x} ${y}) scale(${s})`);
+    return dots + rays + c(moonX, 170, 104, 'fill="var(--l)" opacity=".32"') + mushroom(r(20, 60), 470, 1.25) + mushroom(r(370, 410), 478, 1.5) + mushroom(r(90, 120), 462, 0.6) + p('M0 440L432 440L432 576L0 576Z', 'fill="var(--d)" opacity=".75"') + floor;
   }
   return dots + rays;
 }
@@ -262,7 +329,7 @@ ${art.detail ?? ''}
 
 const outDir = new URL('../public/assets/cards/', import.meta.url);
 mkdirSync(outDir, { recursive: true });
-const missing = Object.values(CARD_DEFS).filter((d) => d.id !== 'hidden' && !ART[d.id] && (!d.art || d.art.endsWith('.svg')));
+const missing = Object.values(CARD_DEFS).filter((d) => d.id !== 'hidden' && d.kind !== 'leader' && !ART[d.id] && (!d.art || d.art.endsWith('.svg')));
 if (missing.length > 0) throw new Error(`No drawing for: ${missing.map((d) => d.id).join(', ')}`);
 for (const id of Object.keys(ART)) {
   if (!CARD_DEFS[id]) throw new Error(`Unknown card: ${id}`);

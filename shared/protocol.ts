@@ -1,9 +1,9 @@
 // Messages exchanged between the browser and the online game server.
-import { DeckRecipe, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from './cards';
+import { ALICE_DECK, DeckRecipe, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from './cards';
 import { GameAction } from './actions';
 import { GameState, PlayerId } from './types';
 
-export type DeckKey = 'illusia' | 'krov' | 'vera';
+export type DeckKey = 'illusia' | 'krov' | 'vera' | 'alice';
 
 export const STARTER_DECKS: Record<DeckKey, { recipe: DeckRecipe; short: string; factors: string; art?: string }> = {
   illusia: {
@@ -24,10 +24,15 @@ export const STARTER_DECKS: Record<DeckKey, { recipe: DeckRecipe; short: string;
     factors: 'Requiem / Havoc',
     art: '/assets/cards/leader-vera.jpg',
   },
+  alice: {
+    recipe: ALICE_DECK,
+    short: 'Alice',
+    factors: 'Solace / Requiem',
+  },
 };
 
 export function isDeckKey(v: unknown): v is DeckKey {
-  return v === 'illusia' || v === 'krov' || v === 'vera';
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(STARTER_DECKS, v);
 }
 
 export interface LobbyPlayer {

@@ -1,7 +1,10 @@
 // Full-screen Excard transformation. Each Leader style has its own picture; timing is shared.
 import {
   drawBolt,
+  drawButterfly,
+  drawClock,
   drawEye,
+  drawPlayingCard,
   drawTentacle,
   easeOut,
   excardTheme,
@@ -514,7 +517,107 @@ const abyss: StyleDef = {
   },
 };
 
-const STYLES: Record<ExcardStyle, StyleDef> = { illusion, dawn, abyss };
+// ===== DREAM: the old form falls down the rabbit hole while the clock runs backwards =====
+
+/** Checkered rings rushing outwards, like falling down a tunnel. */
+function drawRabbitHole(f: Frame): void {
+  const { ctx, t, w, h, cx, cy, theme } = f;
+  const reach = Math.hypot(w, h) * 0.62;
+  const rings = 11;
+  const tiles = 18;
+  // Falling speeds up until the flip, then nearly stops
+  const depth = t < FLIP ? t * t * 2.2 : FLIP * FLIP * 2.2 + (t - FLIP) * 0.25;
+  const edge = (k: number) => reach * Math.pow(2, (k - rings) * 0.62);
+  ctx.fillStyle = theme.main;
+  for (let i = 0; i < rings + 1; i++) {
+    const k = i + (depth % 1);
+    const row = Math.floor(depth) - i;
+    const r0 = edge(k);
+    const r1 = edge(k + 1);
+    ctx.globalAlpha = 0.07 + 0.34 * Math.min(1, k / rings);
+    ctx.beginPath();
+    for (let j = 0; j < tiles; j++) {
+      if ((j + row) % 2 !== 0) continue;
+      const twist = t * 0.25 + k * 0.1;
+      const a0 = (j / tiles) * TAU + twist;
+      const a1 = ((j + 1) / tiles) * TAU + twist;
+      ctx.moveTo(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0);
+      ctx.arc(cx, cy, r0, a0, a1);
+      ctx.arc(cx, cy, r1, a1 + 0.1, a0 + 0.1, true);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+const dream: StyleDef = {
+  hits: [
+    { at: 0.35, sfx: 'excard_chime', shake: 2 },
+    { at: 0.85, sfx: 'excard_chime', shake: 4 },
+    { at: FLIP, sfx: 'excard_chime', shake: 16 },
+  ],
+  reveal: (t) => ({ opacity: span(t, FLIP, FLIP + 0.3), open: 1 }),
+  back(f) {
+    const { ctx, t, w, h, cx, cy, theme } = f;
+    drawRabbitHole(f);
+    const bloom = easeOut(span(t, FLIP, FLIP + 0.6));
+    glow(ctx, theme.main, cx, cy, w * 0.5, h * 0.8, 0.45 * span(t, 0.1, 0.8) + 0.35 * bloom);
+    // Hands race backwards, then both stop at twelve
+    const left = 1 - span(t, 0.1, FLIP + 0.15);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.sin(t * 1.2) * 0.05);
+    ctx.globalAlpha = 0.85 * span(t, 0.1, 0.5);
+    const size = h * mix(0.36, 0.45, bloom);
+    drawClock(ctx, size, left * left * 1.5, left * left * 18, theme);
+    ctx.restore();
+  },
+  front(f) {
+    const { ctx, t, w, h, cx, cy, theme, seeds } = f;
+    if (t < FLIP) {
+      // The old form spins away down the hole
+      const fall = Math.pow(span(t, 0.6, FLIP), 2);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(fall * 5.5);
+      ctx.scale(1 - fall * 0.98, 1 - fall * 0.98);
+      ctx.translate(-cx, -cy);
+      drawOldCard(f);
+      ctx.restore();
+    } else {
+      // A whole deck bursts out and keeps drifting
+      const k = t - FLIP;
+      const out = easeOut(Math.min(1, k / 1.1));
+      seeds.slice(0, 34).forEach(([a, b, c, d], i) => {
+        const angle = a * TAU;
+        const dist = out * (0.3 + 0.75 * b) * w * 0.62;
+        ctx.save();
+        ctx.globalAlpha = span(k, 0, 0.12);
+        ctx.translate(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist * 0.72 + k * 16 * (0.5 + c));
+        ctx.rotate(d * TAU + k * (c - 0.5) * 3);
+        ctx.scale(Math.cos(d * TAU + k * (1.5 + c * 2)), 1);
+        drawPlayingCard(ctx, h * (0.05 + c * 0.055), i % 4);
+        ctx.restore();
+      });
+      seeds.slice(34, 46).forEach(([a, b, c, d]) => {
+        const side = a < 0.5 ? -1 : 1;
+        ctx.save();
+        ctx.globalAlpha = span(k, 0.1 + c * 0.4, 0.5 + c * 0.4);
+        ctx.translate(
+          cx + side * w * (0.18 + b * 0.28) + Math.sin(t * 1.6 + d * TAU) * 34,
+          h * (0.85 - c * 0.65) - k * 26 + Math.cos(t * 2.1 + d * TAU) * 18
+        );
+        ctx.rotate(Math.sin(t + d * TAU) * 0.4);
+        drawButterfly(ctx, h * (0.02 + c * 0.02), Math.abs(Math.sin(t * 8 + d * TAU)), theme);
+        ctx.restore();
+      });
+    }
+    drawRising(f, theme.core, 0.14, 8);
+  },
+};
+
+const STYLES: Record<ExcardStyle, StyleDef> = { illusion, dawn, abyss, dream };
 
 let active: { finish: (landed: boolean) => void; endsAt: number } | null = null;
 

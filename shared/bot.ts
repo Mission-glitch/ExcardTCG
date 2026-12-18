@@ -21,10 +21,12 @@ import {
   getValidInterceptors,
   getValidSyncSlot,
   isDomainCard,
+  isDreamToken,
   isFalsion,
   isSpellCard,
   isUnitCard,
   opponentOf,
+  STRONG_UNIT_POWER,
 } from './engine';
 import {
   ALL_SLOTS,
@@ -47,6 +49,8 @@ const BACK_PREFERRED_IDS = new Set([
   'krov-barracks',
   'vera-demon-altar',
   'krov-aida',
+  'alice-endless-tea',
+  'alice-hatter',
 ]);
 
 function unitThreatScore(state: GameState, owner: PlayerId, slot: SlotKey): number {
@@ -58,6 +62,17 @@ function unitThreatScore(state: GameState, owner: PlayerId, slot: SlotKey): numb
   const hp = getCurrentHp(state, owner, slot);
   const bp = getEffectiveBp(state, owner, slot);
   return pow * 1.4 + hp * 0.7 + bp * 3;
+}
+
+/** Front slot for a dream token made from the current pool, or null when it is not worth a slot. */
+function dreamTokenSlot(state: GameState, botId: PlayerId): SlotKey | null {
+  const me = state.players[botId];
+  const emptyFront = FRONT_SLOTS.find((s) => me.board[s] === null);
+  if (emptyFront) return emptyFront;
+  const weakest = [...FRONT_SLOTS].sort(
+    (a, b) => unitThreatScore(state, botId, a) - unitThreatScore(state, botId, b)
+  )[0];
+  return me.soulPool * 2.1 + 3 > unitThreatScore(state, botId, weakest) + 2 ? weakest : null;
 }
 
 function chooseBestDiscardCard(state: GameState, botId: PlayerId, excludeUid: string, difficulty: BotDifficulty): CardInstance | null {
@@ -117,6 +132,11 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
     }
 
     case 'choose_slot': {
+      if (ch.purpose === 'dream_night' || ch.purpose === 'dream_come_true') {
+        // A dream token is only useful in front: block with it, or attack with it
+        const slot = dreamTokenSlot(state, botId);
+        return slot ? { type: 'answer', answer: { slot } } : { type: 'cancel-choice' };
+      }
       const card =
         (ch.cardUid && me.hand.find((c) => c.uid === ch.cardUid)) ||
         (ch.cardUid && me.graveyard.find((c) => c.uid === ch.cardUid)) ||
@@ -170,11 +190,15 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
         case 'aida_destroy':
         case 'vera_rend_target':
         case 'vera_giant_destroy':
+        case 'alice_dream_destroy':
+        case 'alice_queen_destroy':
+        case 'alice_slumber':
         case 'ill_spark_damage': {
           const t = pickBest((x) => (x.slot === 'leader' ? 0 : unitThreatScore(state, x.owner, x.slot)));
           return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
         }
         case 'mist_buff':
+        case 'alice_drink':
         case 'raise_shield':
         case 'trumpeter_buff': {
           const t = pickBest((x) => {
@@ -182,6 +206,25 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
             const frontBonus = FRONT_SLOTS.includes(x.slot as FrontSlotKey) ? 6 : 0;
             const standBonus = me.board[x.slot]?.rested ? 0 : 4;
             return unitThreatScore(state, x.owner, x.slot) + frontBonus + standBonus;
+          });
+          return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
+        }
+        case 'alice_queen_sacrifice': {
+          // Trade the weakest unit (Rag Doll draws a card) only when the enemy loses something better
+          const value = (slot: SlotKey) =>
+            unitThreatScore(state, botId, slot) - (me.board[slot]?.defId === 'alice-rag-doll' ? 6 : 0);
+          const t = pickBest((x) => (x.slot === 'leader' ? -999 : -value(x.slot)));
+          const best = Math.max(0, ...getUnitSlots(opp).map((s) => unitThreatScore(state, oppId, s)));
+          if (t.slot === 'leader' || value(t.slot) >= best) return { type: 'cancel-choice' };
+          return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
+        }
+        case 'alice_wake': {
+          // The dream token fades tonight anyway; waking it unlocks Excard and draws 2
+          const t = pickBest((x) => {
+            if (x.slot === 'leader') return -999;
+            const dream = isDreamToken(me.board[x.slot]);
+            const strong = getEffectivePower(state, x.owner, x.slot) >= STRONG_UNIT_POWER;
+            return (dream && strong ? 100 : 0) - unitThreatScore(state, x.owner, x.slot);
           });
           return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
         }
@@ -304,6 +347,25 @@ function handleCombatDefense(state: GameState, botId: PlayerId, difficulty: BotD
   const { power, bp } = getPendingAttackStats(state);
   const lethalIncoming = c.targetSlot === 'leader' && me.damage.length + bp >= 10;
 
+  // 0. Alice: on the last attack of the turn, wake a strong dream token to unlock Excard next turn
+  const wake = me.hand.find((h) => h.defId === 'alice-wake-up');
+  if (wake && me.leader.defId === 'leader-alice' && !state.strongDeathThisTurn && !lethalIncoming && bp === 1) {
+    const hasStrongDream = getUnitSlots(me).some(
+      (s) => isDreamToken(me.board[s]) && getEffectivePower(state, botId, s) >= STRONG_UNIT_POWER
+    );
+    const enemy = c.attackerOwner;
+    const moreAttacks = FRONT_SLOTS.some(
+      (s) => s !== c.attackerSlot && isUnitCard(state.players[enemy].board[s]) && !state.players[enemy].board[s]!.rested
+    );
+    if (hasStrongDream && !moreAttacks) {
+      if (canPlayCardNow(state, botId, wake)) return { type: 'play-hand', uid: wake.uid };
+      const fuel = chooseBestDiscardCard(state, botId, wake.uid, difficulty);
+      if (fuel && me.hand.length >= 3 && canDiscardForSoulNow(state, botId)) {
+        return { type: 'discard', uid: fuel.uid };
+      }
+    }
+  }
+
   // 1. Check if we can cast a defensive Quick spell (ประกายลวงตา / ตั้งโล่! / ม่านหมอก / ฉีกกระชาก)
   const quickInHand = me.hand.find((card) => {
     if (!canPlayCardNow(state, botId, card)) return false;
@@ -313,7 +375,7 @@ function handleCombatDefense(state: GameState, botId: PlayerId, difficulty: BotD
       // Worth casting if enemy attack is strong or lethal
       return c.attackerSlot !== 'leader' && (lethalIncoming || power >= 5);
     }
-    if (def.id === 'krov-raise-shield' || def.id === 'ill-mist') {
+    if (def.id === 'krov-raise-shield' || def.id === 'ill-mist' || def.id === 'alice-drink-me') {
       const interceptors = getValidInterceptors(state);
       // Worth casting if it turns a lethal/piercing hit into a clean block
       return (
@@ -418,8 +480,22 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
     }
   }
 
+  // 4a. Alice Excard: gather Soul, then pour all of it into one big token
+  if (me.leader.defId === 'leader-alice' && me.leader.excarded && !me.leader.skill2UsedThisTurn) {
+    const goal = difficulty === 'hard' ? 15 : 10;
+    if (me.soulPool < goal) {
+      const haunted = me.damage.find((d) => !d.faceDown && getCardDef(d.defId).triggerType === 'Haunted');
+      if (haunted && canSoulbreakNow(state, botId)) return { type: 'soulbreak', uid: haunted.uid };
+      const fuel = me.hand.length > 2 ? chooseBestDiscardCard(state, botId, '', difficulty) : null;
+      if (fuel && getCardDef(fuel.defId).soul >= 3 && canDiscardForSoulNow(state, botId)) {
+        return { type: 'discard', uid: fuel.uid };
+      }
+    }
+    if (me.soulPool >= 4 && canUseLeaderSkill(state, botId) && dreamTokenSlot(state, botId)) return { type: 'leader-skill' };
+  }
+
   // 4. Leader Skill (SB(1))
-  if (canUseLeaderSkill(state, botId)) {
+  if (me.leader.defId !== 'leader-alice' && canUseLeaderSkill(state, botId)) {
     const faceUpCount = me.damage.filter((d) => !d.faceDown).length;
     if (difficulty === 'hard' || faceUpCount >= 2 || me.leader.defId === 'leader-vera') {
       return { type: 'leader-skill' };
@@ -436,6 +512,13 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
     // Skip useless spells right now
     if (d.id === 'ill-glint' || d.id === 'krov-raise-shield' || d.id === 'ill-mist' || d.id === 'vera-rend') {
       return -50; // Save defensive Quick spells for Battle!
+    }
+    if (d.id === 'alice-drink-me' || d.id === 'alice-wake-up') return -50;
+    if (
+      d.id === 'alice-eternal-slumber' &&
+      !oppUnits.some((s) => getCurrentHp(state, oppId, s) <= Math.max(me.soulPool, d.cost) - d.cost)
+    ) {
+      return -50;
     }
     if (d.id === 'ill-forked-tongue' && oppUnits.length === 0) return -50;
     if (d.id === 'ill-bolt' && !oppUnits.some((s) => getCurrentHp(state, oppId, s) <= 4)) return -50;
@@ -465,12 +548,14 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
       if (d.id === 'krov-savior-bearer' && myUnits.length >= 2) score += 14;
       if (d.id === 'vera-calamity-fiend' && isFalsion(me)) score += 18;
       if (d.id === 'vera-corpse-giant' || d.id === 'vera-hungry-fiend') score += 8;
+      if (d.id === 'alice-queen-hearts' && oppUnits.length > 0 && myUnits.length > 0) score += 14;
     }
     if (isSpellCard(d.id)) {
       if (d.id === 'token-ill-spark') score += 24;
       if (d.id === 'krov-full-assault') score += difficulty === 'hard' ? 28 : 14;
       if (d.id === 'ill-secret' || d.id === 'vera-open-grave' || d.id === 'vera-price-of-power') score += 15;
-      if (d.id === 'ill-bolt' || d.id === 'ill-forked-tongue') score += 14;
+      if (d.id === 'alice-afternoon-tea' || d.id === 'alice-rabbit-hole') score += 15;
+      if (d.id === 'ill-bolt' || d.id === 'ill-forked-tongue' || d.id === 'alice-eternal-slumber') score += 14;
       if (d.id === 'krov-all-out' && myUnits.length >= 2) score += 14;
       if (d.id === 'krov-reinforce' && getEmptySlots(me).length >= 2) score += 16;
       if (me.leader.defId === 'leader-illusia' && !me.leader.excarded) score += 8; // Push 3 spells for Excard
@@ -529,6 +614,14 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
           }
         }
       }
+    }
+  }
+
+  // Alice keeps Soul for tonight's dream token
+  if (me.leader.defId === 'leader-alice' && !me.leader.excarded && me.soulPool < 6) {
+    const fuel = chooseBestDiscardCard(state, botId, '', difficulty);
+    if (fuel && me.hand.length >= 4 && getCardDef(fuel.defId).soul >= 4 && canDiscardForSoulNow(state, botId)) {
+      return { type: 'discard', uid: fuel.uid };
     }
   }
 

@@ -2,7 +2,10 @@
 // moved into the fresh slot element, so the motion never restarts.
 import {
   drawBolt,
+  drawButterfly,
+  drawClock,
   drawEye,
+  drawPlayingCard,
   drawTentacle,
   excardTheme,
   ExcardStyle,
@@ -85,6 +88,24 @@ function orbitShards(
   }
 }
 
+/** Playing cards parade around the Leader; half of the loop passes in front. */
+function paradeCards(ctx: CanvasRenderingContext2D, t: number, w: number, h: number, inFront: boolean): void {
+  for (let i = 0; i < 8; i++) {
+    const a = t * 0.55 + (i / 8) * TAU;
+    if (Math.sin(a) > 0 !== inFront) continue;
+    ctx.save();
+    ctx.translate(
+      w / 2 + Math.cos(a) * (w / 2 + 24),
+      h * 0.55 + Math.sin(a) * h * 0.5 + Math.sin(t * 2 + i) * 3
+    );
+    ctx.rotate(Math.sin(t * 1.3 + i) * 0.5);
+    ctx.scale(Math.cos(t * 1.4 + i * 1.7), 1);
+    ctx.globalAlpha = inFront ? 1 : 0.8;
+    drawPlayingCard(ctx, 17 * (1 + Math.sin(a) * 0.2), i % 4);
+    ctx.restore();
+  }
+}
+
 const RIBBONS = ['#8f5bff', '#ff5ce1', '#5cc8ff'];
 const LIMB = '#1d060a';
 
@@ -163,6 +184,34 @@ const BACK: Record<ExcardStyle, Painter> = {
     }
     risingMotes(ctx, t, w, h, theme.main, 18, 3);
   },
+  dream(ctx, t, w, h, theme) {
+    glow(ctx, theme.main, w / 2, h / 2, w * 0.76, h * 1.05, 0.7 + 0.12 * Math.sin(t * 1.4));
+    // Two pocket watches peek out from behind, one of them running backwards
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side < 0 ? 2 : w - 2, 2 + Math.sin(t * 1.1 + side) * 3);
+      ctx.rotate(Math.sin(t * 1.5 + side) * 0.18);
+      ctx.fillStyle = theme.deep;
+      ctx.beginPath();
+      ctx.arc(0, 0, 25, 0, TAU);
+      ctx.fill();
+      drawClock(ctx, 25, side * t * 0.05, side * t * 0.6, theme);
+      ctx.restore();
+    }
+    // Soap bubbles
+    ctx.strokeStyle = theme.core;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 9; i++) {
+      const life = (t * (0.16 + rnd(i, 31) * 0.12) + rnd(i, 32)) % 1;
+      const x = -24 + rnd(i, 33) * (w + 48) + Math.sin(t * 1.5 + i) * 7;
+      ctx.globalAlpha = 0.85 * Math.sin(life * Math.PI);
+      ctx.beginPath();
+      ctx.arc(x, h + 18 - life * (h + 58), 3 + rnd(i, 34) * 5, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    paradeCards(ctx, t, w, h, false);
+  },
   abyss(ctx, t, w, h, theme) {
     const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 2.6), 3);
     glow(ctx, theme.main, w / 2, h / 2, w * 0.74 + beat * 8, h * 1.02 + beat * 8, 0.7 + 0.3 * beat);
@@ -209,6 +258,18 @@ const FRONT: Record<ExcardStyle, Painter> = {
       ctx.restore();
     }
     risingMotes(ctx, t, w, h, theme.core, 5, 17);
+  },
+  dream(ctx, t, w, h, theme) {
+    paradeCards(ctx, t, w, h, true);
+    for (let i = 0; i < 3; i++) {
+      const a = t * (0.5 + i * 0.13) + i * 2.3;
+      ctx.save();
+      ctx.translate(w / 2 + Math.cos(a) * (w / 2 + 14), h / 2 + Math.sin(a * 1.6) * (h / 2 + 12));
+      ctx.rotate(Math.cos(a) * 0.5);
+      drawButterfly(ctx, 8.5, Math.abs(Math.sin(t * 7 + i * 2)), theme);
+      ctx.restore();
+    }
+    risingMotes(ctx, t, w, h, theme.core, 6, 41);
   },
   abyss(ctx, t, w, h, theme) {
     // Two limbs hold the lower corners

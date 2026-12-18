@@ -1,4 +1,4 @@
-import { CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from './cards';
+import { ALICE_DECK, CARD_DEFS, DeckRecipe, getCardDef, ILLUSIA_DECK, KROV_DECK, VERA_DECK } from './cards';
 import {
   ALL_SLOTS,
   BACK_SLOTS,
@@ -207,9 +207,20 @@ export function hasKeyword(inst: CardInstance | null, kw: Keyword): boolean {
   return getCardDef(inst.defId).keywords?.includes(kw) === true;
 }
 
+/** Tokens made by Leader Alice. */
+export function isDreamToken(inst: CardInstance | null): boolean {
+  return inst?.defId === 'token-dream-doll' || inst?.defId === 'token-dream-true';
+}
+
 export function leaderHasName(p: PlayerState, keyword: string): boolean {
   const def = getCardDef(p.leader.defId);
   return def.name.includes(keyword) || (def.exName ?? '').includes(keyword);
+}
+
+/** Cards marked [เฉพาะ Alice] and the like do nothing under another Leader. */
+export function leaderKeywordMet(p: PlayerState, defId: string): boolean {
+  const word = getCardDef(defId).leaderKeyword;
+  return !word || leaderHasName(p, word);
 }
 
 /**
@@ -262,7 +273,7 @@ export function getEffectivePower(state: GameState, owner: PlayerId, slot: SlotK
   const inst = p.board[slot];
   if (!inst || !isUnitCard(inst)) return 0;
   const def = getCardDef(inst.defId);
-  let power = inst.isLiarUnit ? 0 : (def.power ?? 0);
+  let power = inst.isLiarUnit ? 0 : (inst.basePower ?? def.power ?? 0);
   power += inst.tempPowerMod + (inst.untilNextTurnPowerMod ?? 0);
 
   // Krov Lans static aura for cost < 4 units
@@ -283,7 +294,7 @@ export function getEffectiveMaxHp(state: GameState, owner: PlayerId, slot: SlotK
   const inst = p.board[slot];
   if (!inst || !isUnitCard(inst)) return 0;
   const def = getCardDef(inst.defId);
-  let hp = inst.isLiarUnit ? 8 : (def.hp ?? 0);
+  let hp = inst.isLiarUnit ? 8 : (inst.baseHp ?? def.hp ?? 0);
   hp += inst.tempHpMod + (inst.untilNextTurnHpMod ?? 0);
 
   // Krov Lans Excard [ทัพกอบกู้]: +2 HP for cost < 4
@@ -333,7 +344,13 @@ export function getEffectiveBp(state: GameState, owner: PlayerId, slot: SlotKey 
   const inst = p.board[slot];
   if (!inst) return 0;
   const def = getCardDef(inst.defId);
-  return (def.bp ?? 1) + inst.tempBpMod;
+  let bp = def.bp ?? 1;
+  if (isDreamToken(inst)) {
+    const pow = getEffectivePower(state, owner, slot);
+    if (pow >= 15) bp = 3;
+    else if (pow >= 10) bp = 2;
+  }
+  return bp + inst.tempBpMod;
 }
 
 export const FALSION_DAMAGE_THRESHOLD = 5;
@@ -373,6 +390,8 @@ export function canPlayCardNow(state: GameState, player: PlayerId, inst: CardIns
   const p = state.players[player];
   const def = getCardDef(inst.defId);
   if (def.kind === 'trigger') return false;
+  // A unit may still be called as a plain body, but a spell or Domain would do nothing at all
+  if (def.kind !== 'unit' && !leaderKeywordMet(p, def.id)) return false;
 
   const cost = getEffectiveCost(state, player, inst);
   if (p.soulPool < cost) return false;
@@ -399,6 +418,16 @@ export function canPlayCardNow(state: GameState, player: PlayerId, inst: CardIns
 export function canUseLeaderSkill(state: GameState, player: PlayerId): boolean {
   if (state.winner !== null || state.pendingChoice !== null || state.phase === 'Mulligan') return false;
   const p = state.players[player];
+  if (p.leader.defId === 'leader-alice') {
+    // [ฝันที่เป็นจริง] costs the whole Soul pool instead of SB
+    return (
+      p.leader.excarded &&
+      !p.leader.skill2UsedThisTurn &&
+      state.activePlayer === player &&
+      state.phase === 'Showdown' &&
+      p.soulPool > 0
+    );
+  }
   // Vera / Veramata keeps [ปลุกซาก] even while Excarded
   if (p.leader.excarded && p.leader.defId !== 'leader-vera') return false;
   if (p.leader.skill2UsedThisTurn) return false;
@@ -565,12 +594,48 @@ function sendToGraveyard(state: GameState, owner: PlayerId, inst: CardInstance):
   state.players[owner].graveyard.push(inst);
 }
 
-function destroyBoardCard(state: GameState, owner: PlayerId, slot: SlotKey): void {
+/** sacrifice = killed by its owner's effect · replace = called over · expire = its time ran out */
+type LeaveCause = 'kill' | 'sacrifice' | 'replace' | 'expire';
+
+/** A unit this strong dying last turn lets Alice enter Excard. */
+export const STRONG_UNIT_POWER = 5;
+
+function destroyBoardCard(state: GameState, owner: PlayerId, slot: SlotKey, cause: LeaveCause = 'kill'): void {
   const p = state.players[owner];
   const inst = p.board[slot];
   if (!inst) return;
+  const killed = isUnitCard(inst) && (cause === 'kill' || cause === 'sacrifice');
+  if (killed && getEffectivePower(state, owner, slot) >= STRONG_UNIT_POWER) {
+    state.strongDeathThisTurn = true;
+  }
   p.board[slot] = null;
   sendToGraveyard(state, owner, inst);
+  if (cause === 'sacrifice' && inst.defId === 'alice-rag-doll' && leaderKeywordMet(p, inst.defId)) {
+    drawCards(state, owner, 1);
+    addLog(state, `[ตุ๊กตาผ้าเก่า] ถูกส่งลงสุสานด้วยเอฟเฟคของเรา → จั่ว 1 ใบ!`);
+  }
+}
+
+/** How much Soul the player really receives from a gain of `amount`. */
+export function previewSoulGain(state: GameState, player: PlayerId, amount: number): number {
+  if (amount <= 0) return 0;
+  const p = state.players[player];
+  let gain = amount;
+  if (p.leader.defId === 'leader-alice') gain += 1;
+  if (!p.soulGainedThisTurn && leaderKeywordMet(p, 'alice-hatter')) {
+    gain += ALL_SLOTS.filter((s) => p.board[s]?.defId === 'alice-hatter').length;
+  }
+  return gain;
+}
+
+/** Every Soul gain goes through here so bonuses apply to all sources. */
+function gainSoul(state: GameState, player: PlayerId, amount: number): number {
+  const gain = previewSoulGain(state, player, amount);
+  if (gain <= 0) return 0;
+  const p = state.players[player];
+  p.soulPool += gain;
+  p.soulGainedThisTurn = true;
+  return gain;
 }
 
 function spendSoulbreak(state: GameState, player: PlayerId, count = 1): CardInstance | null {
@@ -608,6 +673,9 @@ export function canActivateExcard(state: GameState, player: PlayerId): boolean {
   }
   if (p.leader.defId === 'leader-vera') {
     return getEffectivePower(state, player, 'leader') >= 10;
+  }
+  if (p.leader.defId === 'leader-alice') {
+    return state.activePlayer === player && state.strongDeathLastTurn === true;
   }
   return false;
 }
@@ -704,8 +772,12 @@ export function completeDiscardForSoul(
     return;
   }
 
-  p.soulPool += def.soul;
-  addLog(state, `${p.name} ทิ้ง "${def.name}" → ได้ Soul +${def.soul} (พูล Soul: ${p.soulPool})`);
+  const gained = gainSoul(state, player, def.soul);
+  addLog(state, `${p.name} ทิ้ง "${def.name}" → ได้ Soul +${gained} (พูล Soul: ${p.soulPool})`);
+
+  if (def.id === 'alice-cheshire' && p.deck.length > 0 && leaderKeywordMet(p, def.id)) {
+    promptPeekTop(state, player, 'แมวแสยะยิ้ม');
+  }
 
   // Illusia [ภาพลวง]: (1 ครั้ง/เทิร์น) เมื่อทิ้งการ์ดเวทเพื่อรับ Soul -> ร่ายเวทใบนั้นโดยจ่ายCostจากพูล แล้ว Exile
   if (
@@ -733,6 +805,16 @@ export function completeDiscardForSoul(
   }
 }
 
+function promptPeekTop(state: GameState, player: PlayerId, source: string): void {
+  const top = state.players[player].deck[0];
+  state.pendingChoice = {
+    type: 'choose_revealed_order',
+    actor: player,
+    prompt: `[${source}] การ์ดหัวกองคือ "${getCardDef(top.defId).name}" — วางบนสุดหรือใต้กอง?`,
+    card: top,
+  };
+}
+
 export function soulbreakForSoul(state: GameState, player: PlayerId, damageUid: string): void {
   if (!canSoulbreakNow(state, player)) return;
   const p = state.players[player];
@@ -741,8 +823,7 @@ export function soulbreakForSoul(state: GameState, player: PlayerId, damageUid: 
 
   card.faceDown = true;
   const def = getCardDef(card.defId);
-  const gain = def.triggerType === 'Haunted' ? 6 : def.soul;
-  p.soulPool += gain;
+  const gain = gainSoul(state, player, def.triggerType === 'Haunted' ? 6 : def.soul);
   addLog(state, `${p.name} Soulbreak "${def.name}" → ได้ Soul +${gain} (พูล Soul: ${p.soulPool})`);
 }
 
@@ -800,6 +881,17 @@ function executeLeaderSkillAfterSb(state: GameState, player: PlayerId): void {
 export function useLeaderSkill(state: GameState, player: PlayerId): void {
   if (!canUseLeaderSkill(state, player)) return;
   const p = state.players[player];
+  if (p.leader.defId === 'leader-alice') {
+    state.pendingChoice = {
+      type: 'choose_slot',
+      actor: player,
+      prompt: `[ฝันที่เป็นจริง] ใช้ Soul ทั้งหมด (${p.soulPool}) — เลือกช่องลงโทเคน ลงทับตัวเดิมได้`,
+      allowedSlots: [...ALL_SLOTS],
+      purpose: 'dream_come_true',
+      canSkip: true,
+    };
+    return;
+  }
   const faceUp = p.damage.filter((c) => !c.faceDown);
   if (faceUp.length === 0) return;
 
@@ -815,6 +907,58 @@ export function useLeaderSkill(state: GameState, player: PlayerId): void {
     prompt: 'เลือกการ์ดหงายในโซนดาเมจ 1 ใบเพื่อคว่ำจ่ายค่า SB(1) สำหรับสกิล Leader',
     purpose: 'leader_skill',
   };
+}
+
+/** Turns the whole Soul pool into one dream token. */
+function summonDreamToken(
+  state: GameState,
+  player: PlayerId,
+  slot: SlotKey,
+  defId: 'token-dream-doll' | 'token-dream-true'
+): void {
+  const p = state.players[player];
+  const tables = ALL_SLOTS.filter((s) => p.board[s]?.defId === 'alice-endless-tea').length;
+  const size = p.soulPool + tables * 2;
+  const replaced = p.board[slot];
+  if (replaced) {
+    destroyBoardCard(state, player, slot, 'replace');
+    addLog(state, `${p.name} Call ทับ "${getCardDef(replaced.defId).name}" (ลงสุสานทันที)`);
+  }
+  const token = makeInstance(state, defId, player);
+  token.basePower = size;
+  token.baseHp = size;
+  token.expiresAfterTurnOf = opponentOf(player);
+  p.board[slot] = token;
+  const spent = p.soulPool;
+  p.soulPool = 0;
+  addLog(state, `${p.name} ใช้ ${spent} Soul สร้าง "${getCardDef(defId).name}" ${size}/${size} ลงช่อง ${slot}!`);
+}
+
+function dreamComeTrue(state: GameState, player: PlayerId, slot: SlotKey): void {
+  const p = state.players[player];
+  p.leader.skill2UsedThisTurn = true;
+  summonDreamToken(state, player, slot, 'token-dream-true');
+  const power = getEffectivePower(state, player, slot);
+  const opp = opponentOf(player);
+  const targets = ALL_SLOTS.filter(
+    (s) => state.players[opp].board[s] !== null && getEffectivePower(state, opp, s) < power
+  ).map((s) => ({ owner: opp, slot: s }));
+  if (targets.length === 0) return;
+  state.pendingChoice = {
+    type: 'choose_unit',
+    actor: player,
+    prompt: `[ฝันที่เป็นจริง] เลือกทำลายยูนิตหรือ Domain ศัตรู 1 ใบที่พลังน้อยกว่า ${power}`,
+    targets,
+    effectKey: 'alice_dream_destroy',
+    canSkip: true,
+  };
+}
+
+/** Leaves [ฝันค้างคืน] unused; the turn still ends. */
+export function skipDreamNight(state: GameState): void {
+  if (state.pendingChoice?.type !== 'choose_slot' || state.pendingChoice.purpose !== 'dream_night') return;
+  state.pendingChoice = null;
+  endTurn(state);
 }
 
 export function useVeraDevour(state: GameState, player: PlayerId): void {
@@ -912,28 +1056,39 @@ function reviveCardIntoSlot(state: GameState, player: PlayerId, cardUid: string,
   triggerOnUnitEnter(state, player, slot, true);
 }
 
-function promptSummonTokens(state: GameState, player: PlayerId, count: number): void {
+function promptSummonTokens(
+  state: GameState,
+  player: PlayerId,
+  count: number,
+  tokenDefId = 'token-silver-soldier'
+): void {
   const empty = getEmptySlots(state.players[player]);
   if (empty.length === 0 || count <= 0) return;
   if (empty.length === 1) {
-    summonTokenInSlot(state, player, empty[0]);
+    summonTokenInSlot(state, player, empty[0], tokenDefId);
     return;
   }
   state.pendingChoice = {
     type: 'choose_slot',
     actor: player,
-    prompt: `เลือกช่องว่างเพื่อลงโทเคน "พลทหารสีเงิน" (เหลือ ${count} ตัว)`,
+    prompt: `เลือกช่องว่างเพื่อลงโทเคน "${getCardDef(tokenDefId).name}" (เหลือ ${count} ตัว)`,
     allowedSlots: empty,
     purpose: 'summon_token',
     remainingTokens: count,
+    tokenDefId,
   };
 }
 
-function summonTokenInSlot(state: GameState, player: PlayerId, slot: SlotKey): void {
+function summonTokenInSlot(
+  state: GameState,
+  player: PlayerId,
+  slot: SlotKey,
+  tokenDefId = 'token-silver-soldier'
+): void {
   const p = state.players[player];
-  const token = makeInstance(state, 'token-silver-soldier', player);
+  const token = makeInstance(state, tokenDefId, player);
   p.board[slot] = token;
-  addLog(state, `${p.name} สร้างโทเคน "พลทหารสีเงิน" ลงช่อง ${slot}`);
+  addLog(state, `${p.name} สร้างโทเคน "${getCardDef(tokenDefId).name}" ลงช่อง ${slot}`);
 }
 
 export function playCardFromHand(state: GameState, player: PlayerId, handUid: string): void {
@@ -989,7 +1144,7 @@ function playCardIntoSlot(state: GameState, player: PlayerId, handUid: string, s
   const replaced = p.board[slot];
   if (replaced) {
     const replacedDef = getCardDef(replaced.defId);
-    destroyBoardCard(state, player, slot);
+    destroyBoardCard(state, player, slot, 'replace');
     addLog(state, `${p.name} Call ทับ "${replacedDef.name}" (ลงสุสานทันที)`);
   }
 
@@ -1008,6 +1163,7 @@ function triggerOnUnitEnter(state: GameState, player: PlayerId, slot: SlotKey, f
   const inst = p.board[slot];
   if (!inst) return;
   const def = getCardDef(inst.defId);
+  if (!leaderKeywordMet(p, def.id)) return;
   const opp = opponentOf(player);
   const oppUnits = getUnitSlots(state.players[opp]);
   const myUnits = getUnitSlots(p);
@@ -1097,6 +1253,33 @@ function triggerOnUnitEnter(state: GameState, player: PlayerId, slot: SlotKey, f
         purpose: 'grave_to_hand',
       };
     }
+  } else if (def.id === 'alice-clock-rabbit') {
+    const gained = gainSoul(state, player, 1);
+    addLog(state, `[กระต่ายนาฬิกา] ได้ Soul +${gained} (พูล Soul: ${p.soulPool})`);
+  } else if (def.id === 'alice-tea-guest') {
+    if (p.soulPool >= 3) {
+      drawCards(state, player, 1);
+      addLog(state, `[แขกงานน้ำชา] เหลือ Soul ${p.soulPool} → จั่ว 1 ใบ`);
+    }
+  } else if (def.id === 'alice-card-soldier') {
+    promptSummonTokens(state, player, 1, 'token-playing-card');
+  } else if (def.id === 'alice-dream-keeper') {
+    if (p.leader.excarded) {
+      drawCards(state, player, 1);
+      addLog(state, `[ผู้เฝ้าความฝัน] Leader Alice อยู่ในสภาพ Excard → จั่ว 1 ใบ`);
+    }
+  } else if (def.id === 'alice-queen-hearts') {
+    const others = myUnits.filter((s) => s !== slot);
+    if (others.length > 0 && oppUnits.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[ราชินีโพแดง] เลือกยูนิตของเรา 1 ตัวส่งลงสุสาน เพื่อทำลายยูนิตศัตรู 1 ตัว (ข้ามได้)',
+        targets: others.map((s) => ({ owner: player, slot: s })),
+        effectKey: 'alice_queen_sacrifice',
+        canSkip: true,
+      };
+    }
   } else if (def.id === 'vera-calamity-fiend') {
     if (isFalsion(p)) {
       addLog(state, `[อสูรหายนะ] อยู่ในสถานะ Falsion → Invoke(2)!`);
@@ -1127,8 +1310,8 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
     const hasTower = ALL_SLOTS.some((s) => p.board[s]?.defId === 'ill-tower');
     if (hasTower) {
       p.towerSoulUsedThisTurn = true;
-      p.soulPool += 1;
-      addLog(state, `[หอคอยแห่งภาพลวง] ร่ายเวทครั้งแรกของเทิร์น → ได้ Soul +1`);
+      const gained = gainSoul(state, player, 1);
+      addLog(state, `[หอคอยแห่งภาพลวง] ร่ายเวทครั้งแรกของเทิร์น → ได้ Soul +${gained}`);
     }
   }
 
@@ -1227,6 +1410,55 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
       state,
       `[คำสั่งจู่โจมเต็มกำลัง] ยูนิตแถวหน้า ${powerBoosted} ตัวพลัง +2${bpBoosted > 0 ? ` และเพิ่ม BP เป็น 2 ให้ ${bpBoosted} ตัว` : ''} จนจบเทิร์น!`
     );
+  } else if (def.id === 'alice-afternoon-tea') {
+    drawCards(state, player, 1);
+    const gained = gainSoul(state, player, 1);
+    addLog(state, `[น้ำชายามบ่าย] จั่ว 1 ใบ และได้ Soul +${gained} (พูล Soul: ${p.soulPool})`);
+  } else if (def.id === 'alice-drink-me' && myUnits.length > 0) {
+    state.pendingChoice = {
+      type: 'choose_unit',
+      actor: player,
+      prompt: '[ดื่มฉันสิ] เลือกยูนิตของเรา 1 ตัว เลือด +3 จนจบเทิร์น (โทเคน: พลัง +3 ด้วย)',
+      targets: myUnits,
+      effectKey: 'alice_drink',
+    };
+  } else if (def.id === 'alice-wake-up') {
+    if (myUnits.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[ตื่นจากฝัน] เลือกยูนิตของเรา 1 ตัวส่งลงสุสาน (พลัง 5 ขึ้นไป จั่ว 2 ใบ)',
+        targets: myUnits,
+        effectKey: 'alice_wake',
+      };
+    } else {
+      addLog(state, `[ตื่นจากฝัน] ไม่มียูนิตฝั่งเราให้ปลุก`);
+    }
+  } else if (def.id === 'alice-rabbit-hole') {
+    const opened = millCards(state, player, 3);
+    addLog(state, `[โพรงกระต่าย] เปิดหัวกอง: ${opened.map((c) => getCardDef(c.defId).name).join(', ')}`);
+    if (opened.length > 0 && state.winner === null) {
+      state.pendingChoice = {
+        type: 'choose_grave_spell',
+        actor: player,
+        prompt: '[โพรงกระต่าย] เลือกการ์ด 1 ใบขึ้นมือ ที่เหลืออยู่ในสุสาน',
+        cardUids: opened.map((c) => c.uid),
+        purpose: 'grave_to_hand',
+      };
+    }
+  } else if (def.id === 'alice-eternal-slumber') {
+    const eligible = oppUnits.filter((t) => getCurrentHp(state, t.owner, t.slot) <= p.soulPool);
+    if (eligible.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: `[นิทรานิรันดร์] เลือกทำลายยูนิตศัตรูที่มีเลือด ${p.soulPool} หรือน้อยกว่า`,
+        targets: eligible,
+        effectKey: 'alice_slumber',
+      };
+    } else {
+      addLog(state, `[นิทรานิรันดร์] ไม่มียูนิตศัตรูที่มีเลือด ${p.soulPool} หรือน้อยกว่า`);
+    }
   } else if (def.id === 'vera-price-of-power') {
     addLog(state, `[ราคาแห่งพลัง] ดาเมจเช็คตัวเอง 1 ครั้ง แล้วจั่วการ์ด 2 ใบ!`);
     performDamageChecks(state, player, 1, 2);
@@ -1738,11 +1970,16 @@ export function resolvePendingChoice(
     } else if (ch.purpose === 'revive_unit' && ch.cardUid) {
       reviveCardIntoSlot(state, ch.actor, ch.cardUid, answer.slot);
     } else if (ch.purpose === 'summon_token') {
-      summonTokenInSlot(state, ch.actor, answer.slot);
+      summonTokenInSlot(state, ch.actor, answer.slot, ch.tokenDefId);
       const rem = (ch.remainingTokens ?? 1) - 1;
       if (rem > 0) {
-        promptSummonTokens(state, ch.actor, rem);
+        promptSummonTokens(state, ch.actor, rem, ch.tokenDefId);
       }
+    } else if (ch.purpose === 'dream_night') {
+      summonDreamToken(state, ch.actor, answer.slot, 'token-dream-doll');
+      endTurn(state);
+    } else if (ch.purpose === 'dream_come_true') {
+      dreamComeTrue(state, ch.actor, answer.slot);
     } else if (ch.purpose === 'summon_liar' && ch.cardUid) {
       const p = state.players[ch.actor];
       const idx = p.damage.findIndex((c) => c.uid === ch.cardUid);
@@ -1773,6 +2010,11 @@ export function resolvePendingChoice(
   }
 
   if (ch.type === 'choose_unit') {
+    // Only the targets that were offered are legal (online clients could send anything)
+    if (!ch.targets.some((t) => t.owner === answer.targetOwner && t.slot === answer.targetSlot)) {
+      state.pendingChoice = ch;
+      return;
+    }
     if (answer.targetOwner === undefined || !answer.targetSlot) return;
 
     // Special case: Vera [กลืนกิน] feeding Leader Vera directly
@@ -1786,7 +2028,7 @@ export function resolvePendingChoice(
       const foodName = getCardDef(foodDefId).name;
       const foodPower = getEffectivePower(state, ch.actor, foodSlot);
 
-      destroyBoardCard(state, ch.actor, foodSlot);
+      destroyBoardCard(state, ch.actor, foodSlot, 'sacrifice');
       actorP.leader.devourUsedThisTurn = (actorP.leader.devourUsedThisTurn ?? 0) + 1;
       actorP.leader.tempPowerMod = (actorP.leader.tempPowerMod ?? 0) + foodPower;
       const leaderDef = getCardDef(actorP.leader.defId);
@@ -1808,7 +2050,7 @@ export function resolvePendingChoice(
         }
       }
       if (altarSoul > 0) {
-        actorP.soulPool += altarSoul;
+        gainSoul(state, ch.actor, altarSoul);
         addLog(state, `[แท่นบูชาอสูร] ได้ Soul +${altarSoul} (พูล Soul: ${actorP.soulPool})`);
       }
       return;
@@ -1888,7 +2130,7 @@ export function resolvePendingChoice(
         const foodDefId = targetInst.defId;
         const foodPower = getEffectivePower(state, ch.actor, answer.targetSlot);
 
-        destroyBoardCard(state, ch.actor, answer.targetSlot);
+        destroyBoardCard(state, ch.actor, answer.targetSlot, 'sacrifice');
         actorP.leader.devourUsedThisTurn = (actorP.leader.devourUsedThisTurn ?? 0) + 1;
         actorP.leader.tempPowerMod = (actorP.leader.tempPowerMod ?? 0) + foodPower;
         const leaderDef = getCardDef(actorP.leader.defId);
@@ -1906,7 +2148,7 @@ export function resolvePendingChoice(
           }
         }
         if (altarCount > 0) {
-          actorP.soulPool += altarCount;
+          gainSoul(state, ch.actor, altarCount);
           actorP.leader.tempPowerMod = (actorP.leader.tempPowerMod ?? 0) + altarCount;
           addLog(
             state,
@@ -1969,7 +2211,7 @@ export function resolvePendingChoice(
         const foodName = getCardDef(foodDefId).name;
         const foodPower = getEffectivePower(state, ch.actor, foodSlot);
 
-        destroyBoardCard(state, ch.actor, foodSlot);
+        destroyBoardCard(state, ch.actor, foodSlot, 'sacrifice');
         actorP.leader.devourUsedThisTurn = (actorP.leader.devourUsedThisTurn ?? 0) + 1;
         targetInst.tempPowerMod += foodPower;
         addLog(
@@ -1997,14 +2239,14 @@ export function resolvePendingChoice(
           }
         }
         if (altarSoul > 0) {
-          actorP.soulPool += altarSoul;
+          gainSoul(state, ch.actor, altarSoul);
           addLog(state, `[แท่นบูชาอสูร] ได้ Soul +${altarSoul} (พูล Soul: ${actorP.soulPool})`);
         }
         break;
       }
       case 'vera_rend_sacrifice': {
         const sacPower = getEffectivePower(state, answer.targetOwner, answer.targetSlot);
-        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot, 'sacrifice');
         addLog(state, `[ฉีกกระชาก] สังเวย "${tName}" (พลัง ${sacPower}) ลงสุสาน!`);
         const oppId = opponentOf(ch.actor);
         const oppP = state.players[oppId];
@@ -2029,6 +2271,48 @@ export function resolvePendingChoice(
         }
         break;
       }
+      case 'alice_dream_destroy':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[ฝันที่เป็นจริง] ทำลาย "${tName}" ลงสุสาน!`);
+        break;
+      case 'alice_queen_sacrifice': {
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot, 'sacrifice');
+        addLog(state, `[ราชินีโพแดง] สั่งตัดหัว "${tName}"!`);
+        const oppId = opponentOf(ch.actor);
+        const victims = getUnitSlots(state.players[oppId]).map((slot) => ({ owner: oppId, slot }));
+        if (victims.length > 0 && state.winner === null) {
+          state.pendingChoice = {
+            type: 'choose_unit',
+            actor: ch.actor,
+            prompt: '[ราชินีโพแดง] เลือกทำลายยูนิตศัตรู 1 ตัว',
+            targets: victims,
+            effectKey: 'alice_queen_destroy',
+          };
+        }
+        break;
+      }
+      case 'alice_queen_destroy':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[ราชินีโพแดง] ทำลาย "${tName}" ลงสุสาน!`);
+        break;
+      case 'alice_drink': {
+        targetInst.tempHpMod += 3;
+        const isToken = getCardDef(targetInst.defId).kind === 'token';
+        if (isToken) targetInst.tempPowerMod += 3;
+        addLog(state, `[ดื่มฉันสิ] ${tName} ${isToken ? 'พลังและเลือด' : 'เลือด'} +3 จนจบเทิร์น`);
+        break;
+      }
+      case 'alice_wake': {
+        const draw = getEffectivePower(state, answer.targetOwner, answer.targetSlot) >= STRONG_UNIT_POWER ? 2 : 1;
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot, 'sacrifice');
+        drawCards(state, ch.actor, draw);
+        addLog(state, `[ตื่นจากฝัน] "${tName}" ลงสุสาน → จั่ว ${draw} ใบ`);
+        break;
+      }
+      case 'alice_slumber':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[นิทรานิรันดร์] "${tName}" หลับไปตลอดกาล!`);
+        break;
       case 'vera_rend_target':
         destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
         addLog(state, `[ฉีกกระชาก] ทำลาย "${tName}" ลงสุสาน!`);
@@ -2038,7 +2322,10 @@ export function resolvePendingChoice(
   }
 
   if (ch.type === 'choose_grave_spell') {
-    if (!answer.cardUid) return;
+    if (!answer.cardUid || !ch.cardUids.includes(answer.cardUid)) {
+      state.pendingChoice = ch;
+      return;
+    }
     const p = state.players[ch.actor];
     if (ch.purpose === 'revive_unit') {
       promptReviveIntoSlot(state, ch.actor, answer.cardUid);
@@ -2198,6 +2485,19 @@ export function advancePhase(state: GameState): void {
   }
 
   if (state.phase === 'Battle') {
+    const p = state.players[state.activePlayer];
+    // Alice [ฝันค้างคืน]: leftover Soul becomes a token before the turn ends
+    if (p.leader.defId === 'leader-alice' && !p.leader.excarded && p.soulPool > 0) {
+      state.pendingChoice = {
+        type: 'choose_slot',
+        actor: p.id,
+        prompt: `[ฝันค้างคืน] Soul ที่เหลือ ${p.soulPool} จะกลายเป็น "ตุ๊กตาแห่งฝัน" — เลือกช่อง ลงทับตัวเดิมได้`,
+        allowedSlots: [...ALL_SLOTS],
+        purpose: 'dream_night',
+        canSkip: true,
+      };
+      return;
+    }
     endTurn(state);
     return;
   }
@@ -2223,6 +2523,7 @@ function endTurn(state: GameState): void {
     pl.spellsCastThisTurn = 0;
     pl.exiledThisTurnUids = [];
     pl.towerSoulUsedThisTurn = false;
+    pl.soulGainedThisTurn = false;
     pl.allCantInterceptThisTurn = false;
     pl.leader.tempPowerMod = 0;
     pl.leader.skill1UsedThisTurn = false;
@@ -2234,8 +2535,13 @@ function endTurn(state: GameState): void {
       const inst = pl.board[s];
       if (!inst) continue;
       if (inst.isLiarUnit) {
-        destroyBoardCard(state, pl.id, s);
+        destroyBoardCard(state, pl.id, s, 'expire');
         addLog(state, `Liar ยูนิตลงสุสานเมื่อจบเทิร์น`);
+        continue;
+      }
+      if (inst.expiresAfterTurnOf === active) {
+        destroyBoardCard(state, pl.id, s, 'expire');
+        addLog(state, `"${getCardDef(inst.defId).name}" ของ ${pl.name} สลายไปพร้อมรุ่งเช้า`);
         continue;
       }
       inst.tempPowerMod = inst.nextTurnPowerMod;
@@ -2253,6 +2559,9 @@ function endTurn(state: GameState): void {
       addLog(state, `🔄 ${pl.name} กลับสู่ร่างปกติ (หมดเวลา Excard)`);
     }
   }
+
+  state.strongDeathLastTurn = state.strongDeathThisTurn === true;
+  state.strongDeathThisTurn = false;
 
   // Start next turn
   state.turn += 1;
@@ -2301,9 +2610,9 @@ function endTurn(state: GameState): void {
   );
 }
 
-export function getDeckCountSummary(): { illusia: number; krov: number; vera: number } {
+export function getDeckCountSummary(): { illusia: number; krov: number; vera: number; alice: number } {
   const sum = (r: DeckRecipe) => r.entries.reduce((acc, e) => acc + e.count, 0);
-  return { illusia: sum(ILLUSIA_DECK), krov: sum(KROV_DECK), vera: sum(VERA_DECK) };
+  return { illusia: sum(ILLUSIA_DECK), krov: sum(KROV_DECK), vera: sum(VERA_DECK), alice: sum(ALICE_DECK) };
 }
 
 export { CARD_DEFS };

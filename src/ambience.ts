@@ -32,6 +32,7 @@ const LEADER_THEMES: Record<string, AmbientTheme> = {
   'leader-illusia': { style: 'illusion', deep: '#4c1d95', glow: '#d08bff' },
   'leader-krov': { style: 'battlefield', deep: '#7a4510', glow: '#ffc35c' },
   'leader-vera': { style: 'graveyard', deep: '#6b0f22', glow: '#ff5468' },
+  'leader-alice': { style: 'illusion', deep: '#7a2c5e', glow: '#ffb0d4' },
 };
 
 const LOSING_DAMAGE = 10;
