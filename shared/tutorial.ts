@@ -97,7 +97,7 @@ export function createTutorialGame(): GameState {
   );
 
   state.log = [
-    '[Tutorial] ยินดีต้อนรับสู่โหมดสอนเล่นแบบจับมือทำ! (ล็อกการสุ่มการ์ดทุกใบ)',
+    '[Tutorial] ยินดีต้อนรับสู่โหมดสอนเล่น Excard!',
     '[Tutorial] ลำดับ 6 เฟส: Beginning → Awakening → Draw → Showdown → Battle → End',
   ];
 

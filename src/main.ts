@@ -2102,44 +2102,39 @@ function renderMenu(): string {
             <div class="mode-icon">${uiIcon('swords', 32)}</div>
             <div class="mode-name">เล่นกับเพื่อนออนไลน์</div>
             <div class="mode-desc">
-              สร้างห้องรับรหัส 4 ตัว หรือใส่รหัสเพื่อเข้าห้อง<br/>
-              โหมดเล่นจริง (ซ่อนมือคู่แข่ง · ไม่มีย้อนกลับ)
+              สร้างห้องรับรหัส 4 ตัว หรือใส่รหัสเพื่อเข้าเล่นกับเพื่อน
             </div>
           </button>
 
           <button class="mode-card mode-bot" data-action="go-bot-setup">
             <div class="mode-icon">${uiIcon('crown', 32)}</div>
-            <div class="mode-name">สู้กับบอท (VS Bot)</div>
+            <div class="mode-name">สู้กับบอท</div>
             <div class="mode-desc">
-              เลือกเด็คเอง + เลือกระดับความยากได้ 2 ระดับ<br/>
-              ธรรมดา (รักษาทรัพยากร) · ยาก (เน้นหาวิธีปิดเกม)
+              เลือกเด็คและท้าดวลกับบอทได้ 2 ระดับความยาก
             </div>
           </button>
 
           <button class="mode-card mode-tutorial" data-action="start-tutorial">
             <div class="mode-icon">${uiIcon('spark', 32)}</div>
-            <div class="mode-name">โหมดสอนเล่น (Tutorial)</div>
+            <div class="mode-name">โหมดสอนเล่น</div>
             <div class="mode-desc">
-              สอนครบทุกพื้นฐานทีละขั้น (ล็อกการสุ่มการ์ด)<br/>
-              ลำดับเทิร์น · การ์ด · สกิล · Trigger · โจมตี · ป้องกัน · Excard
+              เรียนรู้กติกาและระบบการเล่นพื้นฐานทีละขั้นตอน
             </div>
           </button>
 
           <button class="mode-card mode-practice" data-action="go-practice-setup">
             <div class="mode-icon">${uiIcon('flask', 32)}</div>
-            <div class="mode-name">โหมดทดลอง (Practice)</div>
+            <div class="mode-name">โหมดทดลอง</div>
             <div class="mode-desc">
-              คุมเองทั้ง 2 ฝั่ง · ใช้เด็คที่จัดเองได้<br/>
-              ย้อนกลับ · จัดเรียงกองการ์ด · ปรับความเร็วเอฟเฟค
+              ทดลองคอมโบและเด็คที่จัดเอง ควบคุมได้ทั้ง 2 ฝั่ง
             </div>
           </button>
 
           <button class="mode-card mode-builder" data-action="go-deckbuilder">
             <div class="mode-icon">${uiIcon('cards', 32)}</div>
-            <div class="mode-name">จัดเด็ค (Deck Builder)</div>
+            <div class="mode-name">จัดเด็ค</div>
             <div class="mode-desc">
-              จัดเด็ค 60 ใบ + ทริกเกอร์ 15 ใบตามกติกาจริง<br/>
-              ค้นหาและกรองการ์ดครบทุกเงื่อนไข
+              สร้างและปรับแต่งเด็ค 60 ใบในสไตล์ของคุณเอง
             </div>
           </button>
         </div>
@@ -2380,12 +2375,12 @@ function renderBotSetup(): string {
           <div class="ps-col-title" style="margin-bottom:8px;">เลือกระดับความยากของบอท</div>
           <div class="bot-diff-grid">
             <button class="bot-diff-card ${botDifficulty === 'normal' ? 'selected normal' : ''}" data-action="bot-set-diff" data-diff="normal">
-              <div class="bot-diff-title">${uiIcon('shield', 16)} ระดับธรรมดา (Normal)</div>
-              <div class="bot-diff-desc">เล่นอย่างรอบคอบ เน้นรักษาทรัพยากรบนมือ ป้องกันสมดุล เหมาะสำหรับฝึกเล่นและลองเด็ค</div>
+              <div class="bot-diff-title">${uiIcon('shield', 16)} ระดับธรรมดา</div>
+              <div class="bot-diff-desc">เหมาะสำหรับฝึกเล่นและทดลองเด็คใหม่</div>
             </button>
             <button class="bot-diff-card ${botDifficulty === 'hard' ? 'selected hard' : ''}" data-action="bot-set-diff" data-diff="hard">
-              <div class="bot-diff-title">${uiIcon('swords', 16)} ระดับยาก (Hard)</div>
-              <div class="bot-diff-desc">เล่นดุดัน เน้นคำนวณหาทางปิดเกม ใช้ Soulbreak / Excard / บูสต์พลัง และป้องกันแม่นยำ</div>
+              <div class="bot-diff-title">${uiIcon('swords', 16)} ระดับยาก</div>
+              <div class="bot-diff-desc">คู่ต่อสู้สุดท้าทายสำหรับผู้เล่นที่พร้อมลุยจริง</div>
             </button>
           </div>
         </div>
@@ -2663,7 +2658,7 @@ function render(): void {
       ? `
       <div class="online-room-bar">
         <span>${uiIcon('crown', 13)} <strong>VS Bot</strong></span>
-        <span class="online-opp-status ${botDifficulty === 'hard' ? 'opp-off' : 'opp-on'}">${botDifficulty === 'hard' ? 'ระดับยาก (ปิดเกม)' : 'ระดับธรรมดา'}</span>
+        <span class="online-opp-status ${botDifficulty === 'hard' ? 'opp-off' : 'opp-on'}">${botDifficulty === 'hard' ? 'ระดับยาก' : 'ระดับธรรมดา'}</span>
       </div>
     `
       : isTutorial
