@@ -1485,51 +1485,62 @@ body {
   }
 }
 
-/* ===== PERSISTENT EXCARDED LEADER AURA ===== */
+/* ===== PERSISTENT EXCARDED LEADER FIRE AURA ===== */
 .slot.leader-slot.excard-aura {
-  --aura-main: #d946ef;
+  --aura-core: #fef08a;
+  --aura-main: #e879f9;
+  --aura-outer: #9333ea;
   --aura-sub: #fde047;
-  border-color: var(--aura-sub);
+  border-color: var(--aura-core);
   overflow: visible;
-  animation: excardAuraPulse 2.2s ease-in-out infinite;
+  animation: excardFlameFlicker 1.6s ease-in-out infinite;
 }
 
 .slot.leader-slot.excard-aura.aura-krov {
-  --aura-main: #f59e0b;
-  --aura-sub: #e0f2fe;
+  --aura-core: #fef9c3;
+  --aura-main: #fbbf24;
+  --aura-outer: #ea580c;
+  --aura-sub: #fed7aa;
 }
 
 .slot.leader-slot.excard-aura::before,
 .slot.leader-slot.excard-aura::after {
   content: '';
   position: absolute;
-  inset: -7px;
-  border-radius: 16px;
   pointer-events: none;
   z-index: 0;
 }
 
+/* Organic rising flame plumes wrapping around the card edges */
 .slot.leader-slot.excard-aura::before {
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    var(--aura-main) 60deg,
-    var(--aura-sub) 120deg,
-    transparent 180deg,
-    var(--aura-main) 240deg,
-    var(--aura-sub) 300deg,
-    transparent 360deg
-  );
-  filter: blur(7px);
-  opacity: 0.9;
-  animation: excardAuraSpin 3.6s linear infinite;
+  inset: -12px -9px -5px -9px;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 26% 52% at 14% 20%, var(--aura-core) 0%, var(--aura-main) 45%, transparent 75%),
+    radial-gradient(ellipse 30% 62% at 36% 12%, var(--aura-core) 0%, var(--aura-main) 42%, transparent 74%),
+    radial-gradient(ellipse 32% 66% at 64% 10%, var(--aura-core) 0%, var(--aura-main) 44%, transparent 75%),
+    radial-gradient(ellipse 26% 54% at 86% 22%, var(--aura-core) 0%, var(--aura-main) 45%, transparent 75%),
+    radial-gradient(ellipse 22% 55% at 4% 62%, var(--aura-main) 0%, var(--aura-outer) 52%, transparent 78%),
+    radial-gradient(ellipse 22% 55% at 96% 62%, var(--aura-main) 0%, var(--aura-outer) 52%, transparent 78%),
+    radial-gradient(ellipse 80% 42% at 50% 94%, var(--aura-outer) 0%, transparent 72%);
+  filter: blur(7px) saturate(1.25);
+  opacity: 0.92;
+  transform-origin: 50% 80%;
+  animation: excardFlameRise 1.35s ease-in-out infinite;
 }
 
+/* Crisp blazing inner rim + flickering ember halo hugging the card */
 .slot.leader-slot.excard-aura::after {
-  inset: -3px;
-  border: 2px solid var(--aura-sub);
-  box-shadow: 0 0 18px var(--aura-main), inset 0 0 16px var(--aura-main);
-  opacity: 0.85;
+  inset: -4px;
+  border-radius: 14px;
+  border: 2px solid var(--aura-core);
+  box-shadow:
+    0 0 12px var(--aura-core),
+    0 -5px 18px var(--aura-main),
+    0 0 24px var(--aura-outer),
+    inset 0 0 14px var(--aura-main);
+  opacity: 0.92;
+  animation: excardFlameRim 0.95s ease-in-out infinite alternate;
 }
 
 .slot.leader-slot.excard-aura .card-mini {
@@ -1577,21 +1588,61 @@ body {
   }
 }
 
-@keyframes excardAuraSpin {
-  from {
-    transform: rotate(0deg);
+@keyframes excardFlameRise {
+  0%, 100% {
+    transform: translateY(0) scaleX(0.99) scaleY(0.96) skewX(-1deg);
+    opacity: 0.85;
+    filter: blur(7px) saturate(1.2);
   }
-  to {
-    transform: rotate(360deg);
+  33% {
+    transform: translateY(-4px) scaleX(1.03) scaleY(1.09) skewX(1.4deg);
+    opacity: 1;
+    filter: blur(6px) saturate(1.35);
+  }
+  66% {
+    transform: translateY(-2px) scaleX(1.01) scaleY(1.03) skewX(-1.3deg);
+    opacity: 0.92;
+    filter: blur(7.5px) saturate(1.25);
   }
 }
 
-@keyframes excardAuraPulse {
-  0%, 100% {
-    box-shadow: 0 0 18px var(--aura-main), 0 0 36px rgba(250, 204, 21, 0.35);
+@keyframes excardFlameRim {
+  0% {
+    opacity: 0.8;
+    box-shadow:
+      0 0 10px var(--aura-core),
+      0 -4px 15px var(--aura-main),
+      0 0 20px var(--aura-outer),
+      inset 0 0 10px var(--aura-main);
   }
-  50% {
-    box-shadow: 0 0 34px var(--aura-main), 0 0 58px rgba(250, 204, 21, 0.7);
+  100% {
+    opacity: 1;
+    box-shadow:
+      0 0 16px var(--aura-core),
+      0 -8px 24px var(--aura-main),
+      0 0 32px var(--aura-outer),
+      inset 0 0 18px var(--aura-main);
+  }
+}
+
+@keyframes excardFlameFlicker {
+  0%, 100% {
+    box-shadow:
+      0 0 14px var(--aura-main),
+      0 -6px 24px var(--aura-outer),
+      0 4px 18px rgba(0, 0, 0, 0.65);
+  }
+  40% {
+    box-shadow:
+      0 0 22px var(--aura-core),
+      0 -12px 34px var(--aura-main),
+      0 0 42px var(--aura-outer);
+  }
+  70% {
+    box-shadow:
+      0 0 16px var(--aura-main),
+      0 -8px 28px var(--aura-outer),
+      0 0 30px var(--aura-main);
   }
 }
 
