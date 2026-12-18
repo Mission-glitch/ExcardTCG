@@ -63,7 +63,10 @@ check(errB.t === 'error', `illegal action rejected: "${(errB as { msg: string })
 const aHand = sA.state.players[sA.seat].hand;
 A.send({ t: 'action', action: { type: 'mulligan', returnUids: aHand.slice(0, 2).map((c) => c.uid) } });
 const afterA = (await A.next((m) => m.t === 'state')) as Extract<ServerMsg, { t: 'state' }>;
-check(afterA.state.players[sA.seat].hand.length === 5, 'A still has 5 cards after mulligan');
+check(
+  afterA.state.players[sA.seat].hand.length === aHand.length,
+  `A still has ${aHand.length} cards after mulligan`
+);
 check(afterA.state.mulliganDone?.[sA.seat] === true, 'A mulligan recorded');
 
 B.send({ t: 'action', action: { type: 'mulligan', returnUids: [] } });
