@@ -2441,7 +2441,7 @@ function renderBotSetup(): string {
 
 function renderTutorialCoach(): string {
   if (tutorialCompleted) return '';
-  const step = getTutorialStep(state, tutorialCompleted);
+  const step = getTutorialStep(state, tutorialCompleted, selectedAttacker !== null);
   if (step.completed) {
     tutorialCompleted = true;
     onlineToast = {
@@ -2886,7 +2886,7 @@ function syncTutorialSpotlight(): void {
     clearTutorialSpotlight();
     return;
   }
-  const step = getTutorialStep(state, tutorialCompleted);
+  const step = getTutorialStep(state, tutorialCompleted, selectedAttacker !== null);
   if (step.completed || !step.focusSelector) {
     if (step.completed) tutorialCompleted = true;
     clearTutorialSpotlight();
@@ -2907,14 +2907,7 @@ function syncTutorialSpotlight(): void {
   }
 
   // Spotlight every interactive target for the current step
-  let selector = step.focusSelector;
-  if (state.phase === 'Battle' && state.activePlayer === 0 && state.combat === null && state.pendingChoice === null) {
-    selector =
-      selectedAttacker === null
-        ? '.slot.highlight-attack'
-        : '[data-slot-id="1:leader"], .action-banner';
-  }
-  const targets = document.querySelectorAll<HTMLElement>(selector);
+  const targets = document.querySelectorAll<HTMLElement>(step.focusSelector);
   targets.forEach((el) => {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {

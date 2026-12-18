@@ -58,6 +58,53 @@ describe('AI Bot & Fixed-RNG Tutorial Mode', () => {
     const step1 = getTutorialStep(t1);
     expect(step1.step).toBe(1);
     expect(step1.total).toBe(10);
+    expect(step1.focusSelector).toBe('[data-hand-def="krov-spearman"]');
+
+    // Walk through Turn 1 Battle -> all units attacked -> must spotlight End Turn button ([data-action="next-phase"])!
+    const spear = t1.players[0].hand.find((c) => c.defId === 'krov-spearman')!;
+    applyAction(t1, { type: 'play-hand', uid: spear.uid }, 0, { trusted: true });
+    expect(getTutorialStep(t1).focusSelector).toBe('[data-slot-id="0:front0"]');
+    applyAction(t1, { type: 'answer', answer: { slot: 'front0' } }, 0, { trusted: true });
+
+    const archer = t1.players[0].hand.find((c) => c.defId === 'krov-archer')!;
+    applyAction(t1, { type: 'play-hand', uid: archer.uid }, 0, { trusted: true });
+    expect(getTutorialStep(t1).focusSelector).toBe('[data-slot-id="0:back0"]');
+    applyAction(t1, { type: 'answer', answer: { slot: 'back0' } }, 0, { trusted: true });
+
+    const haunted = t1.players[0].hand.find((c) => c.defId === 'trig-haunted')!;
+    expect(getTutorialStep(t1).focusSelector).toBe('[data-hand-def="trig-haunted"]');
+    applyAction(t1, { type: 'discard', uid: haunted.uid }, 0, { trusted: true });
+    applyAction(t1, { type: 'answer', answer: { drawInstead: false } }, 0, { trusted: true });
+
+    const cav = t1.players[0].hand.find((c) => c.defId === 'krov-cavalry')!;
+    expect(getTutorialStep(t1).focusSelector).toBe('[data-hand-def="krov-cavalry"]');
+    applyAction(t1, { type: 'play-hand', uid: cav.uid }, 0, { trusted: true });
+    applyAction(t1, { type: 'answer', answer: { slot: 'front1' } }, 0, { trusted: true });
+
+    // Enter Battle
+    expect(getTutorialStep(t1).focusSelector).toBe('[data-action="next-phase"]');
+    applyAction(t1, { type: 'next-phase' }, 0, { trusted: true });
+
+    // Before selecting attacker -> spotlight front0; after selecting -> spotlight enemy leader + banner
+    expect(getTutorialStep(t1, false, false).focusSelector).toBe('[data-slot-id="0:front0"]');
+    expect(getTutorialStep(t1, false, true).focusSelector).toBe('[data-slot-id="1:leader"], .action-banner');
+
+    const drainChoices = () => {
+      while (t1.pendingChoice !== null) {
+        const actor = t1.pendingChoice.actor;
+        const a = chooseBotAction(t1, actor, 'normal')!;
+        applyAction(t1, a, actor, { trusted: true });
+      }
+    };
+
+    // Attack with both front units -> then MUST spotlight End Turn ([data-action="next-phase"])!
+    applyAction(t1, { type: 'attack', attackerSlot: 'front0', targetSlot: 'leader', useSync: true }, 0, { trusted: true });
+    applyAction(t1, { type: 'intercept', slot: null }, 1, { trusted: true });
+    drainChoices();
+    applyAction(t1, { type: 'attack', attackerSlot: 'front1', targetSlot: 'leader', useSync: false }, 0, { trusted: true });
+    applyAction(t1, { type: 'intercept', slot: null }, 1, { trusted: true });
+    drainChoices();
+    expect(getTutorialStep(t1, false, false).focusSelector).toBe('[data-action="next-phase"]');
   });
 
   it('plays complete Normal vs Hard bot matches across Illusia, Krov Lans, and Vera without soft-locks', () => {

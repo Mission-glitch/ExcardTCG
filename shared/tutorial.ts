@@ -114,7 +114,11 @@ export function createTutorialGame(): GameState {
  * Computes the live hand-holding Tutorial Coach step based on current game state.
  * Designed so it NEVER gets stuck even if the player picks a different slot.
  */
-export function getTutorialStep(state: GameState, alreadyCompleted = false): TutorialStepInfo {
+export function getTutorialStep(
+  state: GameState,
+  alreadyCompleted = false,
+  hasSelectedAttacker = false
+): TutorialStepInfo {
   const total = 10;
   const p0 = state.players[0];
 
@@ -443,13 +447,18 @@ export function getTutorialStep(state: GameState, alreadyCompleted = false): Tut
         step: 5,
         total,
         topic: 'การโจมตี & Synchronize',
-        title: 'คลิกยูนิตแถวหน้าสีทอง → เลือกตี Leader ฝั่งตรงข้าม!',
-        instruction:
-          'คลิกยูนิตแถวหน้าที่สว่างสีทอง → ด้านบนจะมีปุ่มเลือก "โจมตี + Synchronize" หรือ "โจมตีเดี่ยว" → จากนั้นคลิกที่ Leader Illusia (กรอบแดง) เพื่อโจมตี!',
+        title: hasSelectedAttacker
+          ? 'คลิก Leader Illusia (กรอบแดง) เพื่อโจมตี!'
+          : 'คลิกยูนิตแถวหน้าสีทองเพื่อเลือกตัวโจมตี!',
+        instruction: hasSelectedAttacker
+          ? 'เลือกด้านบนได้ว่าจะ "โจมตี + Synchronize" หรือ "โจมตีเดี่ยว" จากนั้นคลิกที่ Leader Illusia (กรอบแดง) เพื่อสั่งโจมตี!'
+          : 'คลิกยูนิตแถวหน้าที่มีไอคอนดาบสีทองเพื่อเตรียมโจมตี!',
         deepExplain:
           'เมื่อโจมตีเข้า Leader จะเกิด "ดาเมจเช็ค" เท่ากับค่า BP ของตัวโจมตี (Synchronize บวกเฉพาะพลังโจมตี ไม่บวก BP ของตัวหลัง!)',
         tip: 'ตัวที่โจมตีแล้วจะหรี่แสงลง (โจมตีได้ 1 ครั้ง/เทิร์น) และจะกลับมามีแสงอีกครั้งใน Awakening Phase เทิร์นถัดไป',
-        focusSelector: '.slot.highlight-target, .slot.selected-attacker, .action-banner',
+        focusSelector: hasSelectedAttacker
+          ? '[data-slot-id="1:leader"], .action-banner'
+          : `[data-slot-id="0:${readyFront}"]`,
       };
     }
     return {
