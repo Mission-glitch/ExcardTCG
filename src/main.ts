@@ -2823,7 +2823,7 @@ function render(): void {
     </div>
 
     <!-- Top-center: Opponent Hand -->
-    <div class="opp-hand-bar">
+    <div class="opp-hand-bar" style="--hand-count:${topP.hand.length};">
       ${topP.hand.map((c) => renderHandCard(topP, c, false)).join('')}
     </div>
 
@@ -2910,7 +2910,7 @@ function render(): void {
     </div>
 
     <!-- Bottom Hand -->
-    <div class="my-hand-bar">
+    <div class="my-hand-bar" style="--hand-count:${bottomP.hand.length};">
       ${bottomP.hand.map((c) => renderHandCard(bottomP, c, true)).join('')}
     </div>
 
