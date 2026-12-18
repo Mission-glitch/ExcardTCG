@@ -108,18 +108,18 @@ export function createTutorialGame(): GameState {
  * Computes the live hand-holding Tutorial Coach step based on current game state.
  * Designed so it NEVER gets stuck even if the player picks a different slot.
  */
-export function getTutorialStep(state: GameState): TutorialStepInfo {
+export function getTutorialStep(state: GameState, alreadyCompleted = false): TutorialStepInfo {
   const total = 10;
   const p0 = state.players[0];
 
-  if (state.winner !== null) {
+  if (alreadyCompleted || state.winner !== null) {
     return {
       step: total,
       total,
-      topic: 'จบการฝึกซ้อม',
-      title: state.winner === 0 ? 'ยอดเยี่ยม! คุณผ่านโหมดฝึกสอนแล้ว!' : 'จบการฝึกซ้อมแล้ว!',
+      topic: 'ผ่านบทสอนแล้ว!',
+      title: state.winner === 0 ? 'ยอดเยี่ยม! คุณชนะการฝึกซ้อมแล้ว!' : 'จบการฝึกสอนแล้ว — เล่นต่อได้อิสระ!',
       instruction:
-        'คุณได้เรียนรู้ครบทั้ง 6 เฟส, การหา Soul (ทิ้งการ์ด/Soulbreak), Synchronize, Trigger, การป้องกัน, Falsion และ Excard แล้ว ลองไปลุยโหมดสู้กับบอทหรือออนไลน์กับเพื่อนได้เลย!',
+        'คุณเรียนครบทุกพื้นฐานแล้ว เล่นต่อจนจบเกมได้อย่างอิสระเลยครับ!',
       tip: 'กด "เริ่มบทสอนใหม่" หรือ "เมนูหลัก" ด้านซ้ายได้ตลอดเวลา',
       completed: true,
     };

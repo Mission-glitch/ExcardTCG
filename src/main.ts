@@ -116,6 +116,7 @@ let botDeck1Id = localStorage.getItem('excard-bot-d1') || 'builtin-krov';
 let botDifficulty: BotDifficulty = localStorage.getItem('excard-bot-diff') === 'hard' ? 'hard' : 'normal';
 let pickingBotSide: PlayerId | null = null;
 let botTimer: number | null = null;
+let tutorialCompleted = false;
 let state: GameState = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
 let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
@@ -326,6 +327,7 @@ function enterTutorialMode(): void {
   leaveOnlineRoom(false);
   mode = 'tutorial';
   screen = 'game';
+  tutorialCompleted = false;
   state = createTutorialGame();
   undoStack = [];
   viewingSide = 0;
@@ -2400,7 +2402,21 @@ function renderBotSetup(): string {
 }
 
 function renderTutorialCoach(): string {
-  const step = getTutorialStep(state);
+  if (tutorialCompleted) return '';
+  const step = getTutorialStep(state, tutorialCompleted);
+  if (step.completed) {
+    tutorialCompleted = true;
+    onlineToast = {
+      iconHtml: uiIcon('trophy', 15),
+      text: 'ผ่านบทสอนครบทุกขั้นแล้ว! เล่นต่อได้อย่างอิสระเลยครับ',
+    };
+    if (onlineToastTimer !== null) clearTimeout(onlineToastTimer);
+    onlineToastTimer = window.setTimeout(() => {
+      onlineToast = null;
+      render();
+    }, 3600);
+    return '';
+  }
   const pct = Math.min(100, Math.round((step.step / step.total) * 100));
   return `
     <div class="tutorial-coach ${step.completed ? 'is-done' : ''}">
@@ -2828,12 +2844,13 @@ function clearTutorialSpotlight(): void {
 }
 
 function syncTutorialSpotlight(): void {
-  if (screen !== 'game' || mode !== 'tutorial') {
+  if (screen !== 'game' || mode !== 'tutorial' || tutorialCompleted) {
     clearTutorialSpotlight();
     return;
   }
-  const step = getTutorialStep(state);
+  const step = getTutorialStep(state, tutorialCompleted);
   if (step.completed || !step.focusSelector) {
+    if (step.completed) tutorialCompleted = true;
     clearTutorialSpotlight();
     return;
   }
