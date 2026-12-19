@@ -692,10 +692,10 @@ body {
 
 .tutorial-coach {
   position: fixed;
-  right: 16px;
+  right: 10px;
   bottom: 132px;
   z-index: 42;
-  width: min(350px, calc(100vw - 32px));
+  width: min(318px, calc(100vw - 32px));
   padding: 12px 14px;
   border-radius: 12px;
   background: rgba(9, 15, 32, 0.97);
@@ -703,6 +703,13 @@ body {
   border-left: 4px solid #facc15;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.8), 0 0 20px rgba(56, 189, 248, 0.25);
   pointer-events: none;
+}
+
+.tc-next {
+  pointer-events: auto;
+  width: 100%;
+  margin-top: 9px;
+  justify-content: center;
 }
 
 .tc-progress {
@@ -1798,6 +1805,12 @@ body {
   align-items: center;
   gap: 8px;
   max-width: 640px;
+}
+
+/* Picking a target: sits over the hand so it never hides an enemy row */
+.action-banner.is-target-pick {
+  top: auto;
+  bottom: 6px;
 }
 
 .action-banner-title {

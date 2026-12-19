@@ -100,6 +100,13 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     description:
       'เมื่อยูนิตนี้รับแทน (Intercept) ในการป้องกัน จะเอาพลังโจมตีของตัวเองสวนกลับใส่ยูนิตที่โจมตีด้วย',
   },
+  leapGuard: {
+    id: 'leapGuard',
+    label: 'โดดรับ',
+    accent: '#f9a8d4',
+    description:
+      'การโจมตีครั้งแรกของศัตรูในแต่ละเทิร์นต้องตียูนิตนี้ก่อนเท่านั้น (อยู่แถวหน้าหรือแถวหลังก็ได้ · ถ้ามีหลายตัว เลือกตีตัวไหนก็ได้)',
+  },
   intercept: {
     id: 'intercept',
     label: 'รับแทน (Intercept)',
@@ -179,6 +186,7 @@ const KEYWORD_RULES: KeywordRule[] = [
   { pattern: /ผนึก\(\d+\)/g, id: 'seal' },
   { pattern: /\[เงาจู่โจม\]/g, id: 'shadowStrike' },
   { pattern: /สวนกลับ/g, id: 'counter' },
+  { pattern: /โดดรับ/g, id: 'leapGuard' },
   { pattern: /รับแทน/g, id: 'intercept' },
   { pattern: /\bPhenomenon\b/gi, id: 'trigger' },
   { pattern: /ทริกเกอร์/g, id: 'trigger' },

@@ -19,6 +19,7 @@ import {
   getEmptySlots,
   getPendingAttackStats,
   getUnitSlots,
+  getLeapGuardTargets,
   getValidAttackTargets,
   getValidInterceptors,
   getValidSyncSlot,
@@ -700,6 +701,34 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
   return { type: 'next-phase' };
 }
 
+/** The first attack has to hit a "โดดรับ" unit: kill it with the smallest force that can, else spend the weakest attacker. */
+function hitLeapGuard(
+  state: GameState,
+  botId: PlayerId,
+  attackers: Array<SlotKey | 'leader'>,
+  targets: SlotKey[]
+): GameAction {
+  const oppId = opponentOf(botId);
+  const me = state.players[botId];
+  const options = attackers.flatMap((atk) => {
+    const solo = getEffectivePower(state, botId, atk) + backAttackBonus(me, atk);
+    const partner = getValidSyncSlot(state, botId, atk);
+    const pair = partner
+      ? solo + getEffectivePower(state, botId, partner) + (me.board[partner]?.defId === 'krov-archer' ? 1 : 0)
+      : solo;
+    return targets.flatMap((target) => {
+      const hp = getCurrentHp(state, oppId, target);
+      return [
+        { atk, target, useSync: false, power: solo, kills: solo >= hp },
+        ...(partner ? [{ atk, target, useSync: true, power: pair, kills: pair >= hp }] : []),
+      ];
+    });
+  });
+  options.sort((a, b) => Number(b.kills) - Number(a.kills) || a.power - b.power);
+  const { atk, target, useSync } = options[0];
+  return { type: 'attack', attackerSlot: atk, targetSlot: target, useSync };
+}
+
 function handleBattle(state: GameState, botId: PlayerId, difficulty: BotDifficulty): GameAction {
   const me = state.players[botId];
   const oppId = opponentOf(botId);
@@ -727,10 +756,19 @@ function handleBattle(state: GameState, botId: PlayerId, difficulty: BotDifficul
     const db = b === 'leader' ? null : me.board[b]?.defId;
     if (da === 'ill-conman' && db !== 'ill-conman') return -1;
     if (db === 'ill-conman' && da !== 'ill-conman') return 1;
+    // Silas: one attack from each row first, to open Excard for the rest of the turn
+    if (me.leader.defId === 'leader-silas' && !me.leader.excarded) {
+      const opens = (s: SlotKey | 'leader') =>
+        (BACK_SLOTS as string[]).includes(s) ? !me.backAttackedThisTurn : !me.frontAttackedThisTurn;
+      if (opens(a) !== opens(b)) return opens(a) ? -1 : 1;
+    }
     const bpa = getEffectiveBp(state, botId, a);
     const bpb = getEffectiveBp(state, botId, b);
     return difficulty === 'hard' ? a === 'leader' ? 1 : b === 'leader' ? -1 : bpa - bpb : bpb - bpa;
   });
+
+  const forced = getLeapGuardTargets(state, botId);
+  if (forced.length > 0) return hitLeapGuard(state, botId, attackers, forced);
 
   const atk = attackers[0];
   const atkPow = getEffectivePower(state, botId, atk) + backAttackBonus(me, atk);

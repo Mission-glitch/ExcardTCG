@@ -239,6 +239,7 @@ function renderHoverPreview(defId: string | null): string {
     tags.push(def.kind === 'quick' ? 'เวท Quick' : def.kind === 'domain' ? 'Domain' : 'เวทปกติ');
   }
   if (def.keywords?.includes('counter')) tags.push('สวนกลับ');
+  if (def.keywords?.includes('leapGuard')) tags.push('โดดรับ');
   if (def.keywords?.includes('invoke')) tags.push('Invoke');
 
   return `

@@ -244,7 +244,6 @@ export function invokeDamage(state: GameState, player: PlayerId, count = 1): num
 
 // ===== SILAS / ENTROPY =====
 
-export const SILAS_EXCARD_ATTACKS = 3;
 const SILAS_HITS_PER_TURN = 2;
 
 /** Cascade: this player's back row may attack on its own. */
@@ -595,7 +594,16 @@ export function getValidSyncSlot(state: GameState, player: PlayerId, attackerSlo
   return null;
 }
 
+/** Keyword "โดดรับ": enemy units (either row) that the first attack of this turn has to hit. */
+export function getLeapGuardTargets(state: GameState, attackerOwner: PlayerId): SlotKey[] {
+  if (state.players[attackerOwner].attackedThisTurn) return [];
+  const defender = state.players[opponentOf(attackerOwner)];
+  return ALL_SLOTS.filter((s) => hasKeyword(defender.board[s], 'leapGuard'));
+}
+
 export function getValidAttackTargets(state: GameState, attackerOwner: PlayerId): Array<SlotKey | 'leader'> {
+  const forced = getLeapGuardTargets(state, attackerOwner);
+  if (forced.length > 0) return forced;
   const defender = state.players[opponentOf(attackerOwner)];
   const targets: Array<SlotKey | 'leader'> = ['leader'];
   const hasFrontUnits = FRONT_SLOTS.some((s) => isUnitCard(defender.board[s]));
@@ -778,7 +786,7 @@ export function canActivateExcard(state: GameState, player: PlayerId): boolean {
     return getEffectivePower(state, player, 'leader') >= 10;
   }
   if (p.leader.defId === 'leader-silas') {
-    return state.activePlayer === player && (p.attacksThisTurn ?? 0) >= SILAS_EXCARD_ATTACKS;
+    return state.activePlayer === player && !!p.frontAttackedThisTurn && !!p.backAttackedThisTurn;
   }
   if (p.leader.defId === 'leader-alice') {
     return state.activePlayer === player && state.strongDeathLastTurn === true;
@@ -1823,7 +1831,12 @@ export function declareAttack(
     }
   }
 
-  p.attacksThisTurn = (p.attacksThisTurn ?? 0) + 1;
+  p.attackedThisTurn = true;
+  // Counts the attacker itself; a Synchronize partner did not attack
+  if (attackerSlot !== 'leader') {
+    if (isBackSlot(attackerSlot)) p.backAttackedThisTurn = true;
+    else p.frontAttackedThisTurn = true;
+  }
 
   let bonusBp = 0;
   const attackerName =
@@ -2821,7 +2834,9 @@ function endTurn(state: GameState): void {
     pl.towerSoulUsedThisTurn = false;
     pl.soulGainedThisTurn = false;
     pl.allCantInterceptThisTurn = false;
-    pl.attacksThisTurn = 0;
+    pl.attackedThisTurn = false;
+    pl.frontAttackedThisTurn = false;
+    pl.backAttackedThisTurn = false;
     pl.backHitsThisTurn = 0;
     if (pl.id === active) pl.soulDrained = false;
     pl.leader.tempPowerMod = 0;

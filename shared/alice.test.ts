@@ -8,6 +8,7 @@ import {
   getCurrentHp,
   getEffectiveBp,
   getEffectivePower,
+  getValidAttackTargets,
 } from './engine';
 import { CardInstance, GameState, PlayerId, SlotKey } from './types';
 
@@ -45,6 +46,33 @@ function endWithDream(s: GameState, soul: number, slot: SlotKey = 'front0'): voi
 }
 
 describe('Leader Alice', () => {
+  it('โดดรับ: the first enemy attack of each turn must hit the dream token, the next one is free', () => {
+    for (const slot of ['front0', 'back2'] as SlotKey[]) {
+      const s = aliceGame();
+      s.players[0].board.front1 = mk('alice-rag-doll');
+      endWithDream(s, 6, slot);
+      const foe = s.players[1];
+      foe.board.front0 = mk('krov-spearman', 1);
+      foe.board.front1 = mk('krov-spearman', 1);
+      act(s, { type: 'next-phase' }, 1);
+      expect(getValidAttackTargets(s, 1)).toEqual([slot]);
+      applyAction(s, { type: 'attack', attackerSlot: 'front0', targetSlot: 'leader', useSync: false }, 1);
+      expect(s.combat).toBeNull();
+      expect(foe.board.front0!.rested).toBe(false);
+
+      act(s, { type: 'attack', attackerSlot: 'front0', targetSlot: slot, useSync: false }, 1);
+      if (s.combat) act(s, { type: 'intercept', slot: null });
+      expect(s.players[0].board[slot]?.damageTaken).toBeGreaterThan(0);
+      expect(getValidAttackTargets(s, 1)).toContain('leader');
+      act(s, { type: 'next-phase' }, 1);
+      expect(foe.attackedThisTurn).toBe(false);
+    }
+  });
+
+  it('both dream tokens have โดดรับ', () => {
+    for (const id of ['token-dream-doll', 'token-dream-true']) expect(getCardDef(id).keywords).toContain('leapGuard');
+  });
+
   it('starter deck is legal: 60 cards, 15 Phenomenon, at most 3 copies, own factors only', () => {
     const count = (f: (id: string) => boolean) =>
       ALICE_DECK.entries.filter((e) => f(e.defId)).reduce((a, e) => a + e.count, 0);
@@ -91,6 +119,7 @@ describe('Leader Alice', () => {
     // Counter: an attacker that is blocked takes the token's power
     s.players[1].board.front0 = mk('krov-loyal-knight', 1);
     act(s, { type: 'next-phase' }, 1);
+    s.players[1].attackedThisTurn = true; // past โดดรับ
     act(s, { type: 'attack', attackerSlot: 'front0', targetSlot: 'leader', useSync: false }, 1);
     act(s, { type: 'intercept', slot: 'front0' });
     expect(s.players[1].board.front0).toBeNull();
@@ -117,6 +146,7 @@ describe('Leader Alice', () => {
     killed.players[0].hand.push(wake, fuel);
     killed.players[1].board.front0 = mk('krov-recruit', 1);
     act(killed, { type: 'next-phase' }, 1);
+    killed.players[1].attackedThisTurn = true; // past โดดรับ
     act(killed, { type: 'attack', attackerSlot: 'front0', targetSlot: 'leader', useSync: false }, 1);
     act(killed, { type: 'discard', uid: fuel.uid });
     act(killed, { type: 'play-hand', uid: wake.uid });

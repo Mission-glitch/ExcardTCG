@@ -73,6 +73,7 @@ import {
   getEffectiveMaxHp,
   getEffectivePower,
   getPendingAttackStats,
+  getLeapGuardTargets,
   getValidAttackTargets,
   getValidInterceptors,
   getValidSyncSlot,
@@ -81,7 +82,6 @@ import {
   previewSoulGain,
   isUnitCard,
   opponentOf,
-  SILAS_EXCARD_ATTACKS,
   shuffle,
 } from '../shared/engine';
 import { setSoundscapeMood } from './soundscape';
@@ -98,7 +98,7 @@ import {
 import { getAllDecks, getDeckById, savedDeckToRecipe, validateDeck } from './decks';
 import { formatCardTextWithKeywords, hideKeywordTooltip, initKeywordTooltips } from './keywords';
 import { BotDifficulty, chooseBotAction } from '../shared/bot';
-import { createTutorialGame, getTutorialStep } from '../shared/tutorial';
+import { acceptTutorialAction, createTutorialGame, TUTORIAL_CHAPTERS, TUTORIAL_STEPS } from '../shared/tutorial';
 import {
   ALL_SLOTS,
   BACK_SLOTS,
@@ -138,6 +138,8 @@ let botDifficulty: BotDifficulty = localStorage.getItem('excard-bot-diff') === '
 let pickingBotSide: PlayerId | null = null;
 let botTimer: number | null = null;
 let tutorialCompleted = false;
+/** Where the player is in TUTORIAL_STEPS. */
+let tutorialIndex = 0;
 let state: GameState = createGame(ILLUSIA_DECK, KROV_DECK, undefined, { mulligan: true });
 let undoStack: GameState[] = [];
 let viewingSide: PlayerId = 0;
@@ -318,6 +320,11 @@ function scheduleBotTurnIfNeeded(): void {
   if (state.winner !== null) return;
   if (isPhaseTransitionLocked()) return;
 
+  if (mode === 'tutorial' && !tutorialCompleted) {
+    scheduleTrainerStep();
+    return;
+  }
+
   const diff: BotDifficulty = mode === 'tutorial' ? 'normal' : botDifficulty;
   const nextAct = chooseBotAction(state, 1, diff);
   if (!nextAct) return;
@@ -330,10 +337,6 @@ function scheduleBotTurnIfNeeded(): void {
     if (isPhaseTransitionLocked()) return;
     const action = chooseBotAction(state, 1, diff);
     if (!action) return;
-    // In Tutorial Mode (before completion), Tutor Bot always attacks Player's Leader so player gets to practice Intercept!
-    if (mode === 'tutorial' && !tutorialCompleted && action.type === 'attack') {
-      action.targetSlot = 'leader';
-    }
     const prev = structuredClone(state);
     const res = applyAction(state, action, 1, { trusted: true });
     if (!res.ok) return;
@@ -341,6 +344,35 @@ function scheduleBotTurnIfNeeded(): void {
     renderWithVfx(prev);
     scheduleBotTurnIfNeeded();
   }, delayMs);
+}
+
+/** The trainer plays its scripted moves on its own, slowly enough to read along. */
+function scheduleTrainerStep(): void {
+  const step = TUTORIAL_STEPS[tutorialIndex];
+  if (step?.by !== 'foe' || !step.action) return;
+  botTimer = window.setTimeout(() => {
+    botTimer = null;
+    if (screen !== 'game' || mode !== 'tutorial' || tutorialCompleted || isPhaseTransitionLocked()) return;
+    const prev = structuredClone(state);
+    if (!applyAction(state, step.action!(state), 1, { trusted: true }).ok) return;
+    tutorialIndex += 1;
+    syncAutoView();
+    renderWithVfx(prev);
+    scheduleBotTurnIfNeeded();
+  }, (isFastMode() ? 700 : 1300) + excardSceneRemaining());
+}
+
+/** Shown when the player clicks something the current step did not ask for. */
+function tutorialHint(): void {
+  const step = TUTORIAL_STEPS[tutorialIndex];
+  showOnlineNotice(
+    step?.by === 'player'
+      ? `ยังไม่ใช่จุดนี้ · ${step.title}`
+      : step?.by === 'read'
+        ? 'อ่านกล่องคำแนะนำ แล้วกด "ต่อไป"'
+        : 'รอคู่ฝึกสักครู่',
+    uiIcon('spark', 15)
+  );
 }
 
 function enterPracticeMode(): void {
@@ -394,6 +426,7 @@ function enterTutorialMode(): void {
   mode = 'tutorial';
   screen = 'game';
   tutorialCompleted = false;
+  tutorialIndex = 0;
   state = createTutorialGame();
   undoStack = [];
   viewingSide = 0;
@@ -433,6 +466,16 @@ function dispatchAction(action: GameAction, actor: PlayerId): void {
     conn.send({ t: 'action', action });
     return;
   }
+  const inLesson = mode === 'tutorial' && !tutorialCompleted;
+  if (inLesson) {
+    const accepted = acceptTutorialAction(state, tutorialIndex, action);
+    if (!accepted) {
+      tutorialHint();
+      render();
+      return;
+    }
+    action = accepted;
+  }
   const prev = structuredClone(state);
   saveUndoSnapshot();
   const res = applyAction(state, action, actor, { trusted: true });
@@ -440,6 +483,7 @@ function dispatchAction(action: GameAction, actor: PlayerId): void {
     undoStack.pop();
     return;
   }
+  if (inLesson) tutorialIndex += 1;
   if (action.type === 'mulligan') mulliganSelected.clear();
   syncAutoView();
   renderWithVfx(prev);
@@ -1909,6 +1953,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
           data-player="${p.id}"
           data-uid="${c.uid}"
           data-hover-dmg="${p.id}:${c.uid}"
+          ${isBottom && !c.faceDown ? `data-tut="${c.defId}"` : ''}
           title="${c.faceDown ? 'คว่ำแล้ว (ใช้ SB ไปแล้ว)' : sbCostReady ? `คลิกเพื่อคว่ำ "${def.name}" จ่ายค่า SB(1)` : `${def.name} (คลิกเพื่อ SB รับ Soul +${soulVal})`}"
         >
           ${
@@ -2206,7 +2251,7 @@ function renderActionBanner(): string {
       const syncBonus = syncInst?.defId === 'krov-archer' ? 1 : 0;
       const syncPow = getEffectivePower(state, state.activePlayer, syncSlot) + syncBonus;
       return `
-        <div class="action-banner">
+        <div class="action-banner is-target-pick">
           <div class="action-banner-title">
             ${uiIcon('target', 15)} คลิกเป้าหมายฝั่งตรงข้ามเพื่อโจมตี · เลือกรูปแบบการโจมตีด้านล่าง (หรือคลิกตัวแถวหลังเพื่อสลับ)
           </div>
@@ -2223,7 +2268,7 @@ function renderActionBanner(): string {
       `;
     }
     return `
-      <div class="action-banner">
+      <div class="action-banner is-target-pick">
         <div class="action-banner-title">${uiIcon('target', 15)} คลิกเป้าหมายที่เรืองแสงสีแดงฝั่งตรงข้ามเพื่อโจมตี (พลัง ${atkPow})</div>
         <div class="action-banner-btns">
           <button class="btn" data-action="cancel-attack">ยกเลิกการเลือก</button>
@@ -2265,6 +2310,11 @@ function renderZoomPanel(): string {
   if (def.keywords?.includes('counter')) {
     stats.push(
       `<span class="kw-chip" data-kw-id="counter" style="--kw-accent:#fb7185;" tabindex="0">${uiIcon('bolt', 12)} สวนกลับ</span>`
+    );
+  }
+  if (def.keywords?.includes('leapGuard')) {
+    stats.push(
+      `<span class="kw-chip" data-kw-id="leapGuard" style="--kw-accent:#f9a8d4;" tabindex="0">${uiIcon('shield', 12)} โดดรับ</span>`
     );
   }
 
@@ -2632,33 +2682,22 @@ function renderBotSetup(): string {
 }
 
 function renderTutorialCoach(): string {
-  if (tutorialCompleted) return '';
-  const step = getTutorialStep(state, tutorialCompleted, selectedAttacker !== null);
-  if (step.completed) {
-    tutorialCompleted = true;
-    onlineToast = {
-      iconHtml: uiIcon('trophy', 15),
-      text: 'ผ่านบทสอนครบทุกขั้นแล้ว! เล่นต่อได้อย่างอิสระเลยครับ',
-    };
-    if (onlineToastTimer !== null) clearTimeout(onlineToastTimer);
-    onlineToastTimer = window.setTimeout(() => {
-      onlineToast = null;
-      render();
-    }, 3600);
-    return '';
-  }
-  const pct = Math.min(100, Math.round((step.step / step.total) * 100));
+  const step = TUTORIAL_STEPS[tutorialIndex];
+  if (tutorialCompleted || !step) return '';
+  const pct = Math.round(((tutorialIndex + 1) / TUTORIAL_STEPS.length) * 100);
+  const last = tutorialIndex === TUTORIAL_STEPS.length - 1;
   return `
-    <div class="tutorial-coach ${step.completed ? 'is-done' : ''}">
+    <div class="tutorial-coach">
       <div class="tc-head">
-        <span class="tc-step-pill">${uiIcon('spark', 12)} บทที่ ${step.step}/${step.total}</span>
-        <span class="tc-topic">${escapeHtml(step.topic)}</span>
+        <span class="tc-step-pill">${uiIcon('spark', 12)} บทที่ ${step.chapter}/${TUTORIAL_CHAPTERS.length}</span>
+        <span class="tc-topic">${escapeHtml(TUTORIAL_CHAPTERS[step.chapter - 1])}</span>
       </div>
       <div class="tc-progress"><div class="tc-progress-bar" style="width:${pct}%;"></div></div>
       <div class="tc-title">${escapeHtml(step.title)}</div>
       <div class="tc-inst">${escapeHtml(step.instruction)}</div>
       ${step.deepExplain ? `<div class="tc-deep">${escapeHtml(step.deepExplain)}</div>` : ''}
-      <div class="tc-tip">${uiIcon('bolt', 12)} <span>${escapeHtml(step.tip)}</span></div>
+      ${step.tip ? `<div class="tc-tip">${uiIcon('bolt', 12)} <span>${escapeHtml(step.tip)}</span></div>` : ''}
+      ${step.by === 'read' ? `<button class="btn btn-gold tc-next" data-action="tutorial-next">${last ? 'เล่นต่ออย่างอิสระ' : 'เข้าใจแล้ว ต่อไป'}</button>` : ''}
     </div>
   `;
 }
@@ -2876,7 +2915,7 @@ function render(): void {
           : bottomP.leader.defId === 'leader-silas'
             ? bottomP.leader.excarded
               ? `${uiIcon('spark', 14)} [แปรผัน] ${Math.min(2, bottomP.backHitsThisTurn ?? 0)}/2`
-              : `${uiIcon('swords', 14)} โจมตี ${Math.min(SILAS_EXCARD_ATTACKS, bottomP.attacksThisTurn ?? 0)}/${SILAS_EXCARD_ATTACKS} → Excard`
+              : `${uiIcon('swords', 14)} หน้า ${bottomP.frontAttackedThisTurn ? 1 : 0}/1 · หลัง ${bottomP.backAttackedThisTurn ? 1 : 0}/1 → Excard`
             : `${uiIcon('shield', 14)} [เรียกพล] SB(1)`;
   const veraDevourBtn =
     bottomP.leader.defId === 'leader-vera'
@@ -3073,9 +3112,9 @@ function syncTutorialSpotlight(): void {
     clearTutorialSpotlight();
     return;
   }
-  const step = getTutorialStep(state, tutorialCompleted, selectedAttacker !== null);
-  if (step.completed || !step.focusSelector) {
-    if (step.completed) tutorialCompleted = true;
+  const step = TUTORIAL_STEPS[tutorialIndex];
+  const focus = (selectedAttacker !== null && step?.focusTarget) || step?.focus;
+  if (!focus) {
     clearTutorialSpotlight();
     return;
   }
@@ -3094,7 +3133,7 @@ function syncTutorialSpotlight(): void {
   }
 
   // Spotlight every interactive target for the current step
-  const targets = document.querySelectorAll<HTMLElement>(step.focusSelector);
+  const targets = document.querySelectorAll<HTMLElement>(focus);
   targets.forEach((el) => {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {
@@ -3141,6 +3180,12 @@ function syncTutorialSpotlight(): void {
 
 window.addEventListener('resize', () => {
   if (screen === 'game' && mode === 'tutorial') {
+    syncTutorialSpotlight();
+  }
+});
+
+document.addEventListener('transitionend', (e) => {
+  if (screen === 'game' && mode === 'tutorial' && (e.target as HTMLElement).closest?.('.hand-card')) {
     syncTutorialSpotlight();
   }
 });
@@ -3579,14 +3624,36 @@ document.addEventListener('click', (e) => {
       toggleFastMode();
       render();
       return;
+    case 'tutorial-next':
+      if (mode !== 'tutorial' || TUTORIAL_STEPS[tutorialIndex]?.by !== 'read' || isPhaseTransitionLocked()) return;
+      playSfx('ui_click');
+      tutorialIndex += 1;
+      tutorialCompleted = tutorialIndex >= TUTORIAL_STEPS.length;
+      render();
+      scheduleBotTurnIfNeeded();
+      return;
     case 'select-attacker':
       if (isPhaseTransitionLocked()) return;
+      if (mode === 'tutorial' && !tutorialCompleted) {
+        const want = TUTORIAL_STEPS[tutorialIndex]?.action?.(state);
+        if (want?.type !== 'attack' || want.attackerSlot !== slot) {
+          tutorialHint();
+          render();
+          return;
+        }
+      }
       selectedAttacker = selectedAttacker === slot ? null : slot;
       selectedAttackForceSync = null;
       if (selectedAttacker !== null && backRowCanAttack(state.players[state.activePlayer])) {
         // Silas: a partner that could still attack on its own must not be spent on Synchronize by accident
         const partner = getValidSyncSlot(state, state.activePlayer, selectedAttacker);
         if (partner && canAttackWith(state, state.activePlayer, partner)) selectedAttackForceSync = false;
+      }
+      const forced = selectedAttacker !== null ? getLeapGuardTargets(state, state.activePlayer) : [];
+      if (forced.length > 0) {
+        const defender = state.players[opponentOf(state.activePlayer)];
+        const names = forced.map((s) => `"${getCardDef(defender.board[s]!.defId).name}"`).join(' หรือ ');
+        showOnlineNotice(`โดดรับ · การโจมตีแรกต้องตี ${names} ก่อน`, uiIcon('shield', 15));
       }
       render();
       return;

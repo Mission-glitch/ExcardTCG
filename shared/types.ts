@@ -22,7 +22,7 @@ export type CardKind =
 
 export type TriggerType = 'Haunted' | 'Desire' | 'Recovery' | 'Vengeance' | 'Liar';
 
-export type Keyword = 'counter' | 'invoke';
+export type Keyword = 'counter' | 'invoke' | 'leapGuard';
 
 export type Phase = 'Mulligan' | 'Beginning' | 'Awakening' | 'Draw' | 'Showdown' | 'Battle' | 'End';
 
@@ -134,7 +134,10 @@ export interface PlayerState {
   /** Desire Phenomenons opened by damage checks: extra cards at this player's next Beginning phase. */
   desireDraws?: number;
   soulGainedThisTurn?: boolean;
-  attacksThisTurn?: number;
+  attackedThisTurn?: boolean;
+  /** Silas's Excard needs an attack from each row in the same turn. */
+  frontAttackedThisTurn?: boolean;
+  backAttackedThisTurn?: boolean;
   /** Back-row hits on the enemy Leader this turn. */
   backHitsThisTurn?: number;
   /** รีดพลัง: the first Soul gain of this player's next turn is 1 smaller. */

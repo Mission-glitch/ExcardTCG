@@ -98,7 +98,32 @@ describe('Leader Silas', () => {
     expect(s.players[1].damage).toHaveLength(3);
   });
 
-  it('Excard opens after 3 attacks; Ex picks an effect, at most 2 hits a turn', () => {
+  it('Excard needs one front and one back attack in the same turn', () => {
+    const board = {
+      front0: 'silas-poisoner', front1: 'silas-poisoner', front2: 'silas-poisoner',
+      back0: 'silas-poisoner', back1: 'silas-poisoner', back2: 'silas-poisoner',
+    };
+    // Front row only, even with Synchronize, is not enough
+    const front = silasGame(board);
+    toBattle(front);
+    strike(front, 'front0', true);
+    strike(front, 'front1');
+    strike(front, 'front2');
+    expect(canActivateExcard(front, 0)).toBe(false);
+    strike(front, 'back1');
+    expect(canActivateExcard(front, 0)).toBe(true);
+
+    // Back row only is not enough either, and the count starts over each turn
+    const back = silasGame(board);
+    toBattle(back);
+    strike(back, 'back0');
+    strike(back, 'back1');
+    expect(canActivateExcard(back, 0)).toBe(false);
+    act(back, { type: 'next-phase' });
+    expect(back.players[0].backAttackedThisTurn).toBe(false);
+  });
+
+  it('Ex picks an effect, at most 2 hits a turn', () => {
     const s = silasGame({
       front0: 'silas-poisoner', front1: 'silas-poisoner', front2: 'silas-poisoner',
       back0: 'silas-poisoner', back1: 'silas-poisoner', back2: 'silas-poisoner',
@@ -106,9 +131,8 @@ describe('Leader Silas', () => {
     toBattle(s);
     strike(s, 'front0');
     strike(s, 'front1');
-    expect(canActivateExcard(s, 0)).toBe(false);
-    strike(s, 'front2');
-    act(s, { type: 'activate-excard' });
+    // Already in Ex form, to see both picks of one turn
+    s.players[0].leader.excarded = true;
     const deck = s.players[1].deck.length;
 
     strike(s, 'back0');
@@ -118,7 +142,7 @@ describe('Leader Silas', () => {
     expect(s.pendingChoice?.type).toBe('choose_option');
     act(s, { type: 'answer', answer: { option: 'seal' } });
     expect(s.players[1].damage.filter((c) => c.faceDown)).toHaveLength(1);
-    expect(s.players[1].damage).toHaveLength(4); // the damage check still happened
+    expect(s.players[1].damage).toHaveLength(3); // the damage check still happened
 
     strike(s, 'back1');
     act(s, { type: 'answer', answer: { option: 'poison' } });
