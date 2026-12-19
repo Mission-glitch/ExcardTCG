@@ -1,12 +1,17 @@
-// Third sound set: few, short, dry, and all made of the same three things, so they belong together.
-//   thud = the wooden table, air = a card moving, note = one soft wooden bar (always notes of the same D scale)
-// Rule: at most three layers per sound, and no echo tail. NOT USED BY THE GAME YET: waiting for the owner's approval.
+// Fourth sound set: modern digital card game. NOT USED BY THE GAME YET: waiting for the owner's approval.
+// Built after measuring the owner's references (Pokemon stat raise, Yu-Gi-Oh Master Duel). What they share:
+//   1. a bright edge in the first 50 ms, a synth voice in the middle and a deep sub underneath, all at once
+//   2. pitch movement carries the meaning (rising = gain, falling = loss)
+//   3. thick but short: most actions end within 0.5 to 1.3 s, with a tight room and no long echo
+// Every sound uses the same synth, the same sub, the same sparks and the key of D, so they belong together.
 
 export interface SoundTake {
   left: Float32Array;
   right: Float32Array;
   rate: number;
 }
+
+type Curve = [at: number, value: number][];
 
 /** Small repeatable random generator, so each variation always sounds the same. */
 function makeRandom(seed: number): () => number {
@@ -20,106 +25,216 @@ function makeRandom(seed: number): () => number {
   };
 }
 
-/** The only notes used anywhere. */
-const D3 = 146.83, A3 = 220, D4 = 293.66, F4 = 349.23, G4 = 392, A4 = 440, D5 = 587.33;
+/** Value of a curve at time t; joined evenly by ear when both ends are above zero. */
+function curveAt(c: Curve, t: number): number {
+  if (t <= c[0][0]) return c[0][1];
+  for (let i = 1; i < c.length; i++) {
+    const [t1, v1] = c[i];
+    if (t <= t1) {
+      const [t0, v0] = c[i - 1];
+      const x = (t - t0) / (t1 - t0);
+      return v0 > 0 && v1 > 0 ? v0 * Math.pow(v1 / v0, x) : v0 + (v1 - v0) * x;
+    }
+  }
+  return c[c.length - 1][1];
+}
+
+/** Semitones above D4. */
+const n = (semitones: number) => 293.66 * Math.pow(2, semitones / 12);
+const TAU = 2 * Math.PI;
+/** Balance measured against the references: how loud the sub is, and how much the range above 1.4 kHz is lifted. */
+const SUB = 0.5;
+const PRESENCE = 1.5;
 
 class Sound {
-  readonly out: Float32Array;
-  /** Tiny pitch difference between takes, as no two real taps are identical. */
-  private readonly tune: number;
+  readonly left: Float32Array;
+  readonly right: Float32Array;
 
   constructor(seconds: number, readonly rate: number, readonly rnd: () => number) {
-    this.out = new Float32Array(Math.ceil(seconds * rate));
-    this.tune = 1 + (rnd() - 0.5) * 0.05;
+    this.left = new Float32Array(Math.ceil(seconds * rate));
+    this.right = new Float32Array(this.left.length);
   }
 
-  private add(at: number, dur: number, sample: (t: number) => number): void {
-    const from = Math.floor(at * this.rate);
-    const to = Math.min(this.out.length, Math.floor((at + dur) * this.rate));
-    for (let i = from; i < to; i++) this.out[i] += sample((i - from) / this.rate);
-  }
-
-  /** The table: a short low knock that drops in pitch. */
-  thud(at: number, high: number, low: number, decay: number, amp: number): this {
-    let phase = 0;
-    this.add(at, decay * 7, (t) => {
-      phase += ((low + (high - low) * Math.exp(-t * 45)) * this.tune) / this.rate;
-      return Math.tanh(1.5 * Math.sin(6.2832 * phase) * Math.min(1, t * 700) * Math.exp(-t / decay)) * amp;
-    });
-    return this;
-  }
-
-  /** A card moving through air: soft noise that swells to its loudest at `peak` (0 to 1) and stops. */
-  air(at: number, dur: number, from: number, to: number, amp: number, peak = 0.5): this {
-    let low = 0;
-    let band = 0;
-    this.add(at, dur, (t) => {
-      const x = t / dur;
-      const g = Math.tan((Math.PI * from * Math.pow(to / from, x)) / this.rate);
-      const noise = this.rnd() * 2 - 1;
-      const high = (noise - (1.1 + g) * band - low) / (1 + g * (g + 1.1));
-      const b = g * high + band;
-      band = g * high + b;
-      const l = g * b + low;
-      low = g * b + l;
-      const swell = x < peak ? x / peak : (1 - x) / (1 - peak);
-      return b * amp * swell * swell;
-    });
-    return this;
-  }
-
-  /** A card's edge touching something. */
-  edge(at: number, amp: number, freq = 2200): this {
-    return this.air(at, 0.022, freq, freq * 0.7, amp, 0.08);
-  }
-
-  /** One soft wooden bar. */
-  note(at: number, freq: number, decay: number, amp: number): this {
-    this.add(at, decay * 7, (t) => {
-      const start = Math.min(1, t * 250);
-      return amp * start * (Math.sin(6.2832 * freq * t) * Math.exp(-t / decay) + 0.16 * Math.sin(6.2832 * freq * 3.93 * t) * Math.exp(-t / (decay * 0.14)));
-    });
-    return this;
-  }
-
-  /** Same small dry table for every sound: rounded highs, four close reflections and nothing after them. */
-  finish(level: number): SoundTake {
-    const n = this.out.length;
-    const soft = 1 - Math.exp((-2 * Math.PI * 6500) / this.rate);
-    const hp = Math.exp((-2 * Math.PI * 35) / this.rate);
-    let a = 0;
-    let b = 0;
-    let last = 0;
-    let y = 0;
-    for (let i = 0; i < n; i++) {
-      a += (this.out[i] - a) * soft;
-      b += (a - b) * soft;
-      y = hp * (y + b - last);
-      last = b;
-      this.out[i] = y;
-    }
-    const sides = [[[0.007, 0.16], [0.019, 0.08]], [[0.011, 0.16], [0.023, 0.08]]].map((taps) => {
-      const ch = Float32Array.from(this.out);
-      for (const [delay, gain] of taps) {
-        const d = Math.round(delay * this.rate);
-        for (let i = d; i < n; i++) ch[i] += this.out[i - d] * gain;
+  /** The house synth: detuned saws spread left to right, through a filter that opens and closes. */
+  saw(at: number, notes: number[], loud: Curve, cutoff: Curve, o: { bend?: Curve; detune?: number; voices?: number; q?: number } = {}): this {
+    const dur = loud[loud.length - 1][0];
+    const start = Math.floor(at * this.rate);
+    const count = Math.min(Math.floor(dur * this.rate), this.left.length - start);
+    const per = o.voices ?? 4;
+    const voices = notes.flatMap((f) =>
+      Array.from({ length: per }, (_, i) => {
+        const x = per === 1 ? 0 : (i / (per - 1)) * 2 - 1;
+        const angle = ((x * 0.8 + 1) * Math.PI) / 4;
+        return { f: f * Math.pow(2, (x * (o.detune ?? 11)) / 1200), p: this.rnd(), l: Math.cos(angle), r: Math.sin(angle) };
+      })
+    );
+    const norm = 0.9 / Math.sqrt(voices.length);
+    const damp = 1 / (o.q ?? 0.9);
+    const state = [0, 0, 0, 0];
+    let g = 0;
+    let bend = 1;
+    let amp = 0;
+    for (let i = 0; i < count; i++) {
+      const t = i / this.rate;
+      if ((i & 15) === 0) {
+        g = Math.tan((Math.PI * Math.min(curveAt(cutoff, t), this.rate * 0.42)) / this.rate);
+        if (o.bend) bend = curveAt(o.bend, t);
       }
-      return ch;
+      amp += (curveAt(loud, t) - amp) * 0.02;
+      let l = 0;
+      let r = 0;
+      for (const v of voices) {
+        const d = (v.f * bend) / this.rate;
+        v.p += d;
+        if (v.p >= 1) v.p -= 1;
+        let s = 2 * v.p - 1;
+        // Rounded at the jump, so high notes do not buzz
+        if (v.p < d) s -= ((x) => x + x - x * x - 1)(v.p / d);
+        else if (v.p > 1 - d) s -= ((x) => x * x + x + x + 1)((v.p - 1) / d);
+        l += s * v.l;
+        r += s * v.r;
+      }
+      for (let c = 0; c < 2; c++) {
+        const x = c ? r : l;
+        const high = (x - (damp + g) * state[c * 2 + 1] - state[c * 2]) / (1 + g * (g + damp));
+        const b = g * high + state[c * 2 + 1];
+        state[c * 2 + 1] = g * high + b;
+        const low = g * b + state[c * 2];
+        state[c * 2] = g * b + low;
+        (c ? this.right : this.left)[start + i] += low * amp * norm;
+      }
+    }
+    return this;
+  }
+
+  /** Deep body: pitch falls fast and settles in the chest. */
+  sub(at: number, high: number, low: number, decay: number, amp: number, drive = 2): this {
+    const start = Math.floor(at * this.rate);
+    const count = Math.min(Math.floor(decay * 6 * this.rate), this.left.length - start);
+    let phase = 0;
+    for (let i = 0; i < count; i++) {
+      const t = i / this.rate;
+      phase += (low + (high - low) * Math.exp(-t * 32)) / this.rate;
+      const v = Math.tanh(Math.sin(TAU * phase) * drive * Math.min(1, t * 900) * Math.exp(-t / decay)) * amp * SUB;
+      this.left[start + i] += v;
+      this.right[start + i] += v;
+    }
+    return this;
+  }
+
+  /** Air, crackle and impact dust, different in each ear so it feels wide. */
+  noise(at: number, kind: 'band' | 'high' | 'low', freq: Curve, loud: Curve, q = 0.9): this {
+    const dur = loud[loud.length - 1][0];
+    const start = Math.floor(at * this.rate);
+    const count = Math.min(Math.floor(dur * this.rate), this.left.length - start);
+    const damp = 1 / q;
+    for (const ch of [this.left, this.right]) {
+      let low = 0;
+      let band = 0;
+      let g = 0;
+      for (let i = 0; i < count; i++) {
+        const t = i / this.rate;
+        if ((i & 15) === 0) g = Math.tan((Math.PI * Math.min(curveAt(freq, t), this.rate * 0.42)) / this.rate);
+        const x = this.rnd() * 2 - 1;
+        const high = (x - (damp + g) * band - low) / (1 + g * (g + damp));
+        const b = g * high + band;
+        band = g * high + b;
+        const l = g * b + low;
+        low = g * b + l;
+        ch[start + i] += (kind === 'band' ? b * damp : kind === 'high' ? high : l) * curveAt(loud, t);
+      }
+    }
+    return this;
+  }
+
+  /** The bright edge on the front of a sound. */
+  snap(at: number, amp: number, freq = 4200, dur = 0.045): this {
+    return this.noise(at, 'high', [[0, freq], [dur, freq * 1.5]], [[0, amp], [dur * 0.25, amp * 0.45], [dur, 0]]);
+  }
+
+  /** Digital glass spark (two-operator FM). A ratio that is not whole sounds metallic. */
+  spark(at: number, freq: number, decay: number, amp: number, o: { pan?: number; ratio?: number; bite?: number } = {}): this {
+    const start = Math.floor(at * this.rate);
+    const count = Math.min(Math.floor(decay * 7 * this.rate), this.left.length - start);
+    const angle = (((o.pan ?? 0) + 1) * Math.PI) / 4;
+    const l = Math.cos(angle) * 1.2;
+    const r = Math.sin(angle) * 1.2;
+    const ratio = o.ratio ?? 2;
+    const bite = o.bite ?? 1.6;
+    for (let i = 0; i < count; i++) {
+      const t = i / this.rate;
+      const v = amp * Math.min(1, t * 700) * Math.exp(-t / decay) * Math.sin(TAU * freq * t + bite * Math.exp(-t / (decay * 0.5)) * Math.sin(TAU * freq * ratio * t));
+      this.left[start + i] += v * l;
+      this.right[start + i] += v * r;
+    }
+    return this;
+  }
+
+  /** Quick run of synth notes; each is a short pluck. Brightness goes from `from` to `to`. */
+  run(at: number, notes: number[], step: number, amp: number, from: number, to: number, hold = 1.7): this {
+    notes.forEach((k, i) => {
+      const x = notes.length > 1 ? i / (notes.length - 1) : 1;
+      const open = from * Math.pow(to / from, x);
+      const len = step * hold;
+      this.saw(at + i * step, [n(k)], [[0, amp], [len * 0.45, amp * 0.6], [len, 0]], [[0, open], [len, open * 0.45]], { voices: 3, detune: 8 });
     });
+    return this;
+  }
+
+  /** Same tight room, glue and loudness for every sound. */
+  finish(level: number): SoundTake {
+    const len = this.left.length;
+    const scale = this.rate / 44100;
+    const dry = [Float32Array.from(this.left), Float32Array.from(this.right)];
+    [this.left, this.right].forEach((out, side) => {
+      for (const [size, gain] of [[613, 0.5], [887, 0.46], [1151, 0.42], [1429, 0.38]]) {
+        const buf = new Float32Array(Math.round((size + side * 37) * scale));
+        let p = 0;
+        let soft = 0;
+        for (let i = 0; i < len; i++) {
+          const y = buf[p];
+          soft += (y - soft) * 0.55;
+          buf[p] = (dry[side][i] * 0.7 + dry[1 - side][i] * 0.3) + soft * gain;
+          if (++p === buf.length) p = 0;
+          out[i] += y * 0.07;
+        }
+      }
+    });
+    const hp = Math.exp((-TAU * 30) / this.rate);
+    const split = 1 - Math.exp((-TAU * 1400) / this.rate);
+    for (const ch of [this.left, this.right]) {
+      let last = 0;
+      let y = 0;
+      let dull = 0;
+      for (let i = 0; i < len; i++) {
+        y = hp * (y + ch[i] - last);
+        last = ch[i];
+        dull += (y - dull) * split;
+        ch[i] = y + (y - dull) * PRESENCE;
+      }
+    }
     // Loudest 60 ms decides the level, so short and long sounds can be balanced by ear
     const win = Math.floor(0.06 * this.rate);
     let sum = 0;
     let loudest = 1e-9;
-    for (let i = 0; i < n; i++) {
-      sum += sides[0][i] ** 2;
-      if (i >= win) sum -= sides[0][i - win] ** 2;
-      loudest = Math.max(loudest, sum / win);
+    for (let i = 0; i < len; i++) {
+      sum += this.left[i] ** 2 + this.right[i] ** 2;
+      if (i >= win) sum -= this.left[i - win] ** 2 + this.right[i - win] ** 2;
+      loudest = Math.max(loudest, sum / win / 2);
     }
     const gain = Math.pow(10, level / 20) / Math.sqrt(loudest);
-    const fade = Math.floor(0.05 * this.rate);
-    for (const ch of sides) for (let i = 0; i < n; i++) ch[i] = Math.tanh(ch[i] * gain) * Math.min(1, (n - i) / fade);
-    return { left: sides[0], right: sides[1], rate: this.rate };
+    const fade = Math.floor(0.06 * this.rate);
+    for (const ch of [this.left, this.right]) for (let i = 0; i < len; i++) ch[i] = 0.96 * Math.tanh(ch[i] * gain * 1.05) * Math.min(1, (len - i) / fade);
+    return { left: this.left, right: this.right, rate: this.rate };
   }
+}
+
+/** Body of every blow; size 0 to 1. */
+function blow(s: Sound, at: number, size: number): void {
+  s.snap(at, 1, 3200 - size * 900, 0.04 + size * 0.04);
+  s.sub(at, 230, 58 - size * 10, 0.07 + size * 0.15, 1.05, 2 + size * 1.5);
+  s.noise(at, 'band', [[0, 3000], [0.12 + size * 0.24, 700]], [[0, 1.5], [0.04, 0.9], [0.17 + size * 0.28, 0]], 0.8);
+  s.saw(at, [n(-12)], [[0, 0.9], [0.07 + size * 0.1, 0.55], [0.18 + size * 0.34, 0]], [[0, 8000], [0.18 + size * 0.3, 700]], { bend: [[0, 4], [0.05 + size * 0.06, 1], [0.5, 0.5]], detune: 22 });
 }
 
 export interface SoundRecipe {
@@ -127,7 +242,7 @@ export interface SoundRecipe {
   name: string;
   /** Every moment in the game that would use it. */
   when: string;
-  group: 'card' | 'battle' | 'special';
+  group: 'card' | 'stat' | 'battle' | 'special';
   seconds: number;
   /** Loudness of the loudest moment in dB. */
   level: number;
@@ -137,26 +252,148 @@ export interface SoundRecipe {
 const recipe = (group: SoundRecipe['group'], name: string, when: string, seconds: number, level: number, make: (s: Sound) => void): SoundRecipe => ({ group, name, when, seconds, level, make });
 
 export const SOUNDS = {
-  tap: recipe('card', 'กดปุ่ม', 'กดปุ่มในเมนู', 0.15, -31, (s) => s.thud(0, 340, 250, 0.014, 0.6).edge(0, 0.3)),
-  draw: recipe('card', 'จั่วการ์ด', 'จั่วการ์ด และยูนิตตั้งขึ้นต้นเทิร์น', 0.25, -27, (s) => s.air(0, 0.13, 1500, 2900, 0.8, 0.7).edge(0.12, 0.9)),
-  discard: recipe('card', 'ทิ้งการ์ด', 'ทิ้งการ์ด และการ์ดถูก Exile', 0.35, -26, (s) => s.air(0, 0.2, 2300, 700, 0.8, 0.3).thud(0.16, 130, 85, 0.03, 0.35)),
-  place: recipe('card', 'ลงการ์ด', 'ยูนิตลงสนาม', 0.5, -19, (s) => s.edge(0, 1).thud(0, 170, 72, 0.06, 1)),
-  soul: recipe('card', 'ได้ Soul', 'ได้ Soul และใช้ Soulbreak', 0.6, -25, (s) => s.note(0, A4, 0.06, 0.6).note(0.09, D5, 0.09, 0.6)),
-  up: recipe('card', 'ค่าเพิ่มขึ้น', 'พลังหรือเลือดเพิ่ม', 0.6, -23, (s) => s.note(0, D4, 0.06, 0.7).note(0.08, G4, 0.1, 0.7)),
-  turn: recipe('card', 'เริ่มเทิร์น', 'ดังครั้งเดียวตอนเริ่มเทิร์น เฟสอื่นเงียบ', 0.5, -27, (s) => s.note(0, D3, 0.09, 0.8)),
+  tap: recipe('card', 'กดปุ่ม', 'กดปุ่มในเมนู', 0.25, -25, (s) => {
+    s.snap(0, 0.5, 6000, 0.015).spark(0, n(31), 0.018, 0.5).spark(0.035, n(36), 0.03, 0.45).sub(0, 200, 130, 0.016, 0.35);
+  }),
+  draw: recipe('card', 'จั่วการ์ด', 'จั่วการ์ดเข้ามือ', 0.45, -21, (s) => {
+    s.noise(0, 'band', [[0, 1000], [0.15, 5600]], [[0, 0], [0.11, 0.9], [0.16, 0]], 1.3);
+    s.snap(0.15, 0.7, 4500, 0.03).sub(0.15, 190, 95, 0.03, 0.5).spark(0.15, n(24), 0.05, 0.3).spark(0.18, n(31), 0.05, 0.2);
+  }),
+  discard: recipe('card', 'ทิ้งการ์ด', 'ทิ้งการ์ดลงสุสาน และ Exile', 0.6, -20, (s) => {
+    s.noise(0, 'band', [[0, 5200], [0.28, 480]], [[0, 0.5], [0.06, 0.8], [0.3, 0]], 1.2);
+    s.saw(0, [n(0)], [[0, 0.4], [0.2, 0.3], [0.32, 0]], [[0, 3600], [0.3, 320]], { bend: [[0, 1], [0.3, 0.5]] });
+    s.sub(0.2, 120, 52, 0.06, 0.8);
+  }),
+  place: recipe('card', 'ลงยูนิต', 'ยูนิตลงสนาม', 0.9, -14, (s) => {
+    s.snap(0, 0.9, 3600, 0.05).sub(0, 210, 50, 0.12, 1.1, 2.4);
+    s.noise(0, 'low', [[0, 5200], [0.25, 260]], [[0, 0.8], [0.06, 0.4], [0.28, 0]]);
+    s.saw(0.01, [n(-12), n(-5), n(0)], [[0, 0.75], [0.12, 0.5], [0.5, 0]], [[0, 5200], [0.4, 320]], { q: 1.3 });
+    s.spark(0.07, n(19), 0.09, 0.2, { pan: -0.5 }).spark(0.12, n(24), 0.11, 0.2, { pan: 0.5 });
+  }),
+  turn: recipe('card', 'เริ่มเทิร์น', 'ดังครั้งเดียวตอนเริ่มเทิร์น เฟสอื่นเงียบ', 0.8, -20, (s) => {
+    s.noise(0, 'band', [[0, 700], [0.12, 4200], [0.35, 900]], [[0, 0], [0.11, 0.8], [0.38, 0]], 1.1);
+    s.sub(0.1, 140, 62, 0.09, 0.8).saw(0.1, [n(-5), n(2)], [[0, 0.55], [0.1, 0.35], [0.45, 0]], [[0, 3800], [0.4, 350]]);
+    s.spark(0.1, n(26), 0.1, 0.18);
+  }),
+  soul: recipe('card', 'ได้ Soul', 'แสง Soul ไหลเข้าพูล', 0.7, -20, (s) => {
+    s.noise(0, 'band', [[0, 2200], [0.2, 8000]], [[0, 0], [0.14, 0.4], [0.24, 0]], 1.6);
+    [12, 19, 24, 31].forEach((k, i) => s.spark(i * 0.05, n(k), 0.07 + i * 0.015, 0.5, { pan: i % 2 ? 0.5 : -0.5, bite: 2 }));
+    s.saw(0, [n(0)], [[0, 0], [0.12, 0.3], [0.32, 0]], [[0, 600], [0.2, 4200], [0.32, 900]], { bend: [[0, 0.75], [0.15, 1]] }).sub(0.15, 150, 74, 0.05, 0.5);
+  }),
+  soulbreak: recipe('card', 'Soulbreak (SB)', 'ดึง Soul จากการ์ดดาเมจ', 1.1, -15, (s) => {
+    s.snap(0, 1, 3000, 0.06).sub(0, 220, 52, 0.1, 1);
+    for (let i = 0; i < 8; i++) s.spark(0.01 + i * 0.022, n(26 + s.rnd() * 14), 0.035, 0.28, { pan: s.rnd() * 1.6 - 0.8, ratio: 2.76 });
+    s.run(0.14, [0, 5, 7, 12, 17, 19, 24], 0.045, 0.6, 1800, 7500);
+    s.noise(0.12, 'band', [[0, 800], [0.35, 7000]], [[0, 0], [0.32, 0.6], [0.4, 0]], 1.4);
+    s.sub(0.46, 170, 64, 0.08, 0.7).spark(0.46, n(31), 0.12, 0.35);
+  }),
 
-  swing: recipe('battle', 'พุ่งโจมตี', 'ยูนิตพุ่งเข้าหาเป้า', 0.45, -27, (s) => s.air(0.1, 0.32, 350, 1500, 1, 0.82)),
-  hit: recipe('battle', 'โจมตีโดน', 'การโจมตีธรรมดาถึงเป้า', 0.4, -17, (s) => s.thud(0, 220, 80, 0.045, 1).air(0, 0.05, 1500, 600, 1.6, 0.06)),
-  heavy: recipe('battle', 'โจมตีโดนหนัก', 'การโจมตีพลังสูง และการตีปิดเกม', 0.8, -13, (s) => s.thud(0, 210, 52, 0.1, 1.2).air(0, 0.11, 1300, 300, 2, 0.04)),
-  block: recipe('battle', 'รับแทน', 'ยูนิตเข้ารับการโจมตีแทน', 0.4, -18, (s) => s.thud(0, 260, 130, 0.035, 1).note(0, A3, 0.05, 0.5)),
-  crack: recipe('battle', 'ยูนิตถูกทำลาย', 'การ์ดแตก', 0.5, -18, (s) => s.thud(0, 190, 70, 0.05, 1).edge(0, 2.2, 1900).edge(0.045, 1.5, 1500).edge(0.11, 0.9, 1100)),
-  check: recipe('battle', 'ดาเมจเช็ค', 'พลิกการ์ดดาเมจหนึ่งใบ', 0.5, -20, (s) => s.edge(0, 0.9).thud(0.1, 120, 62, 0.07, 1)),
+  power_up: recipe('stat', 'เพิ่มพลัง', 'ตัวเลขพลังเพิ่มขึ้น', 1.1, -15, (s) => {
+    // Two interlocking lines that keep climbing, over a rising engine
+    s.run(0, [0, 19, 3, 22, 5, 24, 7, 27, 10, 29, 12, 31], 0.048, 0.8, 4500, 10000);
+    s.saw(0, [n(-12), n(-5)], [[0, 0.2], [0.5, 0.6], [0.62, 0.5], [0.85, 0]], [[0, 400], [0.56, 4200], [0.85, 500]], { bend: [[0, 0.75], [0.56, 1.5]] });
+    s.noise(0, 'band', [[0, 500], [0.56, 6500]], [[0, 0], [0.52, 0.55], [0.6, 0]], 1.5);
+    s.snap(0.575, 0.6, 5000, 0.05).sub(0.575, 190, 73, 0.09, 0.85).spark(0.575, n(31), 0.13, 0.35, { pan: 0.3 }).spark(0.6, n(36), 0.1, 0.22, { pan: -0.4 });
+  }),
+  hp_up: recipe('stat', 'เพิ่ม/ฟื้นเลือด', 'ตัวเลขเลือดเพิ่มขึ้น', 1.2, -17, (s) => {
+    // Same climb as power, in major and with glass instead of saws
+    [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => s.spark(i * 0.07, n(k + 12), 0.14, 0.42, { pan: i % 2 ? 0.45 : -0.45, bite: 0.9 }));
+    s.saw(0, [n(0), n(4), n(7)], [[0, 0], [0.35, 0.5], [0.55, 0.4], [1, 0]], [[0, 500], [0.45, 3000], [1, 500]]);
+    s.noise(0.05, 'band', [[0, 2500], [0.5, 8500]], [[0, 0], [0.4, 0.22], [0.75, 0]], 1.2).sub(0.42, 150, 73, 0.09, 0.5);
+  }),
+  stat_down: recipe('stat', 'พลัง/เลือดลด', 'ตัวเลขลดลงจากเอฟเฟค', 0.9, -17, (s) => {
+    s.run(0, [19, 13, 15, 8, 12, 5, 7, 0], 0.05, 0.7, 5500, 1100);
+    s.saw(0, [n(-5), n(0)], [[0, 0.5], [0.35, 0.45], [0.65, 0]], [[0, 3600], [0.5, 260]], { bend: [[0, 1], [0.5, 0.5]], detune: 26 });
+    s.sub(0.4, 110, 48, 0.09, 0.8);
+  }),
 
-  spell: recipe('special', 'ร่ายเวท', 'ใช้เวททุกแบบ รวมถึง Quick', 1.1, -22, (s) => s.air(0, 0.4, 500, 1900, 0.45, 0.93).note(0.39, D4, 0.13, 0.7).note(0.39, A4, 0.11, 0.4)),
-  phenomenon: recipe('special', 'Phenomenon', 'เปิดเจอ Phenomenon ทุกสี', 1.2, -21, (s) => s.note(0, D4, 0.12, 0.7).note(0.12, A4, 0.12, 0.6).note(0.24, D5, 0.16, 0.6)),
-  excard: recipe('special', 'แปลงร่าง Excard', 'ใช้เสียงเดียวกันทุก Leader', 1.6, -13, (s) => s.air(0, 0.41, 250, 1600, 0.6, 0.95).thud(0.42, 200, 50, 0.13, 1.2).note(0.42, D3, 0.2, 0.5)),
-  victory: recipe('special', 'ชนะ', 'ป้าย VICTORY', 1.5, -20, (s) => s.note(0, D4, 0.1, 0.7).note(0.14, G4, 0.1, 0.7).note(0.28, D5, 0.2, 0.8)),
-  defeat: recipe('special', 'แพ้', 'ป้าย DEFEAT', 1.6, -21, (s) => s.note(0, A4, 0.1, 0.6).note(0.2, F4, 0.1, 0.6).note(0.4, D3 * 2, 0.2, 0.7)),
+  swing: recipe('battle', 'พุ่งโจมตี', 'ยูนิตพุ่งเข้าหาเป้า (ปะทะที่ 0.4 วินาที)', 0.6, -19, (s) => {
+    s.noise(0.06, 'band', [[0, 350], [0.33, 4600]], [[0, 0], [0.2, 0.35], [0.31, 1], [0.37, 0]], 1.2);
+    s.saw(0.06, [n(-19)], [[0, 0], [0.31, 0.7], [0.36, 0]], [[0, 350], [0.33, 4200]], { bend: [[0, 1], [0.33, 2.6]], detune: 24 });
+  }),
+  hit: recipe('battle', 'โจมตีโดน', 'การโจมตีธรรมดาถึงเป้า', 0.6, -12, (s) => blow(s, 0, 0.15)),
+  heavy: recipe('battle', 'โจมตีโดนหนัก', 'การโจมตีพลังสูงหรือ BP สูง', 1.2, -9, (s) => {
+    blow(s, 0, 0.8);
+    s.sub(0.07, 120, 46, 0.16, 0.6).noise(0.05, 'low', [[0, 2600], [0.6, 140]], [[0, 0.7], [0.15, 0.5], [0.7, 0]]);
+  }),
+  block: recipe('battle', 'รับแทน', 'ยูนิตเข้ารับการโจมตีแทน', 0.9, -13, (s) => {
+    s.snap(0, 0.9, 3800, 0.05).sub(0, 260, 78, 0.08, 1);
+    s.spark(0, n(9), 0.16, 0.6, { ratio: 1.41, bite: 3.2, pan: -0.2 }).spark(0.005, n(21), 0.12, 0.35, { ratio: 2.76, bite: 2.2, pan: 0.3 });
+    s.saw(0.01, [n(7), n(12)], [[0, 0.5], [0.12, 0.35], [0.45, 0]], [[0, 7000], [0.4, 900]]);
+  }),
+  crack: recipe('battle', 'ยูนิตถูกทำลาย', 'การ์ดแตก', 1.1, -12, (s) => {
+    blow(s, 0, 0.35);
+    for (let i = 0; i < 18; i++) {
+      const x = s.rnd() ** 1.6;
+      s.spark(0.015 + x * 0.42, n(24 + s.rnd() * 19), 0.03 + s.rnd() * 0.03, 0.34 * (1 - x * 0.7), { pan: s.rnd() * 1.8 - 0.9, ratio: 2.76, bite: 2.4 });
+    }
+    s.saw(0.06, [n(0), n(1)], [[0, 0.4], [0.3, 0.3], [0.7, 0]], [[0, 3200], [0.65, 250]], { bend: [[0, 1], [0.65, 0.4]] });
+  }),
+  check: recipe('battle', 'ดาเมจเช็ค', 'พลิกการ์ดดาเมจหนึ่งใบ', 0.95, -14, (s) => {
+    s.noise(0, 'band', [[0, 1600], [0.1, 6200]], [[0, 0], [0.08, 0.7], [0.11, 0]], 1.2);
+    s.snap(0.11, 0.8, 4000, 0.04).sub(0.11, 170, 52, 0.12, 1.05, 2.4);
+    s.saw(0.11, [n(-24), n(-12), n(-9)], [[0, 0.7], [0.15, 0.5], [0.6, 0]], [[0, 3800], [0.5, 220]], { q: 1.4, detune: 18 });
+    s.spark(0.11, n(13), 0.1, 0.25, { ratio: 1.41 });
+  }),
+  finisher: recipe('battle', 'ตีปิดเกม', 'การโจมตีสุดท้ายที่ชนะ', 2.2, -8, (s) => {
+    s.noise(0, 'band', [[0, 900], [0.2, 8000]], [[0, 0], [0.17, 0.7], [0.19, 0]], 1.2);
+    blow(s, 0.21, 1);
+    s.saw(0.21, [n(-24), n(-12), n(-5)], [[0, 0.8], [0.5, 0.5], [1.6, 0]], [[0, 7000], [1.4, 160]], { bend: [[0, 1], [0.3, 1], [1.6, 0.4]], detune: 24 });
+    s.sub(0.36, 110, 42, 0.32, 0.8).noise(0.24, 'low', [[0, 4200], [1.4, 110]], [[0, 0.8], [0.3, 0.5], [1.5, 0]]);
+  }),
+
+  spell: recipe('special', 'ร่ายเวท', 'การ์ดเวทบินมากลางจอแล้ววงเวทบาน', 1.5, -14, (s) => {
+    s.run(0, [0, 7, 12, 14, 19, 24, 26, 31], 0.047, 0.38, 900, 5200);
+    s.noise(0, 'band', [[0, 500], [0.38, 6800]], [[0, 0], [0.36, 0.6], [0.4, 0]], 1.5);
+    s.snap(0.39, 0.8, 4200, 0.06).sub(0.39, 200, 55, 0.14, 0.9);
+    s.saw(0.39, [n(0), n(7), n(12), n(14)], [[0, 0.9], [0.2, 0.6], [0.85, 0]], [[0, 8500], [0.7, 450]], { q: 1.2, detune: 14 });
+    [24, 31, 26, 36].forEach((k, i) => s.spark(0.43 + i * 0.07, n(k), 0.1, 0.22, { pan: i % 2 ? 0.7 : -0.7 }));
+  }),
+  quick: recipe('special', 'เวท Quick', 'ใช้เวท Quick แทรก', 0.8, -13, (s) => {
+    s.snap(0, 1, 5000, 0.06).sub(0.02, 240, 62, 0.07, 0.9);
+    s.saw(0, [n(12), n(19)], [[0, 0.9], [0.08, 0.5], [0.3, 0]], [[0, 9500], [0.25, 600]], { bend: [[0, 3], [0.07, 1]], detune: 16 });
+    s.spark(0.09, n(31), 0.07, 0.35, { pan: -0.5 }).spark(0.13, n(36), 0.09, 0.3, { pan: 0.5 });
+  }),
+  phenomenon: recipe('special', 'Phenomenon', 'เปิดเจอ Phenomenon ทุกสี', 1.6, -12, (s) => {
+    const stab = (at: number, notes: number[], len: number) =>
+      s.saw(at, notes.map(n), [[0, 0.9], [len * 0.35, 0.6], [len, 0]], [[0, 7800], [len, 600]], { q: 1.2, detune: 13 });
+    s.snap(0, 0.7).sub(0, 190, 58, 0.08, 0.9);
+    stab(0, [-4, 3, 8, 12], 0.22);
+    s.snap(0.2, 0.9, 4000, 0.06).sub(0.2, 200, 73, 0.16, 1);
+    stab(0.2, [-12, 0, 7, 12, 16], 1);
+    [24, 28, 31, 36].forEach((k, i) => s.spark(0.24 + i * 0.06, n(k), 0.14, 0.26, { pan: i % 2 ? 0.6 : -0.6 }));
+  }),
+  excard: recipe('special', 'แปลงร่าง Excard', 'ฉากแปลงร่าง (ระเบิดที่ 0.42 วินาที)', 2.6, -8, (s) => {
+    s.saw(0, [n(-12), n(-5)], [[0, 0.1], [0.38, 0.9], [0.4, 0]], [[0, 300], [0.4, 7500]], { bend: [[0, 0.5], [0.4, 2]], detune: 20 });
+    s.noise(0, 'band', [[0, 400], [0.4, 8500]], [[0, 0], [0.37, 0.9], [0.4, 0]], 1.2);
+    blow(s, 0.42, 1);
+    s.sub(0.42, 180, 36.7 * 1.2, 0.4, 0.8, 3);
+    s.saw(0.43, [n(-24), n(-12), n(-5), n(0), n(3), n(7)], [[0, 1.1], [0.5, 0.8], [1.9, 0]], [[0, 9000], [0.5, 3200], [1.8, 300]], { q: 1.1, detune: 17 });
+    s.run(0.5, [12, 15, 19, 24, 27, 31], 0.075, 0.4, 5000, 9000, 2.2);
+    s.noise(0.45, 'low', [[0, 5000], [1, 160]], [[0, 0.7], [0.25, 0.4], [1.1, 0]]);
+  }),
+  victory: recipe('special', 'ชนะ', 'ป้าย VICTORY', 2.8, -12, (s) => {
+    const stab = (at: number, notes: number[], len: number, amp = 0.9) => {
+      s.snap(at, 0.5, 4200, 0.04).sub(at, 180, n(notes[0] - 12), 0.1, 0.8);
+      s.saw(at, notes.map(n), [[0, amp], [len * 0.4, amp * 0.7], [len, 0]], [[0, 7000], [len, 900]], { detune: 13 });
+    };
+    stab(0, [-4, 3, 8, 12], 0.2);
+    stab(0.19, [-2, 5, 10, 14], 0.2);
+    stab(0.38, [-12, 0, 7, 12, 16, 19], 1.9, 1);
+    s.run(0.42, [12, 16, 19, 24, 28, 31, 36], 0.06, 0.32, 5000, 9500, 2.2);
+    s.noise(0.38, 'high', [[0, 6000], [1, 8000]], [[0, 0.22], [0.9, 0]]);
+  }),
+  defeat: recipe('special', 'แพ้', 'ป้าย DEFEAT', 2.8, -14, (s) => {
+    const fall = (at: number, notes: number[], len: number) => {
+      s.sub(at, 130, n(notes[0] - 12), 0.22, 0.9);
+      s.saw(at, notes.map(n), [[0, 0.85], [len * 0.4, 0.6], [len, 0]], [[0, 2600], [len, 220]], { detune: 20 });
+    };
+    s.snap(0, 0.5, 3000, 0.05);
+    fall(0, [0 - 12, 0, 3, 7], 0.55);
+    fall(0.5, [-16, -4, 0, 3], 0.55);
+    fall(1, [-17, -5, -1, 2], 1.6);
+    s.spark(1, n(14), 0.3, 0.16);
+  }),
 } satisfies Record<string, SoundRecipe>;
 
 export type SoundId = keyof typeof SOUNDS;
