@@ -4956,7 +4956,10 @@ body {
 
 .db-leader-row {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
+  order: 2;
+  width: 100%;
 }
 
 .db-leader-pill {
@@ -4972,6 +4975,30 @@ body {
   font-size: 11.5px;
   cursor: pointer;
   transition: border-color 0.14s, box-shadow 0.14s;
+}
+
+.db-leader-row .db-leader-pill {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 4px;
+  gap: 4px;
+}
+
+.db-leader-row .db-leader-pill img {
+  width: 22px;
+}
+
+.db-screen .db-leader-row .factor-tags {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.db-screen .db-leader-row .factor-tags .factor-tag.kw-chip {
+  padding: 1px 4px;
+  gap: 2px;
+  font-size: 9px;
+  letter-spacing: 0;
 }
 
 .db-leader-pill img {
@@ -5001,7 +5028,134 @@ body {
 
 .db-deck-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  order: 1;
+}
+
+.db-deck-tools .btn {
+  width: auto;
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+/* Cost curve, card mix and advice */
+.db-analysis {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(8, 12, 26, 0.75);
+  border: 1px solid rgba(125, 211, 252, 0.25);
+  flex-shrink: 0;
+}
+
+.db-curve-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.db-curve-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #93c5fd;
+}
+
+.db-curve {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 52px;
+}
+
+.db-bar {
+  width: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.db-bar-n {
+  color: #e2e8f0;
+}
+
+.db-bar-fill {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #7dd3fc, #0284c7);
+}
+
+.db-bar-cost {
+  color: #fde68a;
+}
+
+.db-astats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 14px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.db-astats strong {
+  color: #ffffff;
+}
+
+.db-tips {
+  flex: 1;
+  min-width: 0;
+  max-height: 52px;
+  overflow-y: auto;
+}
+
+.db-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #fde68a;
+}
+
+.db-tip.ok {
+  color: #86efac;
+}
+
+.db-ask {
+  width: min(460px, 92vw);
+  padding: 20px;
+  border-radius: 12px;
+  background: #0f172a;
+  border: 2px solid var(--gold);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85);
+}
+
+.db-ask-title {
+  margin-bottom: 16px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: center;
+  color: #ffffff;
+}
+
+.db-ask-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.db-ask-btns .btn {
+  width: auto;
+  padding: 8px 16px;
 }
 
 .db-val-banner {
@@ -5044,7 +5198,7 @@ body {
 
 .db-deck-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
   gap: 6px;
 }
 
@@ -5239,6 +5393,10 @@ body {
   transition: background 0.1s, border-color 0.1s, color 0.1s;
 }
 
+.db-kind-row {
+  flex: none;
+}
+
 .db-fchip:hover {
   border-color: #7dd3fc;
   color: #ffffff;
@@ -5390,6 +5548,63 @@ body {
   background: rgba(217, 119, 6, 0.92);
   border-color: #fde047;
   color: #ffffff;
+}
+
+/* Copies of this card in the deck */
+.db-tile-copies {
+  position: absolute;
+  bottom: 19px;
+  right: 3px;
+  z-index: 2;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #facc15;
+  color: #1c1405;
+  font-size: 12px;
+  font-weight: 900;
+  pointer-events: none;
+}
+
+.db-tile-plus {
+  position: absolute;
+  top: 26px;
+  right: 3px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #86efac;
+  background: rgba(21, 128, 61, 0.95);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.db-tile-plus:hover {
+  background: #22c55e;
+}
+
+/* "[เฉพาะ ...]" card under another Leader */
+.db-card-tile.no-effect .db-tile-art {
+  filter: grayscale(0.8) brightness(0.6);
+}
+
+.db-tile-dead {
+  position: absolute;
+  top: 44%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 1px 0;
+  background: rgba(185, 28, 28, 0.92);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
 }
 
 .db-tile-name {

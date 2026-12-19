@@ -218,3 +218,85 @@ export function removeCardFromDeck(deck: SavedDeck, defId: string): boolean {
   if (deck.entries[idx].count <= 0) deck.entries.splice(idx, 1);
   return true;
 }
+
+/** False for an "[เฉพาะ ...]" card under another Leader: it may go in the deck, but its ability never works. */
+export function abilityWorksWithLeader(def: CardDef, leaderId: string): boolean {
+  return !def.leaderKeyword || getCardDef(leaderId).name.includes(def.leaderKeyword);
+}
+
+const MAIN_SIZE = 45;
+const TRIGGER_SIZE = 15;
+
+/** Tops the deck up to 45 + 15. Cards already chosen stay; the rest comes from the Leader's starter deck first. */
+export function fillDeck(deck: SavedDeck): number {
+  let added = 0;
+  const starter = cloneStarterForLeader(deck.leaderId);
+  const spare = ALL_COLLECTIBLE_CARDS.filter(
+    (c) => isCardAllowedForLeader(c, deck.leaderId) && abilityWorksWithLeader(c, deck.leaderId)
+  );
+  const top = (isTrigger: boolean, size: number) => {
+    const same = (defId: string) => (getCardDef(defId).kind === 'trigger') === isTrigger;
+    let room = size - deck.entries.filter((e) => same(e.defId)).reduce((n, e) => n + e.count, 0);
+    const wanted = [
+      ...starter.filter((e) => same(e.defId)),
+      ...spare.filter((c) => same(c.id)).map((c) => ({ defId: c.id, count: getMaxCopiesForCard(c) })),
+    ];
+    for (const want of wanted) {
+      while (room > 0 && getDeckCardCount(deck, want.defId) < want.count && addCardToDeck(deck, want.defId).ok) {
+        room -= 1;
+        added += 1;
+      }
+    }
+  };
+  top(false, MAIN_SIZE);
+  top(true, TRIGGER_SIZE);
+  return added;
+}
+
+export interface DeckAnalysis {
+  /** Main-deck cards by Cost: 0, 1, 2, 3, 4, 5+ */
+  curve: number[];
+  units: number;
+  spells: number;
+  avgCost: number;
+  avgSoul: number;
+  /** Plain-language advice; the numbers behind it are the range of the five starter decks. */
+  tips: string[];
+}
+
+export function analyzeDeck(deck: SavedDeck): DeckAnalysis {
+  const curve = [0, 0, 0, 0, 0, 0];
+  let units = 0;
+  let main = 0;
+  let cost = 0;
+  let soul = 0;
+  const dead: string[] = [];
+  for (const e of deck.entries) {
+    const def = CARD_DEFS[e.defId];
+    if (!def || def.kind === 'trigger' || e.count <= 0) continue;
+    main += e.count;
+    cost += def.cost * e.count;
+    soul += def.soul * e.count;
+    curve[Math.min(5, def.cost)] += e.count;
+    if (def.kind === 'unit') units += e.count;
+    if (!abilityWorksWithLeader(def, deck.leaderId)) dead.push(`"${def.name}"`);
+  }
+  const tips: string[] = [];
+  if (dead.length > 0) tips.push(`ความสามารถของ ${dead.join(', ')} ไม่ทำงานกับ Leader นี้`);
+  // Balance only means something once most of the deck is there
+  if (main >= 30) {
+    const share = (n: number) => n / main;
+    if (share(units) < 0.55) tips.push('ยูนิตน้อยไป อาจไม่มีตัวโจมตีและรับแทน');
+    if (share(curve[0] + curve[1]) < 0.3) tips.push('การ์ด Cost 0–1 น้อยไป เทิร์นแรกๆ อาจลงอะไรไม่ได้');
+    if (share(curve[4] + curve[5]) > 0.2) tips.push('การ์ด Cost 4 ขึ้นไปเยอะไป มือจะค้างง่าย');
+    if (soul / main < 1.5) tips.push('ค่า Soul รวมต่ำ ทิ้งการ์ดแล้วได้ Soul น้อย');
+  }
+  return {
+    curve,
+    units,
+    spells: main - units,
+    avgCost: main ? cost / main : 0,
+    avgSoul: main ? soul / main : 0,
+    tips,
+  };
+}

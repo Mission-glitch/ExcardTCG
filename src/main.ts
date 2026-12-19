@@ -89,6 +89,7 @@ import { DeckKey, isDeckKey, LobbyPlayer, ServerMsg, STARTER_DECKS } from '../sh
 import { GameConnection, loadSession, NetStatus, saveSession } from './net';
 import {
   createDeckBuilderState,
+  switchDeck,
   DeckBuilderState,
   DeckSortKey,
   handleDeckBuilderAction,
@@ -3244,11 +3245,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target as HTMLSelectElement;
   if (el.id === 'db-deck-select') {
-    deckBuilder.editing = structuredClone(getDeckById(el.value));
-    deckBuilder.dirty = false;
-    deckBuilder.hoveredDefId = deckBuilder.editing.leaderId;
-    playSfx('ui_click');
-    render();
+    switchDeck(deckBuilder, el.value, render);
   } else if (el.id === 'db-sort-select') {
     deckBuilder.filter.sort = el.value as DeckSortKey;
     playSfx('ui_click');
@@ -3342,6 +3339,11 @@ document.addEventListener('click', (e) => {
       return;
     case 'go-practice-setup':
       playSfx('ui_click');
+      // Coming from the deck builder: the deck on screen is the one to try
+      if (screen === 'deckbuilder' && validateDeck(getDeckById(deckBuilder.editing.id)).valid) {
+        practiceDeck0Id = getDeckById(deckBuilder.editing.id).id;
+        localStorage.setItem('excard-practice-d0', practiceDeck0Id);
+      }
       pickingPracticeSide = null;
       screen = 'practice-setup';
       render();

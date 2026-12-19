@@ -2,11 +2,14 @@
 import { FACTOR_META, getCardDef } from '../shared/cards';
 import { CardDef, CardKind, Factor } from '../shared/types';
 import {
+  abilityWorksWithLeader,
   addCardToDeck,
   ALL_COLLECTIBLE_CARDS,
   ALL_LEADERS,
+  analyzeDeck,
   cloneStarterForLeader,
   deleteCustomDeck,
+  fillDeck,
   getAllDecks,
   getDeckById,
   getDeckCardCount,
@@ -43,6 +46,10 @@ export interface DeckBuilderState {
   hoveredDefId: string | null;
   toast: string | null;
   filter: DeckFilterState;
+  /** Earlier versions of `editing`, newest last. */
+  undo: SavedDeck[];
+  /** The question on screen: leaving with unsaved changes (what to do next), or deleting the deck. */
+  ask: { type: 'leave'; next: { action: string } | { deckId: string } } | { type: 'delete' } | null;
 }
 
 function escapeHtml(s: string): string {
@@ -62,7 +69,7 @@ export function createDefaultFilter(): DeckFilterState {
     soul: 'all',
     effect: 'all',
     sort: 'cost-asc',
-    filtersOpen: true,
+    filtersOpen: false,
   };
 }
 
@@ -74,13 +81,14 @@ export function createDeckBuilderState(initialDeckId?: string): DeckBuilderState
     hoveredDefId: src.leaderId,
     toast: null,
     filter: createDefaultFilter(),
+    undo: [],
+    ask: null,
   };
 }
 
 function countActiveFilters(f: DeckFilterState): number {
   let n = 0;
   if (f.search.trim()) n++;
-  if (f.kind !== 'all') n++;
   if (f.factor !== 'leader') n++;
   if (f.cost !== 'all') n++;
   if (f.soul !== 'all') n++;
@@ -171,7 +179,14 @@ export function getFilteredCardPool(db: DeckBuilderState): CardDef[] {
   return list;
 }
 
-function renderMiniDeckTile(def: CardDef, countInDeck: number, mode: 'deck' | 'pool', allowed: boolean): string {
+function renderMiniDeckTile(
+  def: CardDef,
+  countInDeck: number,
+  mode: 'deck' | 'pool',
+  allowed: boolean,
+  leaderId: string
+): string {
+  const works = abilityWorksWithLeader(def, leaderId);
   const meta = FACTOR_META[def.factor];
   const maxC = getMaxCopiesForCard(def);
   const atMax = mode === 'pool' && countInDeck >= maxC;
@@ -189,16 +204,18 @@ function renderMiniDeckTile(def: CardDef, countInDeck: number, mode: 'deck' | 'p
   const countBadge =
     mode === 'pool'
       ? `<div class="db-tile-count ${atMax ? 'max' : countInDeck > 0 ? 'has' : ''}">${countInDeck}/${maxC === 15 ? '∞' : maxC}</div>`
-      : '';
+      : `<div class="db-tile-copies">×${countInDeck}</div>
+         ${countInDeck < maxC ? `<button class="db-tile-plus" data-action="db-add-card" data-def-id="${def.id}" title="เพิ่มอีก 1 ใบ">+</button>` : ''}`;
+  const deadBadge = works ? '' : `<div class="db-tile-dead">เฉพาะ ${escapeHtml(def.leaderKeyword!)}</div>`;
 
   return `
     <div
-      class="db-card-tile ${!allowed ? 'disallowed' : ''} ${atMax ? 'at-max' : ''}"
+      class="db-card-tile ${works ? '' : 'no-effect'} ${!allowed ? 'disallowed' : ''} ${atMax ? 'at-max' : ''}"
       style="--tile-accent:${def.accentColor};"
       data-action="${action}"
       data-def-id="${def.id}"
       data-db-hover="${def.id}"
-      title="${escapeHtml(def.name)} (Cost ${def.cost} · Soul ${def.soul}) — ${mode === 'deck' ? 'คลิกเพื่อเอาออก 1 ใบ' : 'คลิกซ้ายเพิ่ม / คลิกขวาเอาออก'}"
+      title="${escapeHtml(def.name)} (Cost ${def.cost} · Soul ${def.soul}) — ${mode === 'deck' ? 'คลิกเพื่อเอาออก 1 ใบ · กด + เพื่อเพิ่ม' : 'คลิกซ้ายเพิ่ม / คลิกขวาเอาออก'}"
     >
       <div class="db-tile-art" style="background: radial-gradient(circle at 50% 35%, ${def.accentColor}55, #0f172a);">
         ${artInner}
@@ -209,6 +226,7 @@ function renderMiniDeckTile(def: CardDef, countInDeck: number, mode: 'deck' | 'p
       </div>
       ${statBadge}
       ${countBadge}
+      ${deadBadge}
       <div class="db-tile-name">${escapeHtml(def.name)}</div>
     </div>
   `;
@@ -255,6 +273,64 @@ function renderHoverPreview(defId: string | null): string {
   `;
 }
 
+function renderAnalysis(deck: SavedDeck): string {
+  const a = analyzeDeck(deck);
+  const peak = Math.max(1, ...a.curve);
+  const bars = a.curve
+    .map(
+      (n, i) => `
+        <div class="db-bar" title="Cost ${i}${i === 5 ? ' ขึ้นไป' : ''}: ${n} ใบ">
+          <span class="db-bar-n">${n}</span>
+          <div class="db-bar-fill" style="height:${Math.round((n / peak) * 24)}px;"></div>
+          <span class="db-bar-cost">${i}${i === 5 ? '+' : ''}</span>
+        </div>`
+    )
+    .join('');
+  const tips =
+    a.tips.length > 0
+      ? a.tips.map((t) => `<div class="db-tip">${uiIcon('warning', 12)} <span>${escapeHtml(t)}</span></div>`).join('')
+      : `<div class="db-tip ok">${uiIcon('check', 12)} <span>${a.units + a.spells >= 30 ? 'สัดส่วนการ์ดสมดุลดี' : 'ใส่การ์ดเพิ่มเพื่อดูคำแนะนำ'}</span></div>`;
+  return `
+    <div class="db-analysis">
+      <div class="db-curve-wrap"><span class="db-curve-label">Cost</span><div class="db-curve">${bars}</div></div>
+      <div class="db-astats">
+        <span>ยูนิต <strong>${a.units}</strong></span>
+        <span>เวท/Domain <strong>${a.spells}</strong></span>
+        <span>Cost เฉลี่ย <strong>${a.avgCost.toFixed(1)}</strong></span>
+        <span>Soul เฉลี่ย <strong>${a.avgSoul.toFixed(1)}</strong></span>
+      </div>
+      <div class="db-tips">${tips}</div>
+    </div>
+  `;
+}
+
+function renderAsk(db: DeckBuilderState): string {
+  if (!db.ask) return '';
+  const name = escapeHtml(db.editing.name);
+  const [title, buttons] =
+    db.ask.type === 'delete'
+      ? [
+          `ลบเด็ค "${name}" ถาวรใช่ไหม? กู้คืนไม่ได้`,
+          `<button class="btn btn-danger" data-action="db-ask-delete">ลบเด็ค</button>`,
+        ]
+      : [
+          `เด็ค "${name}" ยังไม่ได้บันทึก`,
+          `<button class="btn btn-gold" data-action="db-ask-save">บันทึกแล้วไปต่อ</button>
+           <button class="btn btn-danger" data-action="db-ask-discard">ไม่บันทึก</button>`,
+        ];
+  return `
+    <div class="zone-modal-backdrop" data-action="db-ask-cancel">
+      <div class="db-ask" data-action="noop">
+        <div class="db-ask-title">${title}</div>
+        <div class="db-ask-btns">
+          ${buttons}
+          <button class="btn" data-action="db-ask-cancel">กลับไปแก้ต่อ</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export function renderDeckBuilder(db: DeckBuilderState): string {
   const allDecks = getAllDecks();
   const validation = validateDeck(db.editing);
@@ -263,22 +339,18 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
   const activeFilterCount = countActiveFilters(db.filter);
   const pool = getFilteredCardPool(db);
 
-  // Expand entries into individual card tiles sorted by cost -> name (just like Master Duel!)
-  const expandEntries = (isTrigger: boolean): CardDef[] => {
-    const out: CardDef[] = [];
-    const sorted = [...db.editing.entries]
+  // One tile per card with its number of copies, so the whole deck fits on screen
+  const deckTiles = (isTrigger: boolean): string =>
+    [...db.editing.entries]
       .filter((e) => e.count > 0)
       .map((e) => ({ def: getCardDef(e.defId), count: e.count }))
       .filter(({ def }) => (isTrigger ? def.kind === 'trigger' : def.kind !== 'trigger'))
-      .sort((a, b) => a.def.cost - b.def.cost || a.def.name.localeCompare(b.def.name, 'th'));
-    for (const item of sorted) {
-      for (let i = 0; i < item.count; i++) out.push(item.def);
-    }
-    return out;
-  };
+      .sort((a, b) => a.def.cost - b.def.cost || a.def.name.localeCompare(b.def.name, 'th'))
+      .map(({ def, count }) => renderMiniDeckTile(def, count, 'deck', true, db.editing.leaderId))
+      .join('');
 
-  const mainCards = expandEntries(false);
-  const triggerCards = expandEntries(true);
+  const mainTiles = deckTiles(false);
+  const triggerTiles = deckTiles(true);
 
   const deckOptionsHtml = allDecks
     .map(
@@ -306,17 +378,6 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
   const filterDrawerHtml = db.filter.filtersOpen
     ? `
       <div class="db-filter-drawer">
-        <div class="db-frow">
-          <span class="db-flabel">ประเภท</span>
-          <div class="db-fchips">
-            ${chip('db-filter-kind', 'val', 'all', 'ทั้งหมด', db.filter.kind === 'all')}
-            ${chip('db-filter-kind', 'val', 'unit', 'ยูนิต', db.filter.kind === 'unit')}
-            ${chip('db-filter-kind', 'val', 'spell', 'เวทปกติ', db.filter.kind === 'spell')}
-            ${chip('db-filter-kind', 'val', 'quick', 'Quick', db.filter.kind === 'quick')}
-            ${chip('db-filter-kind', 'val', 'domain', 'Domain', db.filter.kind === 'domain')}
-            ${chip('db-filter-kind', 'val', 'trigger', 'Phenomenon', db.filter.kind === 'trigger')}
-          </div>
-        </div>
         <div class="db-frow">
           <span class="db-flabel">Factor</span>
           <div class="db-fchips">
@@ -390,7 +451,7 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
             ${validation.valid ? uiIcon('check', 14) : uiIcon('warning', 14)}
             <span>รวม ${validation.totalCards}/60 · หลัก ${validation.mainCount}/45 · Phenomenon ${validation.triggerCount}/15</span>
           </div>
-          <button class="btn btn-primary" data-action="go-practice-setup" style="width:auto;padding:7px 14px;">${uiIcon('flask', 14)} ไปโหมดทดลอง</button>
+          <button class="btn btn-primary" data-action="go-practice-setup" style="width:auto;padding:7px 14px;">${uiIcon('flask', 14)} ลองเด็คนี้</button>
           <button class="btn btn-gold db-save-btn" data-action="db-save-deck" style="width:auto;padding:7px 22px;">
             ${uiIcon('check', 14)} SAVE${db.dirty ? ' *' : ''}
           </button>
@@ -415,16 +476,20 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
             </div>
             <div class="db-leader-row">${leaderBtnsHtml}</div>
             <div class="db-deck-tools">
-              <button class="btn" data-action="db-auto-fill" style="width:auto;padding:5px 10px;font-size:11.5px;" title="เติมการ์ดให้ครบจากเด็คเริ่มต้นของ Leader นี้">AUTO</button>
-              <button class="btn btn-danger" data-action="db-clear-deck" style="width:auto;padding:5px 10px;font-size:11.5px;" title="ล้างการ์ดทั้งหมดในเด็ค">ล้าง</button>
+              <button class="btn" data-action="db-undo" ${db.undo.length === 0 ? 'disabled' : ''} title="ย้อนการแก้ไขล่าสุด">${uiIcon('undo', 12)} ย้อนกลับ</button>
+              <button class="btn btn-primary" data-action="db-auto-fill" ${validation.totalCards >= 60 ? 'disabled' : ''} title="เก็บการ์ดที่เลือกไว้ แล้วเติมส่วนที่ขาดให้ครบ 60 ใบ">เติมให้ครบ</button>
+              <button class="btn" data-action="db-load-starter" title="เปลี่ยนการ์ดทั้งหมดเป็นเด็คเริ่มต้นของ Leader นี้">ใช้เด็คเริ่มต้น</button>
+              <button class="btn btn-danger" data-action="db-clear-deck" title="เอาการ์ดทั้งหมดออก">ล้าง</button>
             </div>
           </div>
 
           ${
             !validation.valid
-              ? `<div class="db-val-banner">${uiIcon('warning', 14)} <span>${escapeHtml(validation.errors.join(' · '))}</span></div>`
+              ? `<div class="db-val-banner" title="${escapeHtml(validation.errors.join(' · '))}">${uiIcon('warning', 14)} <span>${escapeHtml(validation.errors.join(' · '))}</span></div>`
               : ''
           }
+
+          ${renderAnalysis(db.editing)}
 
           <div class="db-deck-scroll">
             <div class="db-section-head">
@@ -433,21 +498,19 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
             </div>
             <div class="db-deck-grid">
               ${
-                mainCards.length > 0
-                  ? mainCards.map((def) => renderMiniDeckTile(def, getDeckCardCount(db.editing, def.id), 'deck', true)).join('')
-                  : '<div class="db-grid-empty">คลิกการ์ดทางฝั่งขวาเพื่อใส่เข้า Main Deck (45 ใบ)</div>'
+                mainTiles ||
+                '<div class="db-grid-empty">คลิกการ์ดทางฝั่งขวาเพื่อใส่เข้า Main Deck (45 ใบ)</div>'
               }
             </div>
 
             <div class="db-section-head" style="margin-top:12px;">
-              <span>Phenomenon Deck (Heal / Vengeance สูงสุดอย่างละ 4 ใบ)</span>
+              <span>Phenomenon Deck (Recovery / Vengeance สูงสุดอย่างละ 4 ใบ)</span>
               <strong class="${validation.triggerCount === 15 ? 'ok' : ''}">${validation.triggerCount} / 15</strong>
             </div>
             <div class="db-deck-grid db-trigger-grid">
               ${
-                triggerCards.length > 0
-                  ? triggerCards.map((def) => renderMiniDeckTile(def, getDeckCardCount(db.editing, def.id), 'deck', true)).join('')
-                  : '<div class="db-grid-empty">คลิกการ์ดPhenomenonทางฝั่งขวาเพื่อใส่ให้ครบ 15 ใบ</div>'
+                triggerTiles ||
+                '<div class="db-grid-empty">คลิกการ์ด Phenomenon ทางฝั่งขวาเพื่อใส่ให้ครบ 15 ใบ</div>'
               }
             </div>
           </div>
@@ -488,6 +551,15 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
             <button class="btn" data-action="db-reset-filters" style="width:auto;padding:6px 10px;font-size:12px;" title="ล้างตัวกรองทั้งหมด">ล้าง</button>
           </div>
 
+        <div class="db-fchips db-kind-row">
+            ${chip('db-filter-kind', 'val', 'all', 'ทั้งหมด', db.filter.kind === 'all')}
+            ${chip('db-filter-kind', 'val', 'unit', 'ยูนิต', db.filter.kind === 'unit')}
+            ${chip('db-filter-kind', 'val', 'spell', 'เวทปกติ', db.filter.kind === 'spell')}
+            ${chip('db-filter-kind', 'val', 'quick', 'Quick', db.filter.kind === 'quick')}
+            ${chip('db-filter-kind', 'val', 'domain', 'Domain', db.filter.kind === 'domain')}
+            ${chip('db-filter-kind', 'val', 'trigger', 'Phenomenon', db.filter.kind === 'trigger')}
+          </div>
+
           ${filterDrawerHtml}
 
           <div class="db-pool-scroll">
@@ -500,7 +572,8 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
                           def,
                           getDeckCardCount(db.editing, def.id),
                           'pool',
-                          isCardAllowedForLeader(def, db.editing.leaderId)
+                          isCardAllowedForLeader(def, db.editing.leaderId),
+                          db.editing.leaderId
                         )
                       )
                       .join('')
@@ -511,6 +584,7 @@ export function renderDeckBuilder(db: DeckBuilderState): string {
         </div>
       </div>
 
+      ${renderAsk(db)}
       ${db.toast ? `<div class="online-toast">${escapeHtml(db.toast)}</div>` : ''}
     </div>
   `;
@@ -520,6 +594,38 @@ export function updateDeckBuilderHoverPreview(defId: string): void {
   const el = document.getElementById('db-preview-bar');
   if (el) el.innerHTML = renderHoverPreview(defId);
 }
+
+function remember(db: DeckBuilderState): void {
+  db.undo.push(structuredClone(db.editing));
+  if (db.undo.length > 50) db.undo.shift();
+}
+
+function openDeck(db: DeckBuilderState, deck: SavedDeck): void {
+  db.editing = structuredClone(deck);
+  db.dirty = false;
+  db.undo = [];
+  db.hoveredDefId = deck.leaderId;
+}
+
+function saveDeck(db: DeckBuilderState): void {
+  // A starter deck saves as a new deck; do not let it keep the starter's name
+  if (db.editing.builtIn && db.editing.name === getDeckById(db.editing.id).name) {
+    db.editing.name = `เด็ค ${getCardDef(db.editing.leaderId).name.split(',')[0]} ของฉัน`;
+  }
+  db.editing = structuredClone(upsertCustomDeck(db.editing));
+  db.dirty = false;
+}
+
+/** Opens another deck, asking first when the current one has unsaved changes. */
+export function switchDeck(db: DeckBuilderState, deckId: string, rerender: () => void): void {
+  if (db.dirty) db.ask = { type: 'leave', next: { deckId } };
+  else openDeck(db, getDeckById(deckId));
+  playSfx('ui_click');
+  rerender();
+}
+
+/** Actions that would throw away unsaved changes. */
+const LEAVING = new Set(['back-menu', 'go-practice-setup', 'db-new-deck']);
 
 /** Handles click/change actions for Deck Builder; returns true if handled. */
 export function handleDeckBuilderAction(
@@ -539,12 +645,59 @@ export function handleDeckBuilderAction(
     }, 2400);
   };
 
+  if (db.dirty && LEAVING.has(action)) {
+    db.ask = { type: 'leave', next: { action } };
+    playSfx('ui_click');
+    rerender();
+    return true;
+  }
+
   switch (action) {
+    case 'db-ask-cancel':
+      db.ask = null;
+      playSfx('ui_click');
+      rerender();
+      return true;
+    case 'db-ask-save':
+    case 'db-ask-discard': {
+      if (db.ask?.type !== 'leave') return true;
+      const { next } = db.ask;
+      db.ask = null;
+      if (action === 'db-ask-save') saveDeck(db);
+      else openDeck(db, getDeckById(db.editing.id));
+      if ('deckId' in next) {
+        switchDeck(db, next.deckId, rerender);
+      } else {
+        rerender();
+        // Now that nothing is unsaved, press the button the player wanted
+        document.querySelector<HTMLElement>(`.db-topbar [data-action="${next.action}"]`)?.click();
+      }
+      return true;
+    }
+    case 'db-ask-delete':
+      if (db.ask?.type !== 'delete') return true;
+      db.ask = null;
+      deleteCustomDeck(db.editing.id);
+      openDeck(db, getAllDecks()[0]);
+      playSfx('ui_click');
+      showToast('ลบเด็คเรียบร้อยแล้ว');
+      return true;
+    case 'db-undo': {
+      const prev = db.undo.pop();
+      if (!prev) return true;
+      db.editing = prev;
+      db.dirty = true;
+      playSfx('ui_click');
+      rerender();
+      return true;
+    }
     case 'db-add-card': {
       const defId = target.dataset.defId;
       if (!defId) return true;
+      const before = structuredClone(db.editing);
       const res = addCardToDeck(db.editing, defId);
       if (res.ok) {
+        db.undo.push(before);
         db.dirty = true;
         playSfx('draw');
         rerender();
@@ -557,7 +710,9 @@ export function handleDeckBuilderAction(
     case 'db-remove-card': {
       const defId = target.dataset.defId;
       if (!defId) return true;
-      if (removeCardFromDeck(db.editing, defId)) {
+      if (getDeckCardCount(db.editing, defId) > 0) {
+        remember(db);
+        removeCardFromDeck(db.editing, defId);
         db.dirty = true;
         playSfx('ui_click');
         rerender();
@@ -567,7 +722,10 @@ export function handleDeckBuilderAction(
     case 'db-set-leader': {
       const leaderId = target.dataset.leaderId;
       if (!leaderId || leaderId === db.editing.leaderId) return true;
+      remember(db);
+      const countBefore = validateDeck(db.editing).totalCards;
       db.editing.leaderId = leaderId;
+      db.hoveredDefId = leaderId;
       // Remove cards that no longer match the new Leader's Factors
       db.editing.entries = db.editing.entries.filter((e) => {
         const def = getCardDef(e.defId);
@@ -575,17 +733,30 @@ export function handleDeckBuilderAction(
       });
       db.dirty = true;
       playSfx('ui_click');
-      rerender();
+      const dropped = countBefore - validateDeck(db.editing).totalCards;
+      if (dropped > 0) showToast(`เอาการ์ดที่ไม่ตรง Factor ออก ${dropped} ใบ · กด "เติมให้ครบ" ได้เลย`);
+      else rerender();
       return true;
     }
     case 'db-auto-fill': {
+      remember(db);
+      const added = fillDeck(db.editing);
+      db.dirty = true;
+      playSfx('summon');
+      showToast(`เติมการ์ดให้ ${added} ใบ โดยเก็บใบที่คุณเลือกไว้ครบ`);
+      return true;
+    }
+    case 'db-load-starter': {
+      remember(db);
       db.editing.entries = cloneStarterForLeader(db.editing.leaderId);
       db.dirty = true;
       playSfx('summon');
-      showToast('เติมการ์ดครบ 60 ใบจากเด็คเริ่มต้นแล้ว');
+      showToast('เปลี่ยนเป็นการ์ดจากเด็คเริ่มต้นแล้ว');
       return true;
     }
     case 'db-clear-deck': {
+      if (db.editing.entries.length === 0) return true;
+      remember(db);
       db.editing.entries = [];
       db.dirty = true;
       playSfx('ui_click');
@@ -593,14 +764,13 @@ export function handleDeckBuilderAction(
       return true;
     }
     case 'db-new-deck': {
-      db.editing = {
+      openDeck(db, {
         id: `custom-${Date.now()}`,
         name: 'เด็คใหม่ของฉัน',
-        leaderId: 'leader-illusia',
+        leaderId: db.editing.leaderId,
         entries: [],
         builtIn: false,
-      };
-      db.dirty = true;
+      });
       playSfx('ui_click');
       rerender();
       return true;
@@ -620,19 +790,23 @@ export function handleDeckBuilderAction(
     }
     case 'db-delete-deck': {
       if (db.editing.builtIn) return true;
-      deleteCustomDeck(db.editing.id);
-      db.editing = structuredClone(getAllDecks()[0]);
-      db.dirty = false;
+      db.ask = { type: 'delete' };
       playSfx('ui_click');
-      showToast('ลบเด็คเรียบร้อยแล้ว');
+      rerender();
       return true;
     }
     case 'db-save-deck': {
-      const saved = upsertCustomDeck(db.editing);
-      db.editing = structuredClone(saved);
-      db.dirty = false;
+      const wasBuiltIn = db.editing.builtIn;
+      saveDeck(db);
       playSfx('trigger');
-      showToast(`บันทึกเด็ค "${saved.name}" เรียบร้อยแล้ว!`);
+      const { name } = db.editing;
+      showToast(
+        !validateDeck(db.editing).valid
+          ? `บันทึก "${name}" แล้ว แต่ยังใช้เล่นไม่ได้จนกว่าการ์ดจะครบ`
+          : wasBuiltIn
+            ? `บันทึกเป็นเด็คของคุณแล้ว เด็คเริ่มต้นยังอยู่เหมือนเดิม`
+            : `บันทึกเด็ค "${name}" เรียบร้อยแล้ว!`
+      );
       return true;
     }
     case 'db-toggle-filters':
