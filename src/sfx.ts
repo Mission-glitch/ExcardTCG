@@ -1,5 +1,6 @@
-// Plays the game's sound effects. The sounds themselves are made in sfx-synth.ts.
-import { renderSound, SOUNDS, SoundId } from './sfx-synth';
+// Plays the game's sound effects. sfx-set.ts decides which version of each sound the game uses.
+import { renderGameSound } from './sfx-set';
+import { SOUNDS, SoundId } from './sfx-synth';
 
 export type SfxKind = SoundId;
 
@@ -64,7 +65,7 @@ const buffers = new Map<SfxKind, AudioBuffer>();
 function bufferFor(audio: AudioContext, kind: SfxKind): AudioBuffer {
   let buffer = buffers.get(kind);
   if (!buffer) {
-    const take = renderSound(kind);
+    const take = renderGameSound(kind);
     buffer = audio.createBuffer(2, take.left.length, take.rate);
     buffer.getChannelData(0).set(take.left);
     buffer.getChannelData(1).set(take.right);

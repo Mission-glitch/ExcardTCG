@@ -1,4 +1,4 @@
-// The game's sound effects: modern digital card game. Played by sfx.ts.
+// The sound builder and the first approved set: modern digital card game. sfx-set.ts picks what the game plays.
 // Built after measuring the owner's references (Pokemon stat raise, Yu-Gi-Oh Master Duel). What they share:
 //   1. a bright edge in the first 50 ms, a synth voice in the middle and a deep sub underneath, all at once
 //   2. pitch movement carries the meaning (rising = gain, falling = loss)

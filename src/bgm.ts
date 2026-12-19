@@ -21,7 +21,7 @@ export interface BgmMood {
   tension: number;
 }
 let bgmMood: BgmMood = { muffled: false, tension: 0 };
-const moodCutoff = () => (bgmMood.muffled ? 750 : 20000);
+const moodCutoff = () => (bgmMood.muffled ? 2400 : 20000);
 const moodRate = () => 1 + bgmMood.tension * 0.06;
 let buffer: AudioBuffer | null = null;
 let loadingPromise: Promise<AudioBuffer | null> | null = null;
@@ -115,7 +115,7 @@ export function setBgmMood(next: BgmMood): void {
   if (!ctx) return;
   const now = ctx.currentTime;
   toneFilter?.frequency.cancelScheduledValues(now);
-  toneFilter?.frequency.setTargetAtTime(moodCutoff(), now, 0.5);
+  toneFilter?.frequency.setTargetAtTime(moodCutoff(), now, 1.2);
   source?.playbackRate.setTargetAtTime(moodRate(), now, 1.2);
 }
 
