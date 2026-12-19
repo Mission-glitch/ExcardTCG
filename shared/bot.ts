@@ -701,11 +701,11 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
   return { type: 'next-phase' };
 }
 
-/** The first attack has to hit a "โดดรับ" unit: kill it with the smallest force that can, else spend the weakest attacker. */
+/** The first unit attack has to hit a "โดดรับ" unit: kill it with the smallest force that can, else spend the weakest attacker. */
 function hitLeapGuard(
   state: GameState,
   botId: PlayerId,
-  attackers: Array<SlotKey | 'leader'>,
+  attackers: SlotKey[],
   targets: SlotKey[]
 ): GameAction {
   const oppId = opponentOf(botId);
@@ -746,7 +746,6 @@ function handleBattle(state: GameState, botId: PlayerId, difficulty: BotDifficul
     return { type: 'next-phase' };
   }
 
-  const validTargets = getValidAttackTargets(state, botId);
   const oppFrontUnits = getUnitSlots(opp, FRONT_SLOTS);
   const oppHpLeft = 10 - opp.damage.length;
 
@@ -767,10 +766,12 @@ function handleBattle(state: GameState, botId: PlayerId, difficulty: BotDifficul
     return difficulty === 'hard' ? a === 'leader' ? 1 : b === 'leader' ? -1 : bpa - bpb : bpb - bpa;
   });
 
-  const forced = getLeapGuardTargets(state, botId);
-  if (forced.length > 0) return hitLeapGuard(state, botId, attackers, forced);
-
   const atk = attackers[0];
+  const forced = getLeapGuardTargets(state, botId, atk);
+  if (forced.length > 0) {
+    return hitLeapGuard(state, botId, attackers.filter((s): s is SlotKey => s !== 'leader'), forced);
+  }
+  const validTargets = getValidAttackTargets(state, botId, atk);
   const atkPow = getEffectivePower(state, botId, atk) + backAttackBonus(me, atk);
   const atkBp = getEffectiveBp(state, botId, atk);
   const partner = getValidSyncSlot(state, botId, atk);

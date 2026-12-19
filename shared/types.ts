@@ -134,8 +134,7 @@ export interface PlayerState {
   /** Desire Phenomenons opened by damage checks: extra cards at this player's next Beginning phase. */
   desireDraws?: number;
   soulGainedThisTurn?: boolean;
-  attackedThisTurn?: boolean;
-  /** Silas's Excard needs an attack from each row in the same turn. */
+  /** Unit attacks this turn, by row: Silas's Excard needs both, and any of them uses up "โดดรับ". */
   frontAttackedThisTurn?: boolean;
   backAttackedThisTurn?: boolean;
   /** Back-row hits on the enemy Leader this turn. */

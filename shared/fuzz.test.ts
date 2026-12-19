@@ -141,7 +141,7 @@ function playRandomGame(seed: number, deck0: DeckRecipe = ILLUSIA_DECK, deck1: D
       const attackers: Array<'leader' | (typeof ALL_SLOTS)[number]> = ['leader', ...ALL_SLOTS];
       for (const a of attackers) {
         if (canAttackWith(state, me, a)) {
-          const targets = getValidAttackTargets(state, me);
+          const targets = getValidAttackTargets(state, me, a);
           const t = targets[Math.floor(r() * targets.length)];
           actions.push(() => declareAttack(state, me, a, t, !!getValidSyncSlot(state, me, a) && r() < 0.7));
         }

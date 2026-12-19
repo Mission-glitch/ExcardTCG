@@ -55,7 +55,7 @@ describe('Leader Alice', () => {
       foe.board.front0 = mk('krov-spearman', 1);
       foe.board.front1 = mk('krov-spearman', 1);
       act(s, { type: 'next-phase' }, 1);
-      expect(getValidAttackTargets(s, 1)).toEqual([slot]);
+      expect(getValidAttackTargets(s, 1, 'front0')).toEqual([slot]);
       applyAction(s, { type: 'attack', attackerSlot: 'front0', targetSlot: 'leader', useSync: false }, 1);
       expect(s.combat).toBeNull();
       expect(foe.board.front0!.rested).toBe(false);
@@ -63,10 +63,26 @@ describe('Leader Alice', () => {
       act(s, { type: 'attack', attackerSlot: 'front0', targetSlot: slot, useSync: false }, 1);
       if (s.combat) act(s, { type: 'intercept', slot: null });
       expect(s.players[0].board[slot]?.damageTaken).toBeGreaterThan(0);
-      expect(getValidAttackTargets(s, 1)).toContain('leader');
+      expect(getValidAttackTargets(s, 1, 'front1')).toContain('leader');
       act(s, { type: 'next-phase' }, 1);
-      expect(foe.attackedThisTurn).toBe(false);
+      expect(foe.frontAttackedThisTurn).toBe(false);
     }
+  });
+
+  it('โดดรับ binds units only: Leader Vera attacks freely, and her units still owe the token a hit', () => {
+    const s = createGame(ALICE_DECK, VERA_DECK, 5);
+    for (const p of s.players) p.hand = [];
+    endWithDream(s, 6, 'back2');
+    const vera = s.players[1];
+    vera.board.front0 = mk('krov-spearman', 1);
+    vera.leader.tempPowerMod = 5;
+    act(s, { type: 'next-phase' }, 1);
+    expect(getValidAttackTargets(s, 1, 'leader')).toContain('leader');
+    expect(getValidAttackTargets(s, 1, 'front0')).toEqual(['back2']);
+    act(s, { type: 'attack', attackerSlot: 'leader', targetSlot: 'leader', useSync: false }, 1);
+    expect(s.combat?.targetSlot).toBe('leader');
+    // Her attack does not use up the keyword
+    expect(getValidAttackTargets(s, 1, 'front0')).toEqual(['back2']);
   });
 
   it('both dream tokens have โดดรับ', () => {
@@ -119,7 +135,7 @@ describe('Leader Alice', () => {
     // Counter: an attacker that is blocked takes the token's power
     s.players[1].board.front0 = mk('krov-loyal-knight', 1);
     act(s, { type: 'next-phase' }, 1);
-    s.players[1].attackedThisTurn = true; // past โดดรับ
+    s.players[1].frontAttackedThisTurn = true; // past โดดรับ
     act(s, { type: 'attack', attackerSlot: 'front0', targetSlot: 'leader', useSync: false }, 1);
     act(s, { type: 'intercept', slot: 'front0' });
     expect(s.players[1].board.front0).toBeNull();
@@ -146,7 +162,7 @@ describe('Leader Alice', () => {
     killed.players[0].hand.push(wake, fuel);
     killed.players[1].board.front0 = mk('krov-recruit', 1);
     act(killed, { type: 'next-phase' }, 1);
-    killed.players[1].attackedThisTurn = true; // past โดดรับ
+    killed.players[1].frontAttackedThisTurn = true; // past โดดรับ
     act(killed, { type: 'attack', attackerSlot: 'front0', targetSlot: 'leader', useSync: false }, 1);
     act(killed, { type: 'discard', uid: fuel.uid });
     act(killed, { type: 'play-hand', uid: wake.uid });

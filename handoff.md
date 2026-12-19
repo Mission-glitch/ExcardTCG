@@ -64,8 +64,8 @@
   - การ์ด `leaderKeyword: 'Illusia'` 4 แบบ: ill-assistant, ill-faceless, ill-double-act (นับเป็นเวท 2 ใบ), ill-grand-illusion
 - [x] **Silas / Alice ปรับกฎ (2026-12-19)**
   - Silas Excard = ยูนิตแถวหน้า 1 ตัว + แถวหลัง 1 ตัวโจมตีในเทิร์นเดียวกัน (`frontAttackedThisTurn`, `backAttackedThisTurn` · ตัวที่ช่วย Synchronize ไม่นับ)
-  - คีย์เวิร์ดใหม่ "โดดรับ" (`leapGuard`, `getLeapGuardTargets()`): โทเคน `token-dream-doll` และ `token-dream-true` ของ Alice · การโจมตีแรกของศัตรูในแต่ละเทิร์นต้องตีตัวนี้ ทั้งแถวหน้าและแถวหลัง
-  - บอทปะทะบอท 400 เกมต่อคู่ เฉลี่ยชนะ: Alice 61% · Krov 55% · Illusia 50% · Vera 44% · Silas 40% (คู่ที่ห่างสุด: Alice ชนะ Vera 78%)
+  - คีย์เวิร์ดใหม่ "โดดรับ" (`leapGuard`, `getLeapGuardTargets()`): โทเคน `token-dream-doll` และ `token-dream-true` ของ Alice · การโจมตีแรกของยูนิตศัตรูในแต่ละเทิร์นต้องตีตัวนี้ ทั้งแถวหน้าและแถวหลัง · Leader Vera โจมตีไม่สนใจ และไม่นับเป็นการโจมตีแรก
+  - บอทปะทะบอท 400 เกมต่อคู่ เฉลี่ยชนะ: Alice 56% · Krov 55% · Illusia 51% · Vera 49% · Silas 40%
 - [x] **โหมดฝึกสอนใหม่ทั้งหมด** (`shared/tutorial.ts`, เทสต์ `shared/tutorial.test.ts`): 8 บท เดินตาม `TUTORIAL_STEPS` ทีละขั้น แต่ละขั้นรับเฉพาะแอ็กชันที่กำหนด (`acceptTutorialAction`) จึงข้ามบทหรือค้างไม่ได้ · มีบทจ่าย SB ให้สกิล Leader และบทดึง Soul จากโซนดาเมจ · คู่ฝึกเล่นตามบท ไม่ใช้บอทจนกว่าจะเรียนจบ
 - [x] **เว็บจริง:** https://excard-online.onrender.com · push `master` ไปที่ `origin/main` แล้ว Render อัปเดตเอง (`git push origin master:main`)
 - [x] **ภาพการ์ดครบทุกใบ**: 50 ใบวาดด้วยโค้ดจาก `scripts/make-card-art.ts` เป็นไฟล์ `.svg` · มีภาพจริงเมื่อไร วางไฟล์แล้วเปลี่ยน `art` ใน `shared/cards.ts`

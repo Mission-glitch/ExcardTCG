@@ -594,15 +594,20 @@ export function getValidSyncSlot(state: GameState, player: PlayerId, attackerSlo
   return null;
 }
 
-/** Keyword "โดดรับ": enemy units (either row) that the first attack of this turn has to hit. */
-export function getLeapGuardTargets(state: GameState, attackerOwner: PlayerId): SlotKey[] {
-  if (state.players[attackerOwner].attackedThisTurn) return [];
+/** Keyword "โดดรับ": enemy units (either row) that the first unit attack of this turn has to hit. A Leader (Vera) ignores it. */
+export function getLeapGuardTargets(state: GameState, attackerOwner: PlayerId, attackerSlot: SlotKey | 'leader'): SlotKey[] {
+  const me = state.players[attackerOwner];
+  if (attackerSlot === 'leader' || me.frontAttackedThisTurn || me.backAttackedThisTurn) return [];
   const defender = state.players[opponentOf(attackerOwner)];
   return ALL_SLOTS.filter((s) => hasKeyword(defender.board[s], 'leapGuard'));
 }
 
-export function getValidAttackTargets(state: GameState, attackerOwner: PlayerId): Array<SlotKey | 'leader'> {
-  const forced = getLeapGuardTargets(state, attackerOwner);
+export function getValidAttackTargets(
+  state: GameState,
+  attackerOwner: PlayerId,
+  attackerSlot: SlotKey | 'leader'
+): Array<SlotKey | 'leader'> {
+  const forced = getLeapGuardTargets(state, attackerOwner, attackerSlot);
   if (forced.length > 0) return forced;
   const defender = state.players[opponentOf(attackerOwner)];
   const targets: Array<SlotKey | 'leader'> = ['leader'];
@@ -1810,7 +1815,7 @@ export function declareAttack(
   useSynchronize: boolean
 ): void {
   if (!canAttackWith(state, attackerOwner, attackerSlot)) return;
-  const validTargets = getValidAttackTargets(state, attackerOwner);
+  const validTargets = getValidAttackTargets(state, attackerOwner, attackerSlot);
   if (!validTargets.includes(targetSlot)) return;
 
   const p = state.players[attackerOwner];
@@ -1831,7 +1836,6 @@ export function declareAttack(
     }
   }
 
-  p.attackedThisTurn = true;
   // Counts the attacker itself; a Synchronize partner did not attack
   if (attackerSlot !== 'leader') {
     if (isBackSlot(attackerSlot)) p.backAttackedThisTurn = true;
@@ -2834,7 +2838,6 @@ function endTurn(state: GameState): void {
     pl.towerSoulUsedThisTurn = false;
     pl.soulGainedThisTurn = false;
     pl.allCantInterceptThisTurn = false;
-    pl.attackedThisTurn = false;
     pl.frontAttackedThisTurn = false;
     pl.backAttackedThisTurn = false;
     pl.backHitsThisTurn = 0;

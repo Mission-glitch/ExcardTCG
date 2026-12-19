@@ -1544,7 +1544,7 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
   else if (
     selectedAttacker !== null &&
     state.activePlayer !== p.id &&
-    getValidAttackTargets(state, state.activePlayer).includes(slot)
+    getValidAttackTargets(state, state.activePlayer, selectedAttacker).includes(slot)
   ) {
     cls += ' highlight-target';
     clickAction = 'attack-target';
@@ -1661,7 +1661,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
   } else if (
     selectedAttacker !== null &&
     state.activePlayer !== p.id &&
-    getValidAttackTargets(state, state.activePlayer).includes('leader')
+    getValidAttackTargets(state, state.activePlayer, selectedAttacker).includes('leader')
   ) {
     cls += ' highlight-target';
     clickAction = 'attack-target';
@@ -3649,11 +3649,11 @@ document.addEventListener('click', (e) => {
         const partner = getValidSyncSlot(state, state.activePlayer, selectedAttacker);
         if (partner && canAttackWith(state, state.activePlayer, partner)) selectedAttackForceSync = false;
       }
-      const forced = selectedAttacker !== null ? getLeapGuardTargets(state, state.activePlayer) : [];
+      const forced = selectedAttacker !== null ? getLeapGuardTargets(state, state.activePlayer, selectedAttacker) : [];
       if (forced.length > 0) {
         const defender = state.players[opponentOf(state.activePlayer)];
         const names = forced.map((s) => `"${getCardDef(defender.board[s]!.defId).name}"`).join(' หรือ ');
-        showOnlineNotice(`โดดรับ · การโจมตีแรกต้องตี ${names} ก่อน`, uiIcon('shield', 15));
+        showOnlineNotice(`โดดรับ · การโจมตีแรกของยูนิตต้องตี ${names} ก่อน`, uiIcon('shield', 15));
       }
       render();
       return;
