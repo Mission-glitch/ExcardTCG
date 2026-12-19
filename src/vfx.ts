@@ -1402,7 +1402,8 @@ function spawnImpact(x: number, y: number, weight: number, blocked = false): voi
     after(260, () => flash.remove());
   }
   if (blocked) playSfx('block');
-  if (!blocked || weight >= 0.35) playSfx('heavy', { volume: weight >= 0.35 ? 1 : 0.5 });
+  if (weight >= 0.35) playSfx('heavy');
+  else if (!blocked) playSfx('hit');
   shakeArena(0.5 + weight * 2.3);
 }
 

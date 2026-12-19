@@ -3,7 +3,7 @@
 //   1. a bright edge in the first 50 ms, a synth voice in the middle and a deep sub underneath, all at once
 //   2. pitch movement carries the meaning (rising = gain, falling = loss)
 //   3. thick but short: most actions end within 0.5 to 1.3 s, with a tight room and no long echo
-// Everything in SOUNDS is approved by the owner: do not change it. CHOICES holds sounds the owner has not picked yet.
+// Everything in SOUNDS is approved by the owner: do not change it.
 // Every sound uses the same synth, the same sub, the same sparks and the key of D, so they belong together.
 
 export interface SoundTake {
@@ -385,6 +385,11 @@ export const SOUNDS = {
     s.saw(0, [-24, -12, 0, 7, 14, 16].map(n), [[0, 1.1], [0.5, 0.8], [1.8, 0]], [[0, 10000], [0.6, 3800], [1.7, 450]], { detune: 15 });
     [43, 40, 36, 31, 40, 36, 28, 24].forEach((k, i) => s.spark(0.12 + i * 0.085, n(k), 0.15, 0.32, { pan: i % 2 ? 0.7 : -0.7, bite: 1.1 }));
   }),
+  hit: recipe('battle', 'โจมตีโดน', 'การโจมตีธรรมดาถึงเป้า', 0.7, -12.5, (s) => {
+    blow(s, 0, 0.2);
+    for (let i = 0; i < 7; i++) s.spark(0.02 + i * 0.022, n(24 + s.rnd() * 14), 0.03, 0.36 * (1 - i * 0.1), { pan: s.rnd() * 1.6 - 0.8, ratio: 2.76, bite: 2.2 });
+    s.noise(0.03, 'high', [[0, 4000], [0.2, 7500]], [[0, 0.5], [0.2, 0]]);
+  }),
 } satisfies Record<string, SoundRecipe>;
 
 export type SoundId = keyof typeof SOUNDS;
@@ -392,31 +397,15 @@ export type SoundId = keyof typeof SOUNDS;
 const stab = (s: Sound, at: number, notes: number[], len: number, amp = 0.9, bright = 8000) =>
   s.saw(at, notes.map(n), [[0, amp], [len * 0.4, amp * 0.65], [len, 0]], [[0, bright], [len, 700]], { q: 1.1, detune: 13 });
 
-/** Waiting for the owner to pick one. Until then a normal hit uses the approved heavy blow, played softer. */
-export const CHOICES = {
-  hit: [
-    recipe('battle', 'ช็อตพลังงาน', 'ตระกูลเดียวกับเวท Quick ที่ชอบ เปรี้ยงเดียวจบ', 0.6, -12, (s) => {
-      s.snap(0, 1.1, 5000, 0.07).sub(0, 260, 66, 0.07, 1);
-      s.saw(0, [n(7), n(12)], [[0, 1], [0.07, 0.55], [0.22, 0]], [[0, 10000], [0.2, 900]], { bend: [[0, 4], [0.06, 1]], detune: 16 });
-    }),
-    recipe('battle', 'เปรี๊ยะแตก', 'เหมือนยูนิตแตกที่ชอบ แต่สั้นและเล็กกว่า', 0.7, -12.5, (s) => {
-      blow(s, 0, 0.2);
-      for (let i = 0; i < 7; i++) s.spark(0.02 + i * 0.022, n(24 + s.rnd() * 14), 0.03, 0.36 * (1 - i * 0.1), { pan: s.rnd() * 1.6 - 0.8, ratio: 2.76, bite: 2.2 });
-      s.noise(0.03, 'high', [[0, 4000], [0.2, 7500]], [[0, 0.5], [0.2, 0]]);
-    }),
-    recipe('battle', 'กระแทกคอร์ด', 'ตระกูลเดียวกับลงยูนิตที่ชอบ มีโน้ตแน่นๆ', 0.7, -12, (s) => {
-      s.snap(0, 1, 3600, 0.05).sub(0, 240, 55, 0.1, 1.2, 2.6);
-      s.noise(0, 'band', [[0, 3400], [0.14, 800]], [[0, 1.1], [0.05, 0.6], [0.16, 0]], 0.9);
-      s.saw(0, [n(-12), n(0), n(1)], [[0, 1], [0.08, 0.6], [0.28, 0]], [[0, 8000], [0.25, 600]], { q: 1.3, detune: 18 });
-    }),
-    recipe('battle', 'สองจังหวะ', 'แฉลบแล้วโดนเต็ม ตึก-ตึ้ง', 0.8, -12, (s) => {
-      s.snap(0, 0.7, 4800, 0.03).sub(0, 280, 110, 0.03, 0.7).spark(0, n(24), 0.03, 0.3, { ratio: 1.41 });
-      blow(s, 0.075, 0.4);
-    }),
-  ],
-} satisfies Record<string, SoundRecipe[]>;
-
-export type ChoiceId = keyof typeof CHOICES;
+/** These were approved from a page of options; the option number keeps the random details the owner heard. */
+const APPROVED_TAKE: Partial<Record<SoundId, string>> = {
+  stat_down: 'stat_down1',
+  swing: 'swing2',
+  hit: 'hit1',
+  block: 'block2',
+  phenomenon: 'phenomenon1',
+  victory: 'victory2',
+};
 
 function render(r: SoundRecipe, key: string, variation: number, rate: number): SoundTake {
   let seed = 17 + variation * 7919;
@@ -427,6 +416,4 @@ function render(r: SoundRecipe, key: string, variation: number, rate: number): S
 }
 
 /** Makes one take. Different variations differ slightly, so a repeated action never sounds copied. */
-export const renderSound = (id: SoundId, variation = 0, rate = 44100): SoundTake => render(SOUNDS[id], id, variation, rate);
-
-export const renderChoice = (id: ChoiceId, option: number, variation = 0, rate = 44100): SoundTake => render(CHOICES[id][option], id + option, variation, rate);
+export const renderSound = (id: SoundId, variation = 0, rate = 44100): SoundTake => render(SOUNDS[id], APPROVED_TAKE[id] ?? id, variation, rate);
