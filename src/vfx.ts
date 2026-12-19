@@ -20,12 +20,91 @@ export function isFastMode(): boolean {
 }
 
 export function toggleFastMode(): boolean {
-  fastMode = !fastMode;
+  setFastMode(!fastMode);
   return fastMode;
 }
 
 export function setFastMode(v: boolean): void {
   fastMode = v;
+  applyPace();
+}
+
+// ===== PACING =====
+// Card effects are written at their original length and stretched by this much, so a player can follow them.
+// Phase banners, Excard scenes and the finisher keep their own timing.
+const CARD_PACE = 1.4;
+const CARD_PACE_FAST = 0.6;
+
+function speedScale(): number {
+  return fastMode ? CARD_PACE_FAST : CARD_PACE;
+}
+
+/** Real milliseconds for an effect length written at the original pace. */
+export function paceMs(ms: number): number {
+  return Math.round(ms * speedScale());
+}
+
+/** The stylesheet stretches its own effect animations by the same amount. */
+function applyPace(): void {
+  if (typeof document !== 'undefined') document.documentElement.style.setProperty('--pace', String(speedScale()));
+}
+applyPace();
+
+/** setTimeout that follows the pace. */
+function after(ms: number, fn: () => void): void {
+  setTimeout(fn, paceMs(ms));
+}
+
+interface Beat {
+  timer: number;
+  run: () => void;
+}
+const beats = new Set<Beat>();
+let beatsEndAt = 0;
+
+/** Runs one step of a play later, so causes and results are seen in order instead of all at once. */
+export function atBeat(ms: number, run: () => void): void {
+  if (ms <= 0) {
+    run();
+    return;
+  }
+  const beat: Beat = {
+    run,
+    timer: window.setTimeout(() => {
+      beats.delete(beat);
+      run();
+    }, paceMs(ms)),
+  };
+  beats.add(beat);
+  holdEffects(ms);
+}
+
+/** Marks the table as busy, so the bot waits before its next move. */
+export function holdEffects(ms: number): void {
+  beatsEndAt = Math.max(beatsEndAt, performance.now() + paceMs(ms));
+}
+
+/** Milliseconds until the running card effects and cut-ins are over. */
+export function effectsRemaining(): number {
+  const now = performance.now();
+  const cutIns = activeCutInEl ? Math.max(0, cutInEndsAt - now) + cutInQueue.length * cutInMs() : 0;
+  return Math.max(0, beatsEndAt - now, cutIns);
+}
+
+function dropBeats(): Beat[] {
+  const left = [...beats];
+  beats.clear();
+  beatsEndAt = 0;
+  left.forEach((b) => clearTimeout(b.timer));
+  return left;
+}
+
+/** Space: shows every waiting step at once. Returns false when nothing was waiting. */
+export function skipBeats(): boolean {
+  const left = dropBeats();
+  left.forEach((b) => b.run());
+  beatsEndAt = 0;
+  return left.length > 0;
 }
 
 // ===== DOM VFX LAYER =====
@@ -56,10 +135,6 @@ function getElementRect(selector: string): DOMRect | null {
   return r;
 }
 
-function speedScale(): number {
-  return fastMode ? 0.55 : 1;
-}
-
 export function pulseZone(selector: string, color: string): void {
   const el = document.querySelector<HTMLElement>(selector);
   if (!el) return;
@@ -67,7 +142,7 @@ export function pulseZone(selector: string, color: string): void {
   el.classList.remove('vfx-zone-pulse');
   void el.offsetWidth;
   el.classList.add('vfx-zone-pulse');
-  setTimeout(() => el.classList.remove('vfx-zone-pulse'), 480);
+  after(480, () => el.classList.remove('vfx-zone-pulse'));
 }
 
 function spawnBurstAtPoint(
@@ -87,7 +162,7 @@ function spawnBurstAtPoint(
   ring.style.boxShadow = `0 0 18px ${color}`;
   ring.style.setProperty('--ring-scale', String(ringScale));
   layer.appendChild(ring);
-  setTimeout(() => ring.remove(), 520);
+  after(520, () => ring.remove());
 
   for (let i = 0; i < particleCount; i++) {
     const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.35;
@@ -103,7 +178,7 @@ function spawnBurstAtPoint(
     p.style.setProperty('--dx', `${dx}px`);
     p.style.setProperty('--dy', `${dy}px`);
     layer.appendChild(p);
-    setTimeout(() => p.remove(), 560);
+    after(560, () => p.remove());
   }
 }
 
@@ -284,7 +359,7 @@ export function animateCardDraw(opts: {
       mote.style.background = i % 2 === 0 ? '#7dd3fc' : opts.accentColor;
       mote.style.boxShadow = `0 0 10px ${opts.accentColor}`;
       layer.appendChild(mote);
-      setTimeout(() => mote.remove(), 360);
+      after(360, () => mote.remove());
     }, delay + Math.round(dur * t * 0.85));
   }
 
@@ -300,7 +375,7 @@ export function animateCardDraw(opts: {
     targetEl.classList.remove('card-draw-land');
     void targetEl.offsetWidth;
     targetEl.classList.add('card-draw-land');
-    setTimeout(() => targetEl.classList.remove('card-draw-land'), 520);
+    after(520, () => targetEl.classList.remove('card-draw-land'));
 
     spawnBurstAtPoint(toX, toY, '#7dd3fc', 8, 1.05);
   };
@@ -402,7 +477,7 @@ export function animateCardDiscard(opts: {
     ember.style.setProperty('--dy', `${-(55 + Math.random() * 75)}px`);
     ember.style.animationDelay = `${Math.random() * 0.14}s`;
     layer.appendChild(ember);
-    setTimeout(() => ember.remove(), 700);
+    after(700, () => ember.remove());
   }
 
   // 4. Soul Orbs streaking into the Soul Pool!
@@ -456,7 +531,7 @@ export function animateUnitSummon(opts: {
       cardMini.classList.remove('card-summon-slam');
       void cardMini.offsetWidth;
       cardMini.classList.add('card-summon-slam');
-      setTimeout(() => cardMini.classList.remove('card-summon-slam'), 520);
+      after(520, () => cardMini.classList.remove('card-summon-slam'));
     }
 
     // 1. Rotating Arcane Magic Circle
@@ -580,7 +655,7 @@ export function animateUnitDestroy(opts: {
   flash.style.width = `${opts.slotRect.width * 1.15}px`;
   flash.style.height = `${opts.slotRect.height * 1.15}px`;
   layer.appendChild(flash);
-  setTimeout(() => flash.remove(), 340);
+  after(340, () => flash.remove());
 
   // 2. Razor Crimson Cross-Slash (X)
   for (const angle of [-34, 34]) {
@@ -591,7 +666,7 @@ export function animateUnitDestroy(opts: {
     slash.style.setProperty('--slash-rot', `${angle}deg`);
     slash.style.animationDelay = angle > 0 ? '45ms' : '0ms';
     layer.appendChild(slash);
-    setTimeout(() => slash.remove(), 420);
+    after(420, () => slash.remove());
   }
 
   // 3. Shattering Card Shards (10 polygonal fragments flying out with 3D spin + gravity)
@@ -671,7 +746,7 @@ export function animateUnitDestroy(opts: {
   textEl.style.top = `${cy - 12}px`;
   textEl.style.color = '#f87171';
   layer.appendChild(textEl);
-  setTimeout(() => textEl.remove(), 950);
+  after(950, () => textEl.remove());
 
   // 6. Soul wisps streaming from wreckage into Graveyard
   const gravePt = getElementCenter(opts.graveSelector);
@@ -714,7 +789,7 @@ export function spawnBurstAt(
   ring.style.boxShadow = `0 0 18px ${color}`;
   ring.style.setProperty('--ring-scale', String(ringScale));
   layer.appendChild(ring);
-  setTimeout(() => ring.remove(), 520);
+  after(520, () => ring.remove());
 
   // Radial sparks
   for (let i = 0; i < particleCount; i++) {
@@ -731,7 +806,7 @@ export function spawnBurstAt(
     p.style.setProperty('--dx', `${dx}px`);
     p.style.setProperty('--dy', `${dy}px`);
     layer.appendChild(p);
-    setTimeout(() => p.remove(), 560);
+    after(560, () => p.remove());
   }
 }
 
@@ -753,7 +828,7 @@ export function spawnFloatingTextAt(
   el.style.top = `${pt.y - 10}px`;
   el.style.color = color;
   layer.appendChild(el);
-  setTimeout(() => el.remove(), 950);
+  after(950, () => el.remove());
 }
 
 export function spawnAttackBeam(
@@ -781,18 +856,23 @@ export function spawnAttackBeam(
   beam.style.background = `linear-gradient(90deg, transparent, ${color}, #ffffff)`;
   beam.style.boxShadow = `0 0 16px ${color}`;
   layer.appendChild(beam);
-  setTimeout(() => beam.remove(), 420);
+  after(420, () => beam.remove());
 
   // Impact burst at target
-  setTimeout(() => {
-    spawnImpact(to.x, to.y, weight);
-  }, 110);
+  after(110, () => spawnImpact(to.x, to.y, weight));
 }
 
 // ===== UNIT ATTACK LUNGE / CHARGE ANIMATION =====
 
 /** Point in the lunge (0..1) where the attacker touches its target. */
 const LUNGE_CONTACT = 0.46;
+
+const lungeMs = (weight: number) => 620 + weight * 200;
+
+/** When the blow lands, in unscaled milliseconds for atBeat(). */
+export function lungeContactMs(weight: number): number {
+  return lungeMs(weight) * LUNGE_CONTACT;
+}
 
 export function animateUnitAttackLunge(opts: {
   fromSelector: string;
@@ -816,7 +896,7 @@ export function animateUnitAttackLunge(opts: {
 
   const layer = getVfxLayer();
   const s = speedScale();
-  const dur = Math.round((500 + weight * 160) * s);
+  const dur = Math.round(lungeMs(weight) * s);
 
   const fromX = fromRect.left + fromRect.width / 2;
   const fromY = fromRect.top + fromRect.height / 2;
@@ -847,7 +927,7 @@ export function animateUnitAttackLunge(opts: {
       tether.style.background = `linear-gradient(90deg, #38bdf8, #fde047, #ffffff)`;
       tether.style.boxShadow = `0 0 18px #38bdf8`;
       layer.appendChild(tether);
-      setTimeout(() => tether.remove(), 380);
+      after(380, () => tether.remove());
       spawnBurstAtPoint(fromX, fromY, '#fde047', 10, 1.25);
     }
   }
@@ -941,7 +1021,7 @@ export function animateUnitAttackLunge(opts: {
       trail.style.left = `${fromX + hitX * t}px`;
       trail.style.top = `${fromY + hitY * t}px`;
       layer.appendChild(trail);
-      setTimeout(() => trail.remove(), 220);
+      after(220, () => trail.remove());
     }, Math.round(dur * (0.36 + i * 0.04)));
   }
 
@@ -958,7 +1038,7 @@ export function animateUnitAttackLunge(opts: {
     slash.style.top = `${toY}px`;
     slash.style.setProperty('--lunge-ang', `${angleDeg + 35}deg`);
     layer.appendChild(slash);
-    setTimeout(() => slash.remove(), 340);
+    after(340, () => slash.remove());
 
     spawnImpact(toX, toY, weight);
   }, Math.round(dur * LUNGE_CONTACT));
@@ -1062,7 +1142,7 @@ export function animateSpellCast(opts: {
   const fromY = opts.fromRect ? opts.fromRect.top + opts.fromRect.height / 2 : cy + 160;
 
   const flyDur = Math.round(280 * s);
-  const holdDur = Math.round(760 * s);
+  const holdDur = Math.round(900 * s);
 
   // 1. Flying spell card soaring from hand -> arena center
   const card = document.createElement('div');
@@ -1175,6 +1255,104 @@ export function animateSpellCast(opts: {
   }, flyDur);
 }
 
+// ===== POWER / HEALTH GOING UP OR DOWN =====
+
+export interface StatChangeFx {
+  slotSelector: string;
+  stat: 'power' | 'hp';
+  from: number;
+  to: number;
+  healed: boolean;
+}
+
+const STAT_BADGE = { power: '.stat-hex-power', hp: '.stat-shield-hp' } as const;
+const STAT_NAME = { power: 'พลัง', hp: 'เลือด' } as const;
+
+function statBadge(fx: StatChangeFx): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`${fx.slotSelector} .card-mini ${STAT_BADGE[fx.stat]}`);
+}
+
+function setStatTone(badge: HTMLElement, tone: string): void {
+  badge.classList.toggle('is-up', tone === 'up');
+  badge.classList.toggle('is-down', tone === 'down');
+}
+
+/** Counts a number on screen up or down, and always ends on the real value. */
+export function countTo(el: HTMLElement | null, from: number, to: number, ms = 420): void {
+  if (!el) return;
+  const start = performance.now();
+  const dur = paceMs(ms);
+  const tick = (now: number) => {
+    const t = Math.min(1, Math.max(0, (now - start) / dur));
+    el.textContent = String(Math.round(from + (to - from) * t));
+    if (t < 1 && el.isConnected) requestAnimationFrame(tick);
+  };
+  el.textContent = String(from);
+  requestAnimationFrame(tick);
+}
+
+/** Keeps the old number on the card until its effect plays. */
+export function holdStat(fx: StatChangeFx): void {
+  const badge = statBadge(fx);
+  const num = badge?.querySelector<HTMLElement>('.stat-num');
+  if (!badge || !num) return;
+  num.textContent = String(fx.from);
+  setStatTone(badge, '');
+}
+
+/** Raised: light and arrows climb the card while the number counts up. Lowered: the number drops with a shake. */
+export function animateStatChange(fx: StatChangeFx): void {
+  const badge = statBadge(fx);
+  const rect = getElementRect(fx.slotSelector);
+  if (!badge || !rect) return;
+  const up = fx.to > fx.from;
+  const layer = getVfxLayer();
+
+  countTo(badge.querySelector<HTMLElement>('.stat-num'), fx.from, fx.to);
+  setStatTone(badge, badge.dataset.tone ?? '');
+  const move = up ? 'stat-rise' : 'stat-fall';
+  badge.classList.remove('stat-rise', 'stat-fall');
+  void badge.offsetWidth;
+  badge.classList.add(move);
+  after(900, () => badge.classList.remove(move));
+
+  const color = up ? (fx.stat === 'power' ? '#ffb02e' : '#4ade80') : fx.stat === 'power' ? '#93b4ff' : '#ff6b6b';
+  // Power on the left and health on the right, the same sides as on the card
+  const x = rect.left + rect.width * (fx.stat === 'power' ? 0.3 : 0.7);
+
+  if (up) {
+    const glow = document.createElement('div');
+    glow.className = 'vfx-stat-up';
+    glow.style.setProperty('--su', color);
+    glow.style.left = `${rect.left}px`;
+    glow.style.top = `${rect.top}px`;
+    glow.style.width = `${rect.width}px`;
+    glow.style.height = `${rect.height}px`;
+    const mark =
+      fx.stat === 'power'
+        ? '<path d="M12 2 22 13h-6v9H8v-9H2z"/>'
+        : '<path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z"/>';
+    glow.innerHTML = [0, 1, 2, 3, 4]
+      .map(
+        (i) =>
+          `<svg viewBox="0 0 24 24" aria-hidden="true" style="left:${12 + i * 18}%;--d:${(i * 37) % 5};--z:${0.75 + ((i * 3) % 4) * 0.16}">${mark}</svg>`
+      )
+      .join('');
+    layer.appendChild(glow);
+    after(1150, () => glow.remove());
+  }
+
+  const text = document.createElement('div');
+  text.className = 'vfx-stat-text';
+  text.style.left = `${x}px`;
+  text.style.top = `${rect.top + rect.height * 0.42}px`;
+  text.style.color = color;
+  const amount = Math.abs(fx.to - fx.from);
+  text.innerHTML = `<b>${up ? '+' : '−'}${amount}</b><small>${up && fx.healed ? 'ฟื้นเลือด' : STAT_NAME[fx.stat]}</small>`;
+  layer.appendChild(text);
+  after(1350, () => text.remove());
+}
+
 let shakeTimer: number | null = null;
 
 /** strength 1 = the normal shake; about 0.5 is a tap and 3 is a huge blow. */
@@ -1209,7 +1387,7 @@ function spawnImpact(x: number, y: number, weight: number): void {
   wave.style.top = `${y}px`;
   wave.style.setProperty('--wave', `${Math.round(130 + weight * 330)}px`);
   layer.appendChild(wave);
-  setTimeout(() => wave.remove(), 520);
+  after(520, () => wave.remove());
 
   spawnBurstAtPoint(x, y, '#f59e0b', Math.round(10 + weight * 22), 1.3 + weight * 1.2);
   spawnBurstAtPoint(x, y, '#ffffff', Math.round(4 + weight * 8), 1 + weight * 0.6);
@@ -1218,7 +1396,7 @@ function spawnImpact(x: number, y: number, weight: number): void {
     flash.className = 'vfx-impact-flash';
     flash.style.setProperty('--flash', (weight * 0.4).toFixed(2));
     layer.appendChild(flash);
-    setTimeout(() => flash.remove(), 260);
+    after(260, () => flash.remove());
   }
   if (weight >= 0.35) playSfx('heavy_hit');
   shakeArena(0.5 + weight * 2.3);
@@ -1239,7 +1417,7 @@ export function spawnCenterToast(
     <div class="vfx-toast-sub">${subtitle}</div>
   `;
   layer.appendChild(toast);
-  setTimeout(() => toast.remove(), 1450);
+  after(1450, () => toast.remove());
 }
 
 export function spawnExcardRevert(
@@ -1259,7 +1437,7 @@ export function spawnExcardRevert(
     ring.style.borderColor = color;
     ring.style.boxShadow = `0 0 22px ${color}`;
     layer.appendChild(ring);
-    setTimeout(() => ring.remove(), 1150);
+    after(1150, () => ring.remove());
 
     // 18 embers drifting upward and dissolving
     for (let i = 0; i < 18; i++) {
@@ -1277,7 +1455,7 @@ export function spawnExcardRevert(
       p.style.setProperty('--dy', `${driftY}px`);
       p.style.animationDelay = `${Math.random() * 0.25}s`;
       layer.appendChild(p);
-      setTimeout(() => p.remove(), 1450);
+      after(1450, () => p.remove());
     }
   }
 
@@ -1290,7 +1468,7 @@ export function spawnExcardRevert(
     <div class="vfx-revert-name">${escapeVfxText(normalName)} กลับสู่ร่างปกติ</div>
   `;
   layer.appendChild(banner);
-  setTimeout(() => banner.remove(), 1900);
+  after(1900, () => banner.remove());
 }
 
 // ===== VANGUARD DEAR DAYS-STYLE SEQUENTIAL EFFECT CUT-IN QUEUE =====
@@ -1332,9 +1510,18 @@ export function skipCurrentCutIn(): void {
   playNextCutIn();
 }
 
+/** Drops every waiting effect and cut-in (leaving the game, restart, undo, the last blow). */
 export function clearCutInQueue(): void {
+  dropBeats();
   cutInQueue.length = 0;
   skipCurrentCutIn();
+  document.body.classList.remove('fx-hold');
+}
+
+let cutInEndsAt = 0;
+
+function cutInMs(): number {
+  return fastMode ? 550 : 1500;
 }
 
 function playNextCutIn(): void {
@@ -1342,7 +1529,8 @@ function playNextCutIn(): void {
   if (!ev) return;
 
   const layer = getVfxLayer();
-  const duration = fastMode ? 550 : 1200;
+  const duration = cutInMs();
+  cutInEndsAt = performance.now() + duration;
 
   if (ev.sfx) {
     playSfx(ev.sfx);
@@ -1414,7 +1602,7 @@ export function animateUnitAwaken(slotSelector: string): void {
     card.classList.remove('card-awaken-anim');
     void card.offsetWidth;
     card.classList.add('card-awaken-anim');
-    setTimeout(() => card.classList.remove('card-awaken-anim'), 720);
+    after(720, () => card.classList.remove('card-awaken-anim'));
   }
   const rect = slotEl.getBoundingClientRect();
   if (rect.width > 0 || rect.height > 0) {
@@ -1481,7 +1669,7 @@ function runNextPhaseStep(): void {
   }
 
   const layer = getVfxLayer();
-  const dur = Math.round((step.durationMs ?? 1250) * speedScale());
+  const dur = Math.round((step.durationMs ?? 1250) * (fastMode ? 0.55 : 1));
 
   if (step.sfx) playSfx(step.sfx);
   try {
@@ -1656,7 +1844,7 @@ export function animateVengeanceCinematic(opts: {
     pillar.style.top = `${cy}px`;
     pillar.style.setProperty('--pillar-color', '#ef4444');
     layer.appendChild(pillar);
-    setTimeout(() => pillar.remove(), 680);
+    after(680, () => pillar.remove());
 
     // Extra giant crimson shockwave ring
     spawnBurstAtPoint(cx, cy, '#ef4444', 24, 2.5);
@@ -1679,9 +1867,13 @@ export function spawnRevealSpotlight(opts: {
   kicker: string;
   cardHtml: string;
   color: string;
+  /** Unscaled length. */
+  ms?: number;
 }): void {
   const layer = getVfxLayer();
-  const dur = Math.round(2100 * speedScale());
+  document.querySelectorAll('.vfx-reveal-spotlight').forEach((el) => el.remove());
+  const dur = paceMs(opts.ms ?? 1700);
+  holdEffects(opts.ms ?? 1700);
 
   const wrap = document.createElement('div');
   wrap.className = 'vfx-reveal-spotlight';

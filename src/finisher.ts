@@ -34,7 +34,7 @@ export function playFinisher(opts: {
   art?: string;
   color: string;
   tone: 'win' | 'lose';
-  /** Wait for the last attack animation to land first. */
+  /** Real milliseconds to wait for the last attack animation to land first. */
   leadInMs: number;
   onDone: () => void;
 }): void {
@@ -53,7 +53,7 @@ export function playFinisher(opts: {
   document.body.appendChild(layer);
 
   const at = (ms: number, fn: () => void) => finisher.timers.push(window.setTimeout(fn, ms));
-  at(opts.leadInMs * scale, () => {
+  at(opts.leadInMs, () => {
     if (opts.art) {
       const img = document.createElement('img');
       img.className = 'finisher-art';
@@ -81,6 +81,6 @@ export function playFinisher(opts: {
     playSfx('finisher');
     shakeArena(3);
   });
-  at((opts.leadInMs + 900) * scale, () => playSfx(opts.tone === 'win' ? 'victory' : 'defeat'));
-  at((opts.leadInMs + 2900) * scale, endFinisher);
+  at(opts.leadInMs + 900 * scale, () => playSfx(opts.tone === 'win' ? 'victory' : 'defeat'));
+  at(opts.leadInMs + 2900 * scale, endFinisher);
 }

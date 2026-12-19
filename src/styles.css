@@ -1972,7 +1972,7 @@ body {
   margin-top: -34px;
   border-radius: 50%;
   border: 3px solid #fde047;
-  animation: vfxRingOut 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxRingOut calc(0.48s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes vfxRingOut {
@@ -1993,7 +1993,7 @@ body {
   margin-left: -3.5px;
   margin-top: -3.5px;
   border-radius: 50%;
-  animation: vfxSparkOut 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxSparkOut calc(0.52s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes vfxSparkOut {
@@ -2014,7 +2014,7 @@ body {
   font-weight: 800;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95), 0 0 12px currentColor;
   white-space: nowrap;
-  animation: vfxFloatUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxFloatUp calc(0.9s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes vfxFloatUp {
@@ -2038,7 +2038,7 @@ body {
   margin-top: -3px;
   border-radius: 999px;
   transform-origin: 0 50%;
-  animation: vfxBeamFlash 0.38s ease-out forwards;
+  animation: vfxBeamFlash calc(0.38s * var(--pace, 1)) ease-out forwards;
 }
 
 .vfx-lunge-card {
@@ -2084,7 +2084,7 @@ body {
   z-index: 94;
   transform: translate(-50%, -50%) scale(1.1);
   filter: brightness(1.7) blur(1.5px);
-  animation: vfxLungeTrailFade 0.22s ease-out forwards;
+  animation: vfxLungeTrailFade calc(0.22s * var(--pace, 1)) ease-out forwards;
 }
 
 @keyframes vfxLungeTrailFade {
@@ -2103,7 +2103,7 @@ body {
   box-shadow: 0 0 22px #f59e0b, 0 0 36px #fde047;
   z-index: 97;
   pointer-events: none;
-  animation: vfxLungeSlash 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxLungeSlash calc(0.32s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes vfxLungeSlash {
@@ -2324,7 +2324,7 @@ body {
   border-radius: 14px;
   padding: 12px 26px;
   text-align: center;
-  animation: vfxToastPop 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxToastPop calc(1.4s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .vfx-toast-title {
@@ -2360,7 +2360,7 @@ body {
 }
 
 .card-draw-anim {
-  animation: vfxCardDraw 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: vfxCardDraw calc(0.36s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes vfxCardDraw {
@@ -2376,7 +2376,7 @@ body {
 }
 
 .card-summon-anim {
-  animation: vfxCardSummon 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: vfxCardSummon calc(0.34s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes vfxCardSummon {
@@ -2533,7 +2533,7 @@ body {
   margin-top: -45px;
   border-radius: 50%;
   border: 3px solid #94a3b8;
-  animation: vfxRevertRing 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: vfxRevertRing calc(1.05s * var(--pace, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes vfxRevertRing {
@@ -2558,7 +2558,7 @@ body {
   margin-top: -3.5px;
   border-radius: 50%;
   opacity: 0;
-  animation: vfxRevertMote 1.15s ease-out forwards;
+  animation: vfxRevertMote calc(1.15s * var(--pace, 1)) ease-out forwards;
 }
 
 @keyframes vfxRevertMote {
@@ -2583,7 +2583,7 @@ body {
   border: 2px solid var(--rev-color);
   box-shadow: 0 0 28px color-mix(in srgb, var(--rev-color) 65%, transparent), 0 14px 36px rgba(0, 0, 0, 0.8);
   text-align: center;
-  animation: vfxRevertBanner 1.85s ease-out forwards;
+  animation: vfxRevertBanner calc(1.85s * var(--pace, 1)) ease-out forwards;
 }
 
 .vfx-revert-kicker {
@@ -2621,16 +2621,18 @@ body {
 
 /* ===== VANGUARD DEAR DAYS-STYLE SEQUENTIAL EFFECT CUT-IN ===== */
 .vfx-cutin {
+  /* Over the other player's hidden hand, so it never covers the cards it talks about */
   position: fixed;
-  top: 23%;
+  top: 4px;
   left: 50%;
-  transform: translate(-50%, -50%);
+  z-index: 99;
+  transform: translateX(-50%);
   min-width: 390px;
   max-width: 620px;
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 24px 14px 16px;
+  padding: 6px 20px 8px 10px;
   border-radius: 12px;
   background: linear-gradient(105deg, rgba(10, 15, 28, 0.96) 0%, rgba(22, 32, 54, 0.94) 65%, color-mix(in srgb, var(--ci-color) 25%, rgba(10, 15, 28, 0.95)) 100%);
   border: 2px solid var(--ci-color);
@@ -2695,23 +2697,23 @@ body {
 
 @keyframes vfxCutInSlide {
   0% {
-    transform: translate(-62%, -50%) scale(0.92);
+    transform: translate(-62%, 0) scale(0.92);
     opacity: 0;
   }
   12% {
-    transform: translate(-50%, -50%) scale(1.02);
+    transform: translate(-50%, 0) scale(1.02);
     opacity: 1;
   }
   20% {
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate(-50%, 0) scale(1);
     opacity: 1;
   }
   84% {
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate(-50%, 0) scale(1);
     opacity: 1;
   }
   100% {
-    transform: translate(-42%, -50%) scale(0.96);
+    transform: translate(-42%, 0) scale(0.96);
     opacity: 0;
   }
 }
@@ -2735,7 +2737,7 @@ body {
 /* ===== FLASHY DRAW / DISCARD / SUMMON / DESTROY ANIMATIONS ===== */
 
 .vfx-zone-pulse {
-  animation: vfxZonePulse 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: vfxZonePulse calc(0.45s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes vfxZonePulse {
@@ -2839,7 +2841,7 @@ body {
   margin-top: -4.5px;
   border-radius: 50%;
   pointer-events: none;
-  animation: vfxTrailFade 0.34s ease-out forwards;
+  animation: vfxTrailFade calc(0.34s * var(--pace, 1)) ease-out forwards;
 }
 
 @keyframes vfxTrailFade {
@@ -2854,7 +2856,7 @@ body {
 }
 
 .card-draw-land {
-  animation: vfxCardLand 0.46s cubic-bezier(0.22, 1.28, 0.36, 1);
+  animation: vfxCardLand calc(0.46s * var(--pace, 1)) cubic-bezier(0.22, 1.28, 0.36, 1);
 }
 
 .card-draw-land::after {
@@ -2869,7 +2871,7 @@ body {
     transparent 75%
   );
   transform: translateX(-130%) skewX(-18deg);
-  animation: vfxCardSheen 0.46s ease-out forwards;
+  animation: vfxCardSheen calc(0.46s * var(--pace, 1)) ease-out forwards;
   pointer-events: none;
   z-index: 10;
 }
@@ -2924,7 +2926,7 @@ body {
   border-radius: 50%;
   pointer-events: none;
   opacity: 0;
-  animation: vfxEmberRise 0.62s ease-out forwards;
+  animation: vfxEmberRise calc(0.62s * var(--pace, 1)) ease-out forwards;
 }
 
 @keyframes vfxEmberRise {
@@ -2961,7 +2963,7 @@ body {
   filter: drop-shadow(0 0 12px var(--mc-color, #fde047));
   pointer-events: none;
   z-index: 92;
-  animation: vfxMagicCircleSpin 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxMagicCircleSpin calc(0.72s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .vfx-magic-circle svg {
@@ -3005,7 +3007,7 @@ body {
   transform-origin: bottom center;
   pointer-events: none;
   z-index: 91;
-  animation: vfxSummonPillar 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxSummonPillar calc(0.56s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes vfxSummonPillar {
@@ -3024,7 +3026,7 @@ body {
 }
 
 .card-summon-slam {
-  animation: vfxCardSummonSlam 0.46s cubic-bezier(0.18, 1.32, 0.35, 1);
+  animation: vfxCardSummonSlam calc(0.46s * var(--pace, 1)) cubic-bezier(0.18, 1.32, 0.35, 1);
 }
 
 @keyframes vfxCardSummonSlam {
@@ -3051,7 +3053,7 @@ body {
   background: radial-gradient(circle, #ffffff 0%, rgba(239, 68, 68, 0.9) 48%, transparent 80%);
   pointer-events: none;
   z-index: 94;
-  animation: vfxDestroyFlash 0.32s ease-out forwards;
+  animation: vfxDestroyFlash calc(0.32s * var(--pace, 1)) ease-out forwards;
 }
 
 @keyframes vfxDestroyFlash {
@@ -3081,7 +3083,7 @@ body {
   pointer-events: none;
   z-index: 97;
   opacity: 0;
-  animation: vfxSlashCut 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxSlashCut calc(0.34s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes vfxSlashCut {
@@ -4198,7 +4200,7 @@ body {
 }
 
 .card-awaken-anim {
-  animation: vfxCardAwaken 0.68s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+  animation: vfxCardAwaken calc(0.68s * var(--pace, 1)) cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
 }
 
 @keyframes vfxCardAwaken {
@@ -4218,7 +4220,7 @@ body {
 }
 
 .phase-tick-flash {
-  animation: vfxPhaseTickFlash 0.42s ease-out;
+  animation: vfxPhaseTickFlash calc(0.42s * var(--pace, 1)) ease-out;
 }
 
 @keyframes vfxPhaseTickFlash {
@@ -4359,7 +4361,7 @@ body {
   z-index: 95;
   pointer-events: none;
   filter: drop-shadow(0 0 12px #ef4444);
-  animation: vfxReticleLock 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: vfxReticleLock calc(1.05s * var(--pace, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes vfxReticleLock {
@@ -6178,7 +6180,7 @@ body {
   border: 3px solid rgba(255, 236, 179, 0.95);
   box-shadow: 0 0 26px rgba(245, 158, 11, 0.8), inset 0 0 26px rgba(245, 158, 11, 0.45);
   transform: translate(-50%, -50%) scale(0.1);
-  animation: vfxShockwave 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vfxShockwave calc(0.5s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes vfxShockwave {
@@ -6193,7 +6195,7 @@ body {
   inset: 0;
   background: #fff7e0;
   opacity: var(--flash);
-  animation: vfxFadeAway 0.24s ease-out forwards;
+  animation: vfxFadeAway calc(0.24s * var(--pace, 1)) ease-out forwards;
 }
 
 @keyframes vfxFadeAway {
@@ -6269,7 +6271,7 @@ body {
   inset: 0;
   background: #fff;
   opacity: 0.65;
-  animation: vfxFadeAway 0.45s ease-out forwards;
+  animation: vfxFadeAway calc(0.45s * var(--pace, 1)) ease-out forwards;
 }
 
 .finisher-text {
@@ -6407,4 +6409,170 @@ img[src$='/leader-silas.jpg'] {
 }
 img[src$='/leader-silas-ex.jpg'] {
   object-position: center 52% !important;
+}
+
+/* ===== POWER / HEALTH RAISED OR LOWERED BY EFFECTS ===== */
+.stat-num {
+  font: inherit;
+}
+
+/* Gold number on a darker plate: raised above what is printed on the card */
+.stat-hex-power.is-up,
+.stat-shield-hp.is-up {
+  color: #ffe45c;
+  text-shadow: 0 0 6px rgba(255, 196, 0, 0.9), 0 1px 2px #000;
+}
+
+.stat-hex-power.is-up {
+  --face: linear-gradient(180deg, #7c1026 0%, #4d0617 100%);
+}
+
+.stat-shield-hp.is-up {
+  --face: linear-gradient(180deg, #0c5a35 0%, #05331d 100%);
+}
+
+/* Lowered, or health already lost */
+.stat-hex-power.is-down {
+  --face: linear-gradient(180deg, #3a3f5c 0%, #1f2338 100%);
+  color: #b9cdff;
+}
+
+.stat-shield-hp.is-down {
+  --face: linear-gradient(180deg, #4a2f33 0%, #2c171b 100%);
+  color: #ff9d94;
+}
+
+.stat-note {
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
+.stat-note.is-up {
+  color: #ffe45c;
+}
+
+.stat-note.is-down {
+  color: #ff9d94;
+}
+
+.stat-rise {
+  z-index: 3;
+  animation: statRise calc(0.85s * var(--pace, 1)) cubic-bezier(0.2, 1.3, 0.35, 1);
+}
+
+@keyframes statRise {
+  0% { transform: scale(1); filter: brightness(1); }
+  30% { transform: scale(1.75); filter: brightness(1.9); }
+  60% { transform: scale(1.5); filter: brightness(1.4); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.stat-fall {
+  z-index: 3;
+  animation: statFall calc(0.6s * var(--pace, 1)) ease-out;
+}
+
+@keyframes statFall {
+  0%, 100% { transform: translateX(0) scale(1); }
+  15% { transform: translateX(-4px) scale(1.3); filter: brightness(1.7); }
+  35% { transform: translateX(4px) scale(1.25); }
+  55% { transform: translateX(-3px) scale(1.12); }
+  75% { transform: translateX(2px) scale(1.05); }
+}
+
+.vfx-stat-up {
+  position: fixed;
+  z-index: 94;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 2px solid var(--su);
+  background: linear-gradient(to top, color-mix(in srgb, var(--su) 70%, transparent), transparent 75%);
+  box-shadow: 0 0 26px var(--su), inset 0 0 22px color-mix(in srgb, var(--su) 70%, transparent);
+  animation: vfxStatGlow calc(1.1s * var(--pace, 1)) ease-out forwards;
+}
+
+@keyframes vfxStatGlow {
+  0% { opacity: 0; transform: scale(0.92); }
+  18% { opacity: 1; transform: scale(1.06); }
+  60% { opacity: 0.85; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.02); }
+}
+
+.vfx-stat-up svg {
+  position: absolute;
+  bottom: -30px;
+  width: calc(22px * var(--z));
+  height: calc(22px * var(--z));
+  margin-left: -11px;
+  fill: #fff8df;
+  filter: drop-shadow(0 0 5px var(--su));
+  opacity: 0;
+  animation: vfxStatClimb calc(0.75s * var(--pace, 1)) calc(var(--d) * 0.07s * var(--pace, 1)) ease-out forwards;
+}
+
+@keyframes vfxStatClimb {
+  0% { transform: translateY(0); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(-150px); opacity: 0; }
+}
+
+.vfx-stat-text {
+  position: fixed;
+  z-index: 98;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 0 14px currentColor, 0 2px 3px #000, 0 0 3px #000;
+  animation: vfxStatText calc(1.3s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.vfx-stat-text b {
+  font-size: 30px;
+  font-weight: 900;
+}
+
+.vfx-stat-text small {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+}
+
+@keyframes vfxStatText {
+  0% { transform: translate(-50%, 10px) scale(0.4); opacity: 0; }
+  16% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; }
+  30% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  72% { transform: translate(-50%, -62%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -110%) scale(0.95); opacity: 0; }
+}
+
+/* A choice caused by a blow or a spell waits until that blow or spell has been seen */
+.action-banner {
+  transition: opacity 0.18s ease-out;
+}
+
+.fx-hold .action-banner {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vfx-stat-up svg {
+    display: none;
+  }
+
+  .stat-rise,
+  .stat-fall {
+    animation: none;
+  }
+}
+
+/* A card that already left the board, kept in its slot until the blow that removed it lands */
+.fx-leaving {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
 }

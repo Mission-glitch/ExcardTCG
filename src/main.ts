@@ -22,18 +22,26 @@ import {
   animateCardDraw,
   animateSpellCast,
   animateUnitAttackLunge,
+  animateStatChange,
   animateUnitAwaken,
   animateUnitDestroy,
   animateUnitSummon,
   animateVengeanceCinematic,
+  atBeat,
   attackWeight,
   cancelPhaseSequence,
   clearCombatTargetingArrows,
   clearCutInQueue,
+  countTo,
+  effectsRemaining,
   enqueueCutIn,
+  holdEffects,
+  holdStat,
   isFastMode,
   isPhaseSequenceActive,
   isSoundEnabled,
+  lungeContactMs,
+  paceMs,
   PhaseStep,
   playOnlineMatchIntro,
   playPhaseSequence,
@@ -41,6 +49,7 @@ import {
   pulseZone,
   setFastMode,
   shakeArena,
+  skipBeats,
   skipCurrentCutIn,
   skipPhaseStep,
   spawnAttackBeam,
@@ -96,6 +105,7 @@ import {
   renderDeckBuilder,
   updateDeckBuilderHoverPreview,
 } from './deckbuilder';
+import { findStatChanges, getBaseStats, hpTone, powerTone, StatChange, StatTone } from './stat-changes';
 import { getAllDecks, getDeckById, savedDeckToRecipe, validateDeck } from './decks';
 import { formatCardTextWithKeywords, hideKeywordTooltip, initKeywordTooltips } from './keywords';
 import { BotDifficulty, chooseBotAction } from '../shared/bot';
@@ -314,6 +324,16 @@ function isPhaseTransitionLocked(): boolean {
   return isPhaseSequenceActive() && state.pendingChoice === null;
 }
 
+/** Waits until the effects on screen are over, then plays. Checks often so skipping with Space is felt at once. */
+function runAfterEffects(run: () => void): void {
+  const left = Math.max(effectsRemaining(), excardSceneRemaining());
+  if (left <= 0) {
+    run();
+    return;
+  }
+  botTimer = window.setTimeout(() => runAfterEffects(run), Math.min(left + 20, 200));
+}
+
 function scheduleBotTurnIfNeeded(): void {
   stopBotLoop();
   if (screen !== 'game' || isPhaseTransitionLocked()) return;
@@ -331,8 +351,7 @@ function scheduleBotTurnIfNeeded(): void {
   if (!nextAct) return;
 
   // Give the player a comfortable beat to read every bot action & animation
-  const delayMs = (isFastMode() ? 320 : 720) + excardSceneRemaining();
-  botTimer = window.setTimeout(() => {
+  const play = () => {
     botTimer = null;
     if (screen !== 'game' || (mode !== 'bot' && mode !== 'tutorial') || state.winner !== null) return;
     if (isPhaseTransitionLocked()) return;
@@ -344,14 +363,15 @@ function scheduleBotTurnIfNeeded(): void {
     syncAutoView();
     renderWithVfx(prev);
     scheduleBotTurnIfNeeded();
-  }, delayMs);
+  };
+  botTimer = window.setTimeout(() => runAfterEffects(play), isFastMode() ? 320 : 720);
 }
 
 /** The trainer plays its scripted moves on its own, slowly enough to read along. */
 function scheduleTrainerStep(): void {
   const step = TUTORIAL_STEPS[tutorialIndex];
   if (step?.by !== 'foe' || !step.action) return;
-  botTimer = window.setTimeout(() => {
+  const play = () => {
     botTimer = null;
     if (screen !== 'game' || mode !== 'tutorial' || tutorialCompleted || isPhaseTransitionLocked()) return;
     const prev = structuredClone(state);
@@ -360,7 +380,8 @@ function scheduleTrainerStep(): void {
     syncAutoView();
     renderWithVfx(prev);
     scheduleBotTurnIfNeeded();
-  }, (isFastMode() ? 700 : 1300) + excardSceneRemaining());
+  };
+  botTimer = window.setTimeout(() => runAfterEffects(play), isFastMode() ? 700 : 1300);
 }
 
 /** Shown when the player clicks something the current step did not ask for. */
@@ -462,6 +483,8 @@ function leaveOnlineRoom(sendLeave = true): void {
 
 function dispatchAction(action: GameAction, actor: PlayerId): void {
   if (isPhaseTransitionLocked()) return;
+  // The bot answers its own choices
+  if (mode === 'bot' && actor !== viewingSide) return;
   if (mode === 'online') {
     if (!conn) return;
     conn.send({ t: 'action', action });
@@ -509,6 +532,9 @@ function performUndo(): void {
   syncAutoView();
 }
 
+/** The attack animation of the current combat already played (a damage check can pause a combat for a choice). */
+let blowShown = false;
+
 let newlyDrawnUids = new Set<string>();
 let newlySummonedSlots = new Set<string>();
 
@@ -537,7 +563,7 @@ function startFinisher(prev: GameState, next: GameState, winner: PlayerId): void
     art: sDef?.art ?? (winnerP.leader.excarded ? lDef.exArt ?? lDef.art : lDef.art),
     color: themeForLeader(winnerP.leader.defId).glow,
     tone: lost ? 'lose' : 'win',
-    leadInMs: c ? 750 : 200,
+    leadInMs: c ? paceMs(lungeContactMs(1)) + 420 : 200,
     onDone: () => {
       finisherPlaying = false;
       clearCutInQueue();
@@ -575,6 +601,8 @@ function renderWithVfx(prev: GameState): void {
   });
 
   const drawnCards: { pid: PlayerId; card: CardInstance }[] = [];
+  // Cards that are about to leave the board stay visible until the blow or spell that removes them lands
+  const leaving = new Map<string, HTMLElement>();
 
   for (const pid of [0, 1] as PlayerId[]) {
     const prevHandUids = new Set(prev.players[pid].hand.map((c) => c.uid));
@@ -588,13 +616,83 @@ function renderWithVfx(prev: GameState): void {
       if (!prev.players[pid].board[s] && state.players[pid].board[s]) {
         newlySummonedSlots.add(`${pid}:${s}`);
       }
+      if (prev.players[pid].board[s] && !state.players[pid].board[s]) {
+        const card = document.querySelector<HTMLElement>(`[data-slot-id="${pid}:${s}"] .card-mini`);
+        if (card) leaving.set(`${pid}:${s}`, card.cloneNode(true) as HTMLElement);
+      }
     }
   }
 
   render();
 
-  const next = state;
+  // A copy, because the steps below run over the next seconds while the game may move on
+  const next = structuredClone(state);
+
+  // Order of events, in unscaled milliseconds: the blow or spell first, then what it did, then the damage checks
+  const fought = prev.combat;
+  if (!fought) blowShown = false;
+  const struck =
+    fought !== null &&
+    !blowShown &&
+    (next.combat === null ||
+      (prev.pendingChoice === null &&
+        next.players[fought.targetOwner].damage.length > prev.players[fought.targetOwner].damage.length));
+  blowShown = next.combat !== null && (blowShown || struck);
+  const blow = struck ? getPendingAttackStats(prev) : null;
+  const blowWeight = blow ? (justWon ? 1 : attackWeight(blow.power, blow.bp)) : 0;
+  const didCast = ([0, 1] as PlayerId[]).some(
+    (pid) => next.players[pid].spellsCastThisTurn > prev.players[pid].spellsCastThisTurn
+  );
+  const resultAt = struck ? lungeContactMs(blowWeight) : didCast ? 950 : 0;
+  const checkAt = resultAt + (struck ? 480 : 250);
+  const newDamage = ([0, 1] as PlayerId[]).map((pid) =>
+    next.players[pid].damage.filter((c) => !prev.players[pid].damage.some((d) => d.uid === c.uid))
+  );
+  const checks = newDamage[0].length + newDamage[1].length;
+  const checkMs = checks > 1 ? 1300 : 1700;
+  const checkedAt = checks > 0 ? checkAt + checks * checkMs : resultAt;
+  const turnChanged = next.turn > prev.turn;
+
+  if (resultAt > 0) {
+    for (const [key, card] of leaving) {
+      card.removeAttribute('data-hover-board');
+      card.querySelectorAll('button, [class*="badge"]').forEach((el) => el.remove());
+      card.classList.add('fx-leaving');
+      document.querySelector(`[data-slot-id="${key}"]`)?.appendChild(card);
+    }
+  }
+  const statChanges = findStatChanges(prev, next);
+  const statFx = (c: StatChange) => ({ ...c, slotSelector: `[data-slot-id="${c.pid}:${c.slot}"]` });
+  // Temporary effects wearing off at the end of a turn are not worth a scene
+  const shownStats = turnChanged ? statChanges.filter((c) => c.to > c.from) : statChanges;
+  shownStats.forEach((c) => holdStat(statFx(c)));
+  const playStats = (list: StatChange[]) => {
+    if (list.length === 0) return;
+    // Every card at about the same time; on one card power comes before health
+    const order = [...new Set(list.map((c) => `${c.pid}:${c.slot}`))];
+    if (list.some((c) => c.to > c.from)) playSfx('awaken');
+    for (const c of list) {
+      const twin = c.stat === 'hp' && list.some((o) => o !== c && o.pid === c.pid && o.slot === c.slot);
+      atBeat(order.indexOf(`${c.pid}:${c.slot}`) * 90 + (twin ? 420 : 0), () => animateStatChange(statFx(c)));
+    }
+    holdEffects(order.length * 90 + 1000);
+  };
+  for (const pid of [0, 1] as PlayerId[]) {
+    if (next.players[pid].soulPool > prev.players[pid].soulPool) {
+      const val = document.querySelector<HTMLElement>(`[data-soul-zone="${pid}"] .soul-val`);
+      if (val) val.textContent = String(prev.players[pid].soulPool);
+    }
+  }
+  if (next.pendingChoice && resultAt > 0 && !justWon) {
+    document.body.classList.add('fx-hold');
+    atBeat(checks > 0 ? checkAt + 350 : resultAt, () => document.body.classList.remove('fx-hold'));
+  }
+
   requestAnimationFrame(() => {
+    const dropLeaving = (key: string) => document.querySelector(`[data-slot-id="${key}"] .fx-leaving`)?.remove();
+    let nextDestroyAt = resultAt;
+    let nextSummonAt = resultAt;
+
     // Detect  Phenomenon BEFORE board-destroy loop so we can hold the victim for the sword impale!
     let vengeanceVictimKey: string | null = null;
     for (const pid of [0, 1] as PlayerId[]) {
@@ -640,10 +738,16 @@ function renderWithVfx(prev: GameState): void {
             }
           }
 
-          animateVengeanceCinematic({
-            triggerName: vDef.name,
-            victim: victimData,
+          const at = checkAt + newDamage[pid].indexOf(vengCard) * checkMs;
+          const key = vengeanceVictimKey;
+          atBeat(at, () => {
+            if (key) dropLeaving(key);
+            animateVengeanceCinematic({
+              triggerName: vDef.name,
+              victim: victimData,
+            });
           });
+          holdEffects(at + 2300);
         }
       }
     }
@@ -684,14 +788,22 @@ function renderWithVfx(prev: GameState): void {
           if (oldC) {
             pulseZone(graveSel, '#a855f7');
           }
-          playSfx('summon');
-          animateUnitSummon({
-            fromRect,
-            slotSelector: sel,
-            accentColor: def.accentColor,
-            icon: factorIcon(def.factor, 32),
-            name: def.name,
+          if (nextSummonAt > 0) {
+            const card = document.querySelector<HTMLElement>(`${sel} .card-mini`);
+            if (card) card.style.opacity = '0';
+          }
+          atBeat(nextSummonAt, () => {
+            playSfx('summon');
+            animateUnitSummon({
+              fromRect,
+              slotSelector: sel,
+              accentColor: def.accentColor,
+              icon: factorIcon(def.factor, 32),
+              name: def.name,
+            });
           });
+          holdEffects(nextSummonAt + 800);
+          nextSummonAt += 260;
         } else if (oldC && !newC) {
           // If destroyed by  Phenomenon, the slow sword-impale cinematic handles its shatter!
           if (`${pid}:${s}` === vengeanceVictimKey) continue;
@@ -699,20 +811,25 @@ function renderWithVfx(prev: GameState): void {
           const rect =
             slotRects.get(`${pid}:${s}`) ??
             document.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
-          playSfx('destroy');
-          if (rect) {
-            animateUnitDestroy({
-              slotRect: rect,
-              graveSelector: graveSel,
-              accentColor: def.accentColor,
-              icon: factorIcon(def.factor, 28),
-              name: def.name,
-            });
-          } else {
-            spawnBurstAt(sel, '#ef4444', 18, 1.8);
-            spawnFloatingTextAt(sel, `${def.name} ถูกทำลาย!`, '#f87171', uiIcon('bolt', 16));
-            shakeArena();
-          }
+          atBeat(nextDestroyAt, () => {
+            dropLeaving(`${pid}:${s}`);
+            playSfx('destroy');
+            if (rect) {
+              animateUnitDestroy({
+                slotRect: rect,
+                graveSelector: graveSel,
+                accentColor: def.accentColor,
+                icon: factorIcon(def.factor, 28),
+                name: def.name,
+              });
+            } else {
+              spawnBurstAt(sel, '#ef4444', 18, 1.8);
+              spawnFloatingTextAt(sel, `${def.name} ถูกทำลาย!`, '#f87171', uiIcon('bolt', 16));
+              shakeArena();
+            }
+          });
+          holdEffects(nextDestroyAt + 750);
+          nextDestroyAt += 240;
         }
       }
 
@@ -734,6 +851,7 @@ function renderWithVfx(prev: GameState): void {
           });
 
         playSfx('spell');
+        holdEffects(1250);
         if (castCard) {
           const def = getCardDef(castCard.defId);
           animateSpellCast({
@@ -784,20 +902,29 @@ function renderWithVfx(prev: GameState): void {
       }
 
       if (soulDiff > 0) {
-        if (!playedDiscardAnim) {
-          playSfx('discard');
-          pulseZone(soulSel, '#46c8ff');
-          spawnBurstAt(soulSel, '#46c8ff', 12, 1.4);
-        }
-        spawnFloatingTextAt(soulSel, `+${soulDiff} Soul`, '#46c8ff', uiIcon('soul', 14));
+        // With a discard, the number climbs when the first Soul orbs reach the pool
+        const soulAt = playedDiscardAnim ? 480 : resultAt;
+        atBeat(soulAt, () => {
+          if (!playedDiscardAnim) {
+            playSfx('discard');
+            pulseZone(soulSel, '#46c8ff');
+            spawnBurstAt(soulSel, '#46c8ff', 12, 1.4);
+          }
+          countTo(document.querySelector<HTMLElement>(`${soulSel} .soul-val`), pPrev.soulPool, pNext.soulPool);
+          spawnFloatingTextAt(soulSel, `+${soulDiff} Soul`, '#46c8ff', uiIcon('soul', 14));
+        });
+        holdEffects(soulAt + 700);
       }
 
       // Entropy: cards eaten from the deck, and sealed damage cards
       const exiled = pNext.exile.length - pPrev.exile.length;
       if (exiled > 0 && !castSpell) {
-        pulseZone(`[data-exile-zone="${pid}"]`, '#f5b301');
-        spawnBurstAt(`[data-deck-zone="${pid}"]`, '#f5b301', 14, 1.5);
-        spawnFloatingTextAt(`[data-exile-zone="${pid}"]`, `Exile +${exiled}`, '#ffcb3d', uiIcon('exile', 14));
+        atBeat(resultAt, () => {
+          pulseZone(`[data-exile-zone="${pid}"]`, '#f5b301');
+          spawnBurstAt(`[data-deck-zone="${pid}"]`, '#f5b301', 14, 1.5);
+          spawnFloatingTextAt(`[data-exile-zone="${pid}"]`, `Exile +${exiled}`, '#ffcb3d', uiIcon('exile', 14));
+        });
+        holdEffects(resultAt + 700);
       }
       if (prev.pendingChoice?.type === 'choose_option' || next.log[0]?.includes('ผนึก "')) {
         const open = new Set(pPrev.damage.filter((c) => !c.faceDown).map((c) => c.uid));
@@ -809,52 +936,60 @@ function renderWithVfx(prev: GameState): void {
 
       // 5. Damage check & Triggers (shown via Dear Days Cut-In Queue below + zone burst)
       if (pNext.damage.length > pPrev.damage.length) {
-        const added = pNext.damage[pNext.damage.length - 1];
-        const def = getCardDef(added.defId);
         const dmgSel = `[data-dmg-zone="${pid}"]`;
-        if (def.kind === 'trigger') {
-          playSfx('trigger');
-          spawnBurstAt(dmgSel, def.accentColor, 18, 2.0);
-        } else {
-          playSfx('damage');
-          spawnBurstAt(dmgSel, '#ef4444', 14, 1.6);
-          shakeArena();
-        }
-        // Show visual card reveal for Damage Check (unless Vengeance cinematic or a choice banner is already displaying it)
-        if (def.triggerType !== 'Vengeance' && !next.pendingChoice) {
-          spawnRevealSpotlight({
-            kicker:
-              def.kind === 'trigger' && !next.log.slice(0, 4).some((l) => l.includes('ดาเมจที่ทำใส่ตัวเอง'))
-                ? `${uiIcon('bolt', 14)} DAMAGE CHECK · ${def.triggerType?.toUpperCase()} PHENOMENON!`
-                : `${uiIcon('bolt', 14)} DAMAGE CHECK · เปิดการ์ด`,
-            cardHtml: renderVisualCard(def),
-            color: def.kind === 'trigger' ? def.accentColor : '#ef4444',
+        const silent = next.log.slice(0, 4).some((l) => l.includes('ดาเมจที่ทำใส่ตัวเอง'));
+        newDamage[pid].forEach((added, i) => {
+          const def = getCardDef(added.defId);
+          const isLast = i === newDamage[pid].length - 1;
+          atBeat(checkAt + i * checkMs, () => {
+            if (def.kind === 'trigger') {
+              playSfx('trigger');
+              spawnBurstAt(dmgSel, def.accentColor, 18, 2.0);
+            } else {
+              playSfx('damage');
+              spawnBurstAt(dmgSel, '#ef4444', 14, 1.6);
+              shakeArena();
+            }
+            // Vengeance has its own cinematic, and a choice banner already shows its card
+            if (def.triggerType === 'Vengeance' || (isLast && next.pendingChoice)) return;
+            const count = newDamage[pid].length > 1 ? ` ${i + 1}/${newDamage[pid].length}` : '';
+            spawnRevealSpotlight({
+              kicker:
+                def.kind === 'trigger' && !silent
+                  ? `${uiIcon('bolt', 14)} DAMAGE CHECK${count} · ${def.triggerType?.toUpperCase()} PHENOMENON!`
+                  : `${uiIcon('bolt', 14)} DAMAGE CHECK${count} · เปิดการ์ด`,
+              cardHtml: renderVisualCard(def),
+              color: def.kind === 'trigger' ? def.accentColor : '#ef4444',
+              ms: checkMs,
+            });
           });
-        }
+        });
         // Falsion awakening when reaching 6 damage!
         if (!isFalsion(pPrev) && isFalsion(pNext)) {
-          pulseZone(dmgSel, '#f97316');
-          spawnBurstAt(dmgSel, '#f97316', 22, 2.1);
-          enqueueCutIn({
-            tag: 'FALSION AWAKENED',
-            icon: uiIcon('flame', 26),
-            title: `${pNext.name} เข้าสู่สถานะ FALSION!`,
-            detail: 'เริ่มเทิร์นจั่วเพิ่ม +1 ใบ (เป็นจั่ว 2 ใบ)',
-            color: '#f97316',
+          atBeat(checkedAt, () => {
+            pulseZone(dmgSel, '#f97316');
+            spawnBurstAt(dmgSel, '#f97316', 22, 2.1);
+            enqueueCutIn({
+              tag: 'FALSION AWAKENED',
+              icon: uiIcon('flame', 26),
+              title: `${pNext.name} เข้าสู่สถานะ FALSION!`,
+              detail: 'เริ่มเทิร์นจั่วเพิ่ม +1 ใบ (เป็นจั่ว 2 ใบ)',
+              color: '#f97316',
+            });
           });
         }
       }
     }
 
     // 6. Phase & Turn Transition Sequencer (slow cinematic phase breakdown)
-    const turnChanged = next.turn > prev.turn;
     const phaseChanged = !turnChanged && prev.phase !== next.phase;
 
-    const playDrawAnims = (list: { pid: PlayerId; card: CardInstance }[]) => {
+    const playDrawAnims = (list: { pid: PlayerId; card: CardInstance }[], startMs = 0) => {
+      if (list.length > 0) holdEffects(startMs + list.length * 170 + 460);
       list.forEach(({ pid, card }, idx) => {
         const def = getCardDef(card.defId);
-        const delayMs = idx * 140;
-        setTimeout(() => playSfx('draw'), Math.round(delayMs * (isFastMode() ? 0.55 : 1)));
+        const delayMs = startMs + idx * 170;
+        atBeat(delayMs, () => playSfx('draw'));
         animateCardDraw({
           deckSelector: `[data-deck-zone="${pid}"]`,
           targetSelector: `[data-hand-uid="${card.uid}"]`,
@@ -964,9 +1099,7 @@ function renderWithVfx(prev: GameState): void {
           sfx: 'phase',
           onStart: () => {
             setDisplayedPhase('BEGINNING', next.turn, nextRawName);
-            for (const s of healedSlots) {
-              spawnBurstAt(`[data-slot-id="${nextOwner}:${s}"]`, '#22c55e', 10, 1.3);
-            }
+            playStats(shownStats);
           },
         },
         {
@@ -1024,7 +1157,7 @@ function renderWithVfx(prev: GameState): void {
       });
     } else {
       // Normal non-turn-change draws (e.g., Mulligan, Spell draw, Leader skill draw)
-      playDrawAnims(drawnCards);
+      playDrawAnims(drawnCards, checkedAt);
 
       if (phaseChanged) {
         const curRawName = next.players[next.activePlayer].name.split(' ')[0];
@@ -1101,11 +1234,23 @@ function renderWithVfx(prev: GameState): void {
       }
     }
 
+    // Damage shows as the blow lands; gains follow once the cards they come from are on the table
+    if (!turnChanged) {
+      const lost = shownStats.filter((c) => c.to < c.from);
+      const gained = shownStats.filter((c) => c.to > c.from);
+      if (lost.length > 0) atBeat(resultAt, () => playStats(lost));
+      if (gained.length > 0) {
+        // An Excard scene covers the table, so its bonuses show after it
+        const sceneMs = excardSceneRemaining() / (paceMs(1000) / 1000);
+        atBeat(Math.max(sceneMs, nextSummonAt > resultAt ? nextSummonAt + 350 : resultAt), () => playStats(gained));
+      }
+    }
+
     // 7. Combat stage 1 (declare -> lock-on + floating attacker + flowing chevron arrows)
     //    & Combat stage 2 (resolve -> unit physically lunges and slams into target/interceptor!)
     if (!prev.combat && next.combat) {
       playSfx('phase');
-    } else if (prev.combat && !next.combat) {
+    } else if (prev.combat && struck) {
       const c = prev.combat;
       const fromSel = `[data-slot-id="${c.attackerOwner}:${c.attackerSlot}"]`;
       // Detect if a front-row defender intercepted so the lunge strikes the interceptor!
@@ -1124,8 +1269,7 @@ function renderWithVfx(prev: GameState): void {
       const syncSel = c.syncSlot ? `[data-slot-id="${c.attackerOwner}:${c.syncSlot}"]` : null;
 
       playSfx('attack');
-      const stats = getPendingAttackStats(prev);
-      const weight = justWon ? 1 : attackWeight(stats.power, stats.bp);
+      const weight = blowWeight;
       if (c.attackerSlot !== 'leader') {
         const atkCard =
           next.players[c.attackerOwner].board[c.attackerSlot] ??
@@ -1164,6 +1308,7 @@ function renderWithVfx(prev: GameState): void {
     // The finishing blow replaces the queue of small banners
     if (justWon && next.winner !== null) {
       clearCutInQueue();
+      document.querySelectorAll('.fx-leaving').forEach((el) => el.remove());
       startFinisher(prev, next, next.winner);
       return;
     }
@@ -1177,13 +1322,15 @@ function renderWithVfx(prev: GameState): void {
     }
     newLogs.reverse(); // chronological order
 
+    let cutInAt = resultAt;
+    const cutIn = (ev: Parameters<typeof enqueueCutIn>[0]) => atBeat(cutInAt, () => enqueueCutIn(ev));
     for (const raw of newLogs) {
       const clean = raw.replace(/^\[T\d+\]\s*/, '');
       // Reveal-from-deck visual spotlight when no choice banner is already displaying the card
       if (clean.includes('เปิดเจอ') && !next.pendingChoice && drawnCards.length > 0) {
         const revealed = drawnCards[drawnCards.length - 1];
         const rDef = getCardDef(revealed.card.defId);
-        if (revealed.card.defId !== HIDDEN_DEF_ID) {
+        if (revealed.card.defId !== HIDDEN_DEF_ID && checks === 0) {
           spawnRevealSpotlight({
             kicker: `${uiIcon('eye', 14)} เปิดการ์ดจากกอง`,
             cardHtml: renderVisualCard(rDef),
@@ -1199,7 +1346,7 @@ function renderWithVfx(prev: GameState): void {
       // Named card skill `[ชื่อสกิล] ...`
       const skillMatch = clean.match(/^\[([^\]]+)\]\s*(.+)$/);
       if (skillMatch) {
-        enqueueCutIn({
+        cutIn({
           tag: 'SKILL ACTIVATE',
           icon: uiIcon('spark', 24),
           title: stripLogEmojis(skillMatch[1]),
@@ -1209,9 +1356,16 @@ function renderWithVfx(prev: GameState): void {
         continue;
       }
 
+      // Damage checks already show the card itself in the middle of the table
+      if (clean.startsWith('⚡ ดาเมจเช็ค')) {
+        cutInAt = checkedAt;
+        continue;
+      }
+
       // Phenomenon activations (skip Vengeance since it has its own grand sword-impale cinematic)
       if (clean.includes('Phenomenon')) {
         if (clean.includes('Vengeance') || clean.includes('ดาเมจที่ทำใส่ตัวเอง')) continue;
+        if (checks > 0) cutInAt = checkedAt;
         const color = clean.includes('Recovery')
             ? '#22c55e'
             : clean.includes('Haunted')
@@ -1219,7 +1373,7 @@ function renderWithVfx(prev: GameState): void {
               : clean.includes('Liar')
                 ? '#ec4899'
                 : '#f59e0b';
-        enqueueCutIn({
+        cutIn({
           tag: 'PHENOMENON ACTIVATE',
           icon: uiIcon('bolt', 24),
           title: stripLogEmojis(clean),
@@ -1229,21 +1383,9 @@ function renderWithVfx(prev: GameState): void {
         continue;
       }
 
-      // Damage Check
-      if (clean.startsWith('⚡ ดาเมจเช็ค')) {
-        enqueueCutIn({
-          tag: 'DAMAGE CHECK',
-          icon: uiIcon('bolt', 24),
-          title: stripLogEmojis(clean),
-          detail: '',
-          color: '#ef4444',
-        });
-        continue;
-      }
-
       // Overkill pierce / Destroy / Block
       if (clean.startsWith('🔥')) {
-        enqueueCutIn({
+        cutIn({
           tag: 'OVERKILL PIERCE!',
           icon: uiIcon('flame', 24),
           title: stripLogEmojis(clean),
@@ -1253,7 +1395,7 @@ function renderWithVfx(prev: GameState): void {
         continue;
       }
       if (clean.startsWith('🛡')) {
-        enqueueCutIn({
+        cutIn({
           tag: 'INTERCEPT',
           icon: uiIcon('shield', 24),
           title: stripLogEmojis(clean),
@@ -1263,7 +1405,7 @@ function renderWithVfx(prev: GameState): void {
         continue;
       }
       if (clean.startsWith('💥')) {
-        enqueueCutIn({
+        cutIn({
           tag: 'IMPACT',
           icon: uiIcon('swords', 24),
           title: stripLogEmojis(clean),
@@ -1273,6 +1415,7 @@ function renderWithVfx(prev: GameState): void {
         continue;
       }
       if (clean.includes('ร่ายเวท')) {
+        // The spell card is flying to the middle right now, so its caption comes with it
         enqueueCutIn({
           tag: 'SPELL CAST',
           icon: uiIcon('book', 24),
@@ -1326,6 +1469,8 @@ let hoveredCard: {
   def: CardDef;
   isEx?: boolean;
   effectivePower?: number;
+  /** Numbers with no effects on them. */
+  base?: { power: number; hp: number };
   effectiveHp?: number;
   effectiveMaxHp?: number;
   effectiveCost?: number;
@@ -1477,6 +1622,18 @@ function renderHandCard(
   `;
 }
 
+function statBadge(stat: 'power' | 'hp', value: number, tone: StatTone): string {
+  const [cls, icon] = stat === 'power' ? (['stat-hex-power', 'sword'] as const) : (['stat-shield-hp', 'heart'] as const);
+  return `<span class="${cls}${tone ? ` is-${tone}` : ''}" data-tone="${tone}">${uiIcon(icon, 11)}<b class="stat-num">${value}</b></span>`;
+}
+
+/** "(เดิม 2 +3)" when effects moved the number away from the one printed on the card. */
+function statNote(value: number | undefined, base: number | undefined): string {
+  if (value === undefined || base === undefined || value === base) return '';
+  const diff = value - base;
+  return ` <small class="stat-note ${diff > 0 ? 'is-up' : 'is-down'}">(เดิม ${base} ${diff > 0 ? '+' : '−'}${Math.abs(diff)})</small>`;
+}
+
 function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): string {
   const inst = p.board[slot];
   const isFront = slot.startsWith('front');
@@ -1570,12 +1727,13 @@ function renderBoardSlot(p: PlayerState, slot: SlotKey, isBottom: boolean): stri
     const pow = unit ? getEffectivePower(state, p.id, slot) : 0;
     const hp = unit ? getCurrentHp(state, p.id, slot) : 0;
     const bp = unit ? getEffectiveBp(state, p.id, slot) : 0;
+    const base = getBaseStats(inst);
 
     const topStats = unit
       ? `<div class="card-mini-top">
-           <span class="stat-hex-power">${uiIcon('sword', 11)}${pow}</span>
+           ${statBadge('power', pow, powerTone(pow, base.power))}
            <span class="stat-bp"><small>BP</small>${bp}</span>
-           <span class="stat-shield-hp">${uiIcon('heart', 11)}${hp}</span>
+           ${statBadge('hp', hp, hpTone(hp, getEffectiveMaxHp(state, p.id, slot), base.hp))}
          </div>`
       : `<div class="card-mini-top"><span class="stat-bp">Domain</span></div>`;
 
@@ -1701,7 +1859,7 @@ function renderLeaderSlot(p: PlayerState, isBottom: boolean): string {
       <div class="card-mini ${isPendingAttacker ? 'attacking-hover' : p.leader.rested ? 'rested' : ''} ${ex ? 'excarded' : ''}">
         ${bgHtml}
         <div class="card-mini-top">
-          ${isVera ? `<span class="stat-hex-power">${uiIcon('sword', 11)}${leaderPow}</span>` : `<span class="stat-bp">${ex ? `${uiIcon('crown', 11)} EX` : 'LEADER'}</span>`}
+          ${isVera ? statBadge('power', leaderPow, powerTone(leaderPow, 0)) : `<span class="stat-bp">${ex ? `${uiIcon('crown', 11)} EX` : 'LEADER'}</span>`}
           <span class="stat-bp"><small>BP</small>${bp}</span>
         </div>
         ${leaderReadyAttackBadge}
@@ -2285,7 +2443,7 @@ function renderZoomPanel(): string {
   if (!hoveredCard) {
     return `<div class="zoom-empty">เอาเมาส์ชี้การ์ดใบใดก็ได้<br/>เพื่อดูรายละเอียดและเอฟเฟคภาษาไทยชัดๆ</div>`;
   }
-  const { def, isEx, effectivePower, effectiveHp, effectiveMaxHp, effectiveCost, effectiveBp } =
+  const { def, isEx, effectivePower, effectiveHp, effectiveMaxHp, effectiveCost, effectiveBp, base } =
     hoveredCard;
   const art = isEx ? def.exArt : def.art;
   const name = isEx ? def.exName ?? def.name : def.name;
@@ -2304,8 +2462,8 @@ function renderZoomPanel(): string {
     stats.push(isEx ? 'ร่าง EXCARD' : 'ร่างปกติ');
   }
   if (def.kind === 'unit' || def.kind === 'token') {
-    stats.push(`พลัง: ${effectivePower ?? def.power ?? 0}`);
-    stats.push(`เลือด: ${effectiveHp ?? def.hp ?? 0}/${effectiveMaxHp ?? def.hp ?? 0}`);
+    stats.push(`พลัง: ${effectivePower ?? def.power ?? 0}${statNote(effectivePower, base?.power)}`);
+    stats.push(`เลือด: ${effectiveHp ?? def.hp ?? 0}/${effectiveMaxHp ?? def.hp ?? 0}${statNote(effectiveMaxHp, base?.hp)}`);
     stats.push(`BP: ${effectiveBp ?? def.bp ?? 1}`);
   }
   if (def.keywords?.includes('counter')) {
@@ -3820,6 +3978,7 @@ document.addEventListener('mouseover', (e) => {
       hoveredCard = {
         def: getCardDef(c.defId),
         effectivePower: getEffectivePower(state, pid, s),
+        base: getBaseStats(c),
         effectiveHp: getCurrentHp(state, pid, s),
         effectiveMaxHp: getEffectiveMaxHp(state, pid, s),
         effectiveBp: getEffectiveBp(state, pid, s),
@@ -4067,7 +4226,7 @@ document.addEventListener('keydown', (e) => {
       dispatchAction({ type: 'cancel-choice' }, state.pendingChoice!.actor);
     }
   } else if (e.key === ' ') {
-    if (!skipFinisher() && !skipExcardScene() && !skipPhaseStep()) {
+    if (!skipFinisher() && !skipExcardScene() && !skipPhaseStep() && !skipBeats()) {
       skipCurrentCutIn();
     }
   } else if (mode === 'practice' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
