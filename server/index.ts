@@ -222,6 +222,7 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.mp3': 'audio/mpeg',
+  '.aac': 'audio/aac',
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
   '.woff2': 'font/woff2',

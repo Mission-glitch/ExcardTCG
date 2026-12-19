@@ -1,7 +1,8 @@
 // Seamless Battle BGM Engine using Web Audio API
-// Plays the full opening intro once, then loops cleanly from loopStart -> loopEnd (skipping the intro & trailing silence).
+// Plays the opening once, then repeats the loop. The file carries a few extra beats after LOOP_END that
+// match the ones after LOOP_START, so the jump back cannot be heard.
 
-const BGM_URL = '/assets/audio/battle-bgm.mp3';
+const BGM_URL = '/assets/audio/battle-theme.aac';
 const VOL_KEY = 'excard-bgm-volume';
 const MUTE_KEY = 'excard-bgm-muted';
 
@@ -28,8 +29,9 @@ let source: AudioBufferSourceNode | null = null;
 let isPlaying = false;
 let shouldBePlaying = false;
 
-let loopStartSec = 14.0;
-let loopEndSec = 0;
+// 192 beats at 180 BPM; change these only together with the file
+const LOOP_START = 11.98003;
+const LOOP_END = LOOP_START + 2817704 / 44100;
 
 function loadStoredVolume(): number {
   const raw = localStorage.getItem(VOL_KEY);
@@ -57,70 +59,6 @@ function getAudioContext(): AudioContext | null {
   return ctx;
 }
 
-/**
- * Analyzes the decoded AudioBuffer to:
- * 1) Trim trailing silence so the loop has no dead gap.
- * 2) Detect where the opening intro ends and the main energetic loop body begins.
- */
-function analyzeLoopPoints(buf: AudioBuffer): { start: number; end: number } {
-  const data = buf.getChannelData(0);
-  const sr = buf.sampleRate;
-  const totalSec = buf.duration;
-
-  // 1. Find trailing non-silent end (scan backwards in 50ms windows)
-  const win = Math.max(1, Math.floor(sr * 0.05));
-  let endSample = data.length;
-  for (let i = data.length - win; i > sr * 20; i -= win) {
-    let sum = 0;
-    for (let j = 0; j < win; j += 8) {
-      const v = data[i + j];
-      sum += v * v;
-    }
-    const rms = Math.sqrt(sum / (win / 8));
-    if (rms > 0.015) {
-      endSample = Math.min(data.length, i + win);
-      break;
-    }
-  }
-  const end = Math.max(20, Math.min(totalSec, endSample / sr));
-
-  // 2. Measure average body energy (from 25% to 75% of track)
-  const bodyStart = Math.floor(data.length * 0.25);
-  const bodyEnd = Math.floor(data.length * 0.75);
-  let bodySum = 0;
-  let bodyCnt = 0;
-  for (let i = bodyStart; i < bodyEnd; i += 64) {
-    const v = data[i];
-    bodySum += v * v;
-    bodyCnt += 1;
-  }
-  const bodyRms = Math.sqrt(bodySum / Math.max(1, bodyCnt));
-
-  // Scan 0.5s windows from 8s to 32s to find where the main body kicks in (after opening intro)
-  const stepWin = Math.floor(sr * 0.5);
-  const minIntroSec = 10;
-  const maxIntroSec = Math.min(32, end * 0.35);
-  let detectedStart = Math.min(16, end * 0.12);
-
-  for (let sec = minIntroSec; sec <= maxIntroSec; sec += 0.5) {
-    const startIdx = Math.floor(sec * sr);
-    let s = 0;
-    let c = 0;
-    for (let j = 0; j < stepWin && startIdx + j < data.length; j += 16) {
-      const v = data[startIdx + j];
-      s += v * v;
-      c += 1;
-    }
-    const rms = Math.sqrt(s / Math.max(1, c));
-    if (rms >= bodyRms * 0.78) {
-      detectedStart = sec;
-      break;
-    }
-  }
-
-  return { start: detectedStart, end };
-}
-
 async function ensureBufferLoaded(): Promise<AudioBuffer | null> {
   if (buffer) return buffer;
   if (loadingPromise) return loadingPromise;
@@ -133,9 +71,6 @@ async function ensureBufferLoaded(): Promise<AudioBuffer | null> {
     .then((decoded) => {
       if (decoded) {
         buffer = decoded;
-        const pts = analyzeLoopPoints(decoded);
-        loopStartSec = pts.start;
-        loopEndSec = pts.end;
       }
       return buffer;
     })
@@ -155,8 +90,8 @@ function startSourceNow(): void {
   const src = ac.createBufferSource();
   src.buffer = buffer;
   src.loop = true;
-  src.loopStart = loopStartSec;
-  src.loopEnd = loopEndSec > loopStartSec + 5 ? loopEndSec : buffer.duration;
+  src.loopStart = LOOP_START;
+  src.loopEnd = LOOP_END;
   src.playbackRate.value = moodRate();
   src.connect(gainNode);
 
@@ -167,7 +102,7 @@ function startSourceNow(): void {
   gainNode.gain.setValueAtTime(0.0001, now);
   gainNode.gain.linearRampToValueAtTime(target, now + 0.7);
 
-  // Start at 0s so the opening intro plays once, then seamlessly loops [loopStartSec .. loopEndSec] forever
+  // Start at 0s so the opening intro plays once, then the loop repeats forever
   src.start(0, 0);
   source = src;
   isPlaying = true;
