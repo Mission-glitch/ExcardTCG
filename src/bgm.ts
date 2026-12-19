@@ -29,9 +29,9 @@ let source: AudioBufferSourceNode | null = null;
 let isPlaying = false;
 let shouldBePlaying = false;
 
-// 192 beats at 180 BPM; change these only together with the file
-const LOOP_START = 11.98003;
-const LOOP_END = LOOP_START + 2817704 / 44100;
+// 160 beats at 180 BPM; change these only together with the file
+const LOOP_START = 14.64227;
+const LOOP_END = LOOP_START + 2348087 / 44100;
 
 function loadStoredVolume(): number {
   const raw = localStorage.getItem(VOL_KEY);

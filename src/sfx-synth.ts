@@ -40,14 +40,44 @@ function curveAt(c: Curve, t: number): number {
   return c[c.length - 1][1];
 }
 
+/** How a whole set of sounds is coloured. Without one, sounds come out exactly as first approved. */
+export interface Palette {
+  /** Semitones above D that a note may use; others move to the nearest. */
+  scale?: number[];
+  /** Lift above 1.4 kHz. */
+  presence: number;
+  /** Level of the room. */
+  room: number;
+  /** Added to every sound, in dB. */
+  level: number;
+  /** Replaces the metallic spark ratios. */
+  ratio?: number;
+}
+let palette: Palette | null = null;
+
+function snapToScale(k: number, scale: number[]): number {
+  let best = k;
+  let gap = 99;
+  for (let o = Math.floor(k / 12) - 1; o <= Math.floor(k / 12) + 1; o++) {
+    for (const d of scale) {
+      const c = o * 12 + d;
+      if (Math.abs(c - k) < gap) {
+        gap = Math.abs(c - k);
+        best = c;
+      }
+    }
+  }
+  return best;
+}
+
 /** Semitones above D4. */
-const n = (semitones: number) => 293.66 * Math.pow(2, semitones / 12);
+export const n = (semitones: number) => 293.66 * Math.pow(2, (palette?.scale ? snapToScale(semitones, palette.scale) : semitones) / 12);
 const TAU = 2 * Math.PI;
 /** Balance measured against the references: how loud the sub is, and how much the range above 1.4 kHz is lifted. */
 const SUB = 0.5;
 const PRESENCE = 1.5;
 
-class Sound {
+export class Sound {
   readonly left: Float32Array;
   readonly right: Float32Array;
 
@@ -160,7 +190,7 @@ class Sound {
     const angle = (((o.pan ?? 0) + 1) * Math.PI) / 4;
     const l = Math.cos(angle) * 1.2;
     const r = Math.sin(angle) * 1.2;
-    const ratio = o.ratio ?? 2;
+    const ratio = palette?.ratio ?? o.ratio ?? 2;
     const bite = o.bite ?? 1.6;
     for (let i = 0; i < count; i++) {
       const t = i / this.rate;
@@ -186,6 +216,8 @@ class Sound {
   finish(level: number): SoundTake {
     const len = this.left.length;
     const scale = this.rate / 44100;
+    const room = palette?.room ?? 0.07;
+    const presence = palette?.presence ?? PRESENCE;
     const dry = [Float32Array.from(this.left), Float32Array.from(this.right)];
     [this.left, this.right].forEach((out, side) => {
       for (const [size, gain] of [[613, 0.5], [887, 0.46], [1151, 0.42], [1429, 0.38]]) {
@@ -197,7 +229,7 @@ class Sound {
           soft += (y - soft) * 0.55;
           buf[p] = (dry[side][i] * 0.7 + dry[1 - side][i] * 0.3) + soft * gain;
           if (++p === buf.length) p = 0;
-          out[i] += y * 0.07;
+          out[i] += y * room;
         }
       }
     });
@@ -211,7 +243,7 @@ class Sound {
         y = hp * (y + ch[i] - last);
         last = ch[i];
         dull += (y - dull) * split;
-        ch[i] = y + (y - dull) * PRESENCE;
+        ch[i] = y + (y - dull) * presence;
       }
     }
     // Loudest 60 ms decides the level, so short and long sounds can be balanced by ear
@@ -223,7 +255,7 @@ class Sound {
       if (i >= win) sum -= this.left[i - win] ** 2 + this.right[i - win] ** 2;
       loudest = Math.max(loudest, sum / win / 2);
     }
-    const gain = Math.pow(10, level / 20) / Math.sqrt(loudest);
+    const gain = Math.pow(10, (level + (palette?.level ?? 0)) / 20) / Math.sqrt(loudest);
     const fade = Math.floor(0.06 * this.rate);
     for (const ch of [this.left, this.right]) for (let i = 0; i < len; i++) ch[i] = 0.96 * Math.tanh(ch[i] * gain * 1.05) * Math.min(1, (len - i) / fade);
     return { left: this.left, right: this.right, rate: this.rate };
@@ -250,7 +282,7 @@ export interface SoundRecipe {
   make: (s: Sound) => void;
 }
 
-const recipe = (group: SoundRecipe['group'], name: string, when: string, seconds: number, level: number, make: (s: Sound) => void): SoundRecipe => ({ group, name, when, seconds, level, make });
+export const recipe = (group: SoundRecipe['group'], name: string, when: string, seconds: number, level: number, make: (s: Sound) => void): SoundRecipe => ({ group, name, when, seconds, level, make });
 
 export const SOUNDS = {
   tap: recipe('card', 'กดปุ่ม', 'กดปุ่มในเมนู', 0.25, -25, (s) => {
@@ -407,13 +439,18 @@ const APPROVED_TAKE: Partial<Record<SoundId, string>> = {
   victory: 'victory2',
 };
 
-function render(r: SoundRecipe, key: string, variation: number, rate: number): SoundTake {
+export function render(r: SoundRecipe, key: string, variation: number, rate: number, colour: Palette | null = null): SoundTake {
   let seed = 17 + variation * 7919;
   for (const ch of key) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
   const s = new Sound(r.seconds, rate, makeRandom(seed));
-  r.make(s);
-  return s.finish(r.level);
+  palette = colour;
+  try {
+    r.make(s);
+    return s.finish(r.level);
+  } finally {
+    palette = null;
+  }
 }
 
 /** Makes one take. Different variations differ slightly, so a repeated action never sounds copied. */
-export const renderSound = (id: SoundId, variation = 0, rate = 44100): SoundTake => render(SOUNDS[id], APPROVED_TAKE[id] ?? id, variation, rate);
+export const renderSound = (id: SoundId, variation = 0, rate = 44100, colour: Palette | null = null): SoundTake => render(SOUNDS[id], APPROVED_TAKE[id] ?? id, variation, rate, colour);
