@@ -236,6 +236,7 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
           return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
         }
         case 'illusion_bolt':
+        case 'ill_phantom_destroy':
         case 'aida_destroy':
         case 'vera_rend_target':
         case 'vera_giant_destroy':
@@ -424,7 +425,7 @@ function handleCombatDefense(state: GameState, botId: PlayerId, difficulty: BotD
     if (!canPlayCardNow(state, botId, card)) return false;
     const def = getCardDef(card.defId);
     if (def.kind !== 'quick') return false;
-    if (def.id === 'ill-glint') {
+    if (def.id === 'ill-glint' || def.id === 'ill-double-act') {
       // Worth casting if enemy attack is strong or lethal
       return c.attackerSlot !== 'leader' && (lethalIncoming || power >= 5);
     }
@@ -585,6 +586,7 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
     ) {
       return -50;
     }
+    if (d.id === 'ill-grand-illusion' && oppUnits.length === 0) return -50;
     if (d.id === 'ill-forked-tongue' && oppUnits.length === 0) return -50;
     if (d.id === 'ill-bolt' && !oppUnits.some((s) => getCurrentHp(state, oppId, s) <= 4)) return -50;
     if (d.id === 'vera-price-of-power' && me.damage.length >= 8) return -50;
@@ -609,6 +611,8 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
     if (d.kind === 'unit') {
       score += (d.power ?? 0) * 1.5 + (d.hp ?? 0) + (d.bp ?? 1) * 3;
       if (d.id === 'ill-conjurer') score += 16;
+      if (d.id === 'ill-assistant') score += 18;
+      if (d.id === 'ill-faceless' && oppUnits.some((s) => getCurrentHp(state, oppId, s) <= me.spellsCastThisTurn * 2)) score += 16;
       if (d.id === 'ill-queen-lies' && oppUnits.length > 0) score += difficulty === 'hard' ? 25 : 12;
       if (d.id === 'krov-savior-bearer' && myUnits.length >= 2) score += 14;
       if (d.id === 'vera-calamity-fiend' && isFalsion(me)) score += 18;
@@ -617,6 +621,8 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
     }
     if (isSpellCard(d.id)) {
       if (d.id === 'token-ill-spark') score += 24;
+      if (d.id === 'ill-grand-illusion') score += oppUnits.length * 7;
+      if (d.id === 'ill-double-act' && me.leader.defId === 'leader-illusia' && !me.leader.excarded) score += 10;
       if (d.id === 'krov-full-assault') score += difficulty === 'hard' ? 28 : 14;
       if (d.id === 'ill-secret' || d.id === 'vera-open-grave' || d.id === 'vera-price-of-power') score += 15;
       if (d.id === 'alice-afternoon-tea' || d.id === 'alice-rabbit-hole') score += 15;

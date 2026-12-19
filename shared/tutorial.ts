@@ -28,7 +28,11 @@ function arrangeCards(p: PlayerState, desiredHand: string[], desiredTopDeck: str
   const pool: CardInstance[] = [...p.hand, ...p.deck];
   const take = (defId: string): CardInstance | null => {
     const idx = pool.findIndex((c) => c.defId === defId);
-    if (idx === -1) return null;
+    if (idx === -1) {
+      // The lesson is scripted: it keeps its cards even when the starter deck no longer has them
+      const spare = pool.pop();
+      return spare ? { ...spare, defId } : null;
+    }
     const [card] = pool.splice(idx, 1);
     return card;
   };
@@ -148,7 +152,7 @@ export function getTutorialStep(
         instruction:
           'เมื่อ Leader โดนดาเมจ เราจะเปิดการ์ดหัวกองวางในโซนดาเมจ (ครบ 10 ใบ = แพ้) ถ้าเปิดเจอ Phenomenon เอฟเฟคจะทำงานทันที! กดเลือกคำสั่งบนแถบด้านบนได้เลย',
         deepExplain:
-          'Phenomenonทั้ง 5 แบบ: Haunted (SB ได้ Soul 6) · Revealed (ดูหัวกองวางบน/ล่าง) · Heal (ลดดาเมจ 1 ใบ) · Vengeance (ทำลายตัวที่ตีมา) · Liar (ลงแถวหน้าเป็น 0/8)',
+          'Phenomenonทั้ง 5 แบบ: Haunted (SB ได้ Soul 6) · Desire (เทิร์นหน้าจั่วเพิ่ม 1 ใบ) · Recovery (ลดดาเมจ 1 ใบ) · Vengeance (ทำลายตัวที่ตีมา) · Liar (ลงแถวหน้าเป็น 0/8)',
         tip: 'ในทุกเด็ค 60 ใบ จะมีPhenomenon 15 ใบเสมอ',
         focusSelector: '.action-banner',
       };

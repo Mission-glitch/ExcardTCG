@@ -54,6 +54,13 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     description:
       'ความสามารถนี้ทำงานเฉพาะเมื่อ Leader ของเราคือ Alice (Leader อื่นลงยูนิตได้แต่ไม่มีความสามารถ ส่วนเวทและ Domain ใช้ไม่ได้)',
   },
+  illusiaOnly: {
+    id: 'illusiaOnly',
+    label: 'เฉพาะ Illusia',
+    accent: '#c084fc',
+    description:
+      'ความสามารถนี้ทำงานเฉพาะเมื่อ Leader ของเราคือ Illusia (Leader อื่นลงยูนิตได้แต่ไม่มีความสามารถ ส่วนเวทใช้ไม่ได้)',
+  },
   corrode: {
     id: 'corrode',
     label: 'กัดกร่อน(n)',
@@ -149,6 +156,7 @@ interface KeywordRule {
 // Ordered longest / most-specific first to avoid partial collisions
 const KEYWORD_RULES: KeywordRule[] = [
   { pattern: /\[เฉพาะ Alice\]/g, id: 'aliceOnly' },
+  { pattern: /\[เฉพาะ Illusia\]/g, id: 'illusiaOnly' },
   { pattern: /\[Quick\]/gi, id: 'quick' },
   { pattern: /\[Domain\]/gi, id: 'domain' },
   { pattern: /Invoke\(\d+\)/gi, id: 'invoke' },

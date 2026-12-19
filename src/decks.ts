@@ -77,8 +77,8 @@ export function isCardAllowedForLeader(def: CardDef, leaderId: string): boolean 
 
 export function getMaxCopiesForCard(def: CardDef): number {
   if (def.kind === 'trigger') {
-    if (def.triggerType === 'Heal' || def.triggerType === 'Vengeance') return 4;
-    return 15; // Haunted, Revealed, Liar: unlimited (up to 15-trigger cap)
+    if (def.triggerType === 'Recovery' || def.triggerType === 'Vengeance') return 4;
+    return 15; // Haunted, Desire, Liar: unlimited (up to 15-trigger cap)
   }
   return 3;
 }

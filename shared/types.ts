@@ -20,7 +20,7 @@ export type CardKind =
   | 'trigger'
   | 'token';
 
-export type TriggerType = 'Haunted' | 'Revealed' | 'Heal' | 'Vengeance' | 'Liar';
+export type TriggerType = 'Haunted' | 'Desire' | 'Recovery' | 'Vengeance' | 'Liar';
 
 export type Keyword = 'counter' | 'invoke';
 
@@ -131,6 +131,8 @@ export interface PlayerState {
   spellsCastThisTurn: number;
   exiledThisTurnUids: string[];
   towerSoulUsedThisTurn: boolean;
+  /** Desire Phenomenons opened by damage checks: extra cards at this player's next Beginning phase. */
+  desireDraws?: number;
   soulGainedThisTurn?: boolean;
   attacksThisTurn?: number;
   /** Back-row hits on the enemy Leader this turn. */
@@ -192,6 +194,7 @@ export type PendingChoice =
         | 'vera_rend_sacrifice'
         | 'vera_rend_target'
         | 'ill_spark_damage'
+        | 'ill_phantom_destroy'
         | 'alice_dream_destroy'
         | 'alice_queen_sacrifice'
         | 'alice_queen_destroy'

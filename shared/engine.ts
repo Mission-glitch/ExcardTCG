@@ -1290,6 +1290,22 @@ function triggerOnUnitEnter(state: GameState, player: PlayerId, slot: SlotKey, f
     const spark = makeInstance(state, 'token-ill-spark', player);
     p.hand.push(spark);
     addLog(state, `[นักเวทเสกประกาย] สร้างการ์ดเวท "ประกายเวทลวงตา" (Cost 0) 1 ใบขึ้นมือ!`);
+  } else if (def.id === 'ill-assistant') {
+    const count = p.spellsCastThisTurn > 0 ? 2 : 1;
+    for (let i = 0; i < count; i++) p.hand.push(makeInstance(state, 'token-ill-spark', player));
+    addLog(state, `[ผู้ช่วยหลังม่าน] สร้าง "ประกายเวทลวงตา" ${count} ใบขึ้นมือ!`);
+  } else if (def.id === 'ill-faceless') {
+    const limit = p.spellsCastThisTurn * 2;
+    const prey = oppUnits.filter((s) => getCurrentHp(state, opp, s) <= limit);
+    if (prey.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: `[จอมมายาไร้หน้า] เลือกทำลายยูนิตศัตรูที่เลือด ${limit} หรือน้อยกว่า`,
+        targets: prey.map((s) => ({ owner: opp, slot: s })),
+        effectKey: 'ill_phantom_destroy',
+      };
+    }
   } else if (def.id === 'ill-scribe') {
     if (p.spellsCastThisTurn > 0) {
       drawCards(state, player, 1);
@@ -1428,9 +1444,9 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
   const opp = opponentOf(player);
   const def = getCardDef(inst.defId);
   const previousSpells = p.spellsCastThisTurn;
-  p.spellsCastThisTurn += 1;
+  p.spellsCastThisTurn += def.id === 'ill-double-act' ? 2 : 1;
 
-  addLog(state, `${p.name} ร่ายเวท "${def.name}" (เวทใบที่ ${p.spellsCastThisTurn} ของเทิร์น)`);
+  addLog(state, `${p.name} ร่ายเวท "${def.name}" (ร่ายเวทเทิร์นนี้ ${p.spellsCastThisTurn} ใบ)`);
 
   // Trigger passive "when we cast a spell" effects
   // 1. เด็กฝึกมายากล (+1 power)
@@ -1476,6 +1492,27 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
       targets: allUnits,
       effectKey: 'glint_debuff',
     };
+  } else if (def.id === 'ill-double-act' && oppUnits.length > 0) {
+    state.pendingChoice = {
+      type: 'choose_unit',
+      actor: player,
+      prompt: '[กลซ้อนกล] เลือกยูนิตศัตรู 1 ตัว พลัง -3 จนจบเทิร์น',
+      targets: oppUnits,
+      effectKey: 'glint_debuff',
+    };
+  } else if (def.id === 'ill-grand-illusion') {
+    const dmg = p.leader.excarded ? 5 : 3;
+    const fallen: string[] = [];
+    for (const t of oppUnits) {
+      const u = state.players[t.owner].board[t.slot]!;
+      if (getCurrentHp(state, t.owner, t.slot) <= dmg) {
+        fallen.push(getCardDef(u.defId).name);
+        destroyBoardCard(state, t.owner, t.slot);
+      } else {
+        u.damageTaken += dmg;
+      }
+    }
+    addLog(state, `[มหามายากล] ทำดาเมจ ${dmg} ใส่ยูนิตศัตรูทุกตัว${fallen.length > 0 ? ` → ทำลาย ${fallen.join(', ')}` : ''}!`);
   } else if (def.id === 'ill-mist' && myUnits.length > 0) {
     state.pendingChoice = {
       type: 'choose_unit',
@@ -1646,7 +1683,7 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
     }
   } else if (def.id === 'vera-price-of-power') {
     addLog(state, `[ราคาแห่งพลัง] ดาเมจเช็คตัวเอง 1 ครั้ง แล้วจั่วการ์ด 2 ใบ!`);
-    performDamageChecks(state, player, 1, 2);
+    performDamageChecks(state, player, 1, 2, true);
   } else if (def.id === 'vera-rend') {
     if (myUnits.length > 0) {
       state.pendingChoice = {
@@ -1732,18 +1769,20 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
   }
 
   // Illusia Excard [ภาพหลอน]: ทุกครั้งที่ร่ายเวท ยูนิตศัตรู 1 ตัวพลัง -2 (if no pendingChoice blocking, prompt now; else auto-apply to strongest enemy)
-  if (p.leader.defId === 'leader-illusia' && p.leader.excarded && oppUnits.length > 0) {
+  // (the spell itself may already have destroyed some of them)
+  const standing = oppUnits.filter((t) => isUnitCard(state.players[t.owner].board[t.slot]));
+  if (p.leader.defId === 'leader-illusia' && p.leader.excarded && standing.length > 0) {
     if (!state.pendingChoice) {
       state.pendingChoice = {
         type: 'choose_unit',
         actor: player,
         prompt: '[ภาพหลอน] เลือกยูนิตศัตรู 1 ตัว พลัง -2 จนจบเทิร์น',
-        targets: oppUnits,
+        targets: standing,
         effectKey: 'illusia_ex_hallucination',
       };
     } else {
       // Apply to first enemy unit automatically if spell itself already opened a targeting prompt
-      const first = oppUnits[0];
+      const first = standing[0];
       state.players[first.owner].board[first.slot]!.tempPowerMod -= 2;
       addLog(
         state,
@@ -2040,7 +2079,9 @@ function performDamageChecks(
   state: GameState,
   targetOwner: PlayerId,
   remaining: number,
-  afterDrawCount = 0
+  afterDrawCount = 0,
+  /** Checks a player makes on themselves don't set off Phenomenons. */
+  silent = false
 ): void {
   if (remaining <= 0 || state.winner !== null) {
     if (afterDrawCount > 0 && state.winner === null) {
@@ -2064,7 +2105,9 @@ function performDamageChecks(
   const def = getCardDef(card.defId);
   addLog(state, `⚡ ดาเมจเช็ค (${p.damage.length}/10): เปิดเจอ "${def.name}"`);
 
-  if (p.damage.length >= 10) {
+  // Recovery still works as the 10th card and saves the player
+  const saved = !silent && def.triggerType === 'Recovery';
+  if (p.damage.length >= 10 && !saved) {
     state.winner = opponentOf(targetOwner);
     state.winReason = `${p.name} ได้รับดาเมจครบ 10 ใบ`;
     state.combat = null;
@@ -2079,7 +2122,9 @@ function performDamageChecks(
   }
   const cont = { targetOwner, remaining: nextRem, afterDrawCount };
 
-  if (def.kind === 'trigger') {
+  if (def.kind === 'trigger' && silent) {
+    addLog(state, `"${def.name}" ไม่ทำงาน เพราะเป็นดาเมจที่ทำใส่ตัวเอง`);
+  } else if (def.kind === 'trigger') {
     if (def.triggerType === 'Haunted') {
       addLog(state, `🟣  Phenomenon! (นับเป็น Soul 6 เมื่อ SB)`);
     } else if (def.triggerType === 'Vengeance') {
@@ -2099,30 +2144,21 @@ function performDamageChecks(
           addLog(state, `🔴  Phenomenon! ทำลายผู้โจมตี "${atkName}" ลงสุสาน!`);
         }
       }
-    } else if (def.triggerType === 'Revealed') {
-      if (p.deck.length > 0) {
-        const top = p.deck[0];
-        state.pendingChoice = {
-          type: 'choose_revealed_order',
-          actor: targetOwner,
-          prompt: `🔵  Phenomenon! การ์ดหัวกองคือ "${getCardDef(top.defId).name}" — วางบนสุดหรือใต้กอง?`,
-          card: top,
-          continueDamageChecks: cont,
-        };
-        return;
-      }
-    } else if (def.triggerType === 'Heal') {
+    } else if (def.triggerType === 'Desire') {
+      p.desireDraws = (p.desireDraws ?? 0) + 1;
+      addLog(state, `🟠 Desire Phenomenon! เฟส Beginning เทิร์นถัดไปของ ${p.name} จะจั่วเพิ่ม ${p.desireDraws} ใบ`);
+    } else if (def.triggerType === 'Recovery') {
       const oppDamage = state.players[opponentOf(targetOwner)].damage.length;
       if (p.damage.length >= oppDamage) {
         state.pendingChoice = {
           type: 'choose_heal_damage',
           actor: targetOwner,
-          prompt: `🟢  Phenomenon! เลือกการ์ด 1 ใบในโซนดาเมจลงสุสาน`,
+          prompt: `🟢 Recovery Phenomenon! เลือกการ์ด 1 ใบในโซนดาเมจลงสุสาน`,
           continueDamageChecks: cont,
         };
         return;
       } else {
-        addLog(state, `🟢  Phenomenon (ไม่ทำงาน เพราะดาเมจเราน้อยกว่าคู่แข่ง)`);
+        addLog(state, `🟢 Recovery Phenomenon (ไม่ทำงาน เพราะดาเมจเราน้อยกว่าคู่แข่ง)`);
       }
     } else if (def.triggerType === 'Liar') {
       const emptyFront = getEmptySlots(p, FRONT_SLOTS);
@@ -2142,7 +2178,7 @@ function performDamageChecks(
     }
   }
 
-  performDamageChecks(state, targetOwner, nextRem, afterDrawCount);
+  performDamageChecks(state, targetOwner, nextRem, afterDrawCount, silent);
 }
 
 // ===== PENDING CHOICE RESOLUTION =====
@@ -2305,7 +2341,7 @@ export function resolvePendingChoice(
         break;
       case 'glint_debuff':
         targetInst.tempPowerMod -= 3;
-        addLog(state, `[ประกายลวงตา] ${tName} พลัง -3 จนจบเทิร์น`);
+        addLog(state, `${tName} พลัง -3 จนจบเทิร์น`);
         break;
       case 'mist_buff':
         targetInst.untilNextTurnHpMod = (targetInst.untilNextTurnHpMod ?? 0) + 4;
@@ -2319,6 +2355,10 @@ export function resolvePendingChoice(
       case 'illusion_bolt':
         destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
         addLog(state, `[กระสุนมายา] ทำลาย ${tName} ลงสุสาน!`);
+        break;
+      case 'ill_phantom_destroy':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[จอมมายาไร้หน้า] ทำลาย ${tName} ลงสุสาน!`);
         break;
       case 'trumpeter_buff':
         targetInst.tempPowerMod += 2;
@@ -2633,11 +2673,13 @@ export function resolvePendingChoice(
 
   if (ch.type === 'choose_heal_damage') {
     const p = state.players[ch.actor];
-    const idx = p.damage.findIndex((c) => c.uid === answer.cardUid);
+    const picked = p.damage.findIndex((c) => c.uid === answer.cardUid);
+    // At 10 damage the heal is what keeps them alive, so it always happens
+    const idx = picked === -1 && p.damage.length >= 10 ? p.damage.length - 1 : picked;
     if (idx !== -1) {
       const [healed] = p.damage.splice(idx, 1);
       sendToGraveyard(state, ch.actor, healed);
-      addLog(state, `🟢 Heal! นำ "${getCardDef(healed.defId).name}" จากโซนดาเมจลงสุสาน (เหลือ ${p.damage.length}/10)`);
+      addLog(state, `🟢 Recovery Phenomenon! นำ "${getCardDef(healed.defId).name}" จากโซนดาเมจลงสุสาน (เหลือ ${p.damage.length}/10)`);
     }
     if (ch.continueDamageChecks) {
       performDamageChecks(
@@ -2845,6 +2887,14 @@ function endTurn(state: GameState): void {
   }
   if (healedUnits > 0) {
     addLog(state, `💚 [Beginning] ฟื้นฟูเลือดยูนิตของ ${nextP.name} ครบเต็ม (${healedUnits} ตัว)`);
+  }
+
+  // Desire Phenomenons opened since the last turn
+  if (nextP.desireDraws && state.winner === null) {
+    const extra = nextP.desireDraws;
+    nextP.desireDraws = 0;
+    drawCards(state, state.activePlayer, extra);
+    addLog(state, `[Desire] เฟส Beginning: ${nextP.name} จั่วเพิ่ม ${extra} ใบ`);
   }
 
   // Awakening: stand up all rested units & leader of active player

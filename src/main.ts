@@ -779,7 +779,7 @@ function renderWithVfx(prev: GameState): void {
         if (def.triggerType !== 'Vengeance' && !next.pendingChoice) {
           spawnRevealSpotlight({
             kicker:
-              def.kind === 'trigger'
+              def.kind === 'trigger' && !next.log.slice(0, 4).some((l) => l.includes('ดาเมจที่ทำใส่ตัวเอง'))
                 ? `${uiIcon('bolt', 14)} DAMAGE CHECK · ${def.triggerType?.toUpperCase()} PHENOMENON!`
                 : `${uiIcon('bolt', 14)} DAMAGE CHECK · เปิดการ์ด`,
             cardHtml: renderVisualCard(def),
@@ -1166,14 +1166,14 @@ function renderWithVfx(prev: GameState): void {
 
       // Phenomenon activations (skip Vengeance since it has its own grand sword-impale cinematic)
       if (clean.includes('Phenomenon')) {
-        if (clean.includes('Vengeance')) continue;
-        const color = clean.includes('Heal')
+        if (clean.includes('Vengeance') || clean.includes('ดาเมจที่ทำใส่ตัวเอง')) continue;
+        const color = clean.includes('Recovery')
             ? '#22c55e'
             : clean.includes('Haunted')
               ? '#a855f7'
               : clean.includes('Liar')
                 ? '#ec4899'
-                : '#38bdf8';
+                : '#f59e0b';
         enqueueCutIn({
           tag: 'PHENOMENON ACTIVATE',
           icon: uiIcon('bolt', 24),
@@ -1349,11 +1349,16 @@ function renderPortrait(p: PlayerState, isActive: boolean): string {
     ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 5): เฟส Draw จั่วเพิ่ม +1 (เป็น 2 ใบ)">${uiIcon('flame', 11)} FALSION</div>`
     : '';
 
+  const desireBadge = p.desireDraws
+    ? `<div class="portrait-badge desire" title="Desire Phenomenon: เฟส Beginning เทิร์นหน้าจั่วเพิ่ม ${p.desireDraws} ใบ">DESIRE +${p.desireDraws}</div>`
+    : '';
+
   return `
     <div class="${cls}" data-hover-leader="${p.id}"${ex ? excardColors(p) : ''}>
       ${imgHtml}
       ${badgeHtml}
       ${falsionBadge}
+      ${desireBadge}
       <div class="portrait-name">${escapeHtml(displayName)}</div>
     </div>
   `;
@@ -2127,7 +2132,7 @@ function renderActionBanner(): string {
           return renderVisualCard(def, {
             action: 'pick-heal-damage',
             uid: c.uid,
-            badge: c.faceDown ? 'คว่ำ · คลิกเพื่อ Heal' : 'หงาย · คลิกเพื่อ Heal',
+            badge: c.faceDown ? 'คว่ำ · คลิกเพื่อฟื้น' : 'หงาย · คลิกเพื่อฟื้น',
             clickable: true,
           });
         })
@@ -3947,7 +3952,7 @@ document.addEventListener('contextmenu', (e) => {
       title = c.faceDown ? 'การ์ดคว่ำ' : def.name;
       if (state.pendingChoice?.type === 'choose_heal_damage' && state.pendingChoice.actor === pid) {
         items.push({
-          label: 'เลือก Heal ลงสุสาน',
+          label: 'เลือกใบนี้ลงสุสาน',
           icon: 'heart',
           tone: 'accent',
           run: () => dispatchAction({ type: 'answer', answer: { cardUid: uid } }, pid),
