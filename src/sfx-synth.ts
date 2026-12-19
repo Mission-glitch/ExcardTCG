@@ -3,6 +3,7 @@
 //   1. a bright edge in the first 50 ms, a synth voice in the middle and a deep sub underneath, all at once
 //   2. pitch movement carries the meaning (rising = gain, falling = loss)
 //   3. thick but short: most actions end within 0.5 to 1.3 s, with a tight room and no long echo
+// 17 sounds in SOUNDS are liked by the owner: do not change them. CHOICES holds three options for each of the other six.
 // Every sound uses the same synth, the same sub, the same sparks and the key of D, so they belong together.
 
 export interface SoundTake {
@@ -301,25 +302,10 @@ export const SOUNDS = {
     s.saw(0, [n(0), n(4), n(7)], [[0, 0], [0.35, 0.5], [0.55, 0.4], [1, 0]], [[0, 500], [0.45, 3000], [1, 500]]);
     s.noise(0.05, 'band', [[0, 2500], [0.5, 8500]], [[0, 0], [0.4, 0.22], [0.75, 0]], 1.2).sub(0.42, 150, 73, 0.09, 0.5);
   }),
-  stat_down: recipe('stat', 'พลัง/เลือดลด', 'ตัวเลขลดลงจากเอฟเฟค', 0.9, -17, (s) => {
-    s.run(0, [19, 13, 15, 8, 12, 5, 7, 0], 0.05, 0.7, 5500, 1100);
-    s.saw(0, [n(-5), n(0)], [[0, 0.5], [0.35, 0.45], [0.65, 0]], [[0, 3600], [0.5, 260]], { bend: [[0, 1], [0.5, 0.5]], detune: 26 });
-    s.sub(0.4, 110, 48, 0.09, 0.8);
-  }),
 
-  swing: recipe('battle', 'พุ่งโจมตี', 'ยูนิตพุ่งเข้าหาเป้า (ปะทะที่ 0.4 วินาที)', 0.6, -19, (s) => {
-    s.noise(0.06, 'band', [[0, 350], [0.33, 4600]], [[0, 0], [0.2, 0.35], [0.31, 1], [0.37, 0]], 1.2);
-    s.saw(0.06, [n(-19)], [[0, 0], [0.31, 0.7], [0.36, 0]], [[0, 350], [0.33, 4200]], { bend: [[0, 1], [0.33, 2.6]], detune: 24 });
-  }),
-  hit: recipe('battle', 'โจมตีโดน', 'การโจมตีธรรมดาถึงเป้า', 0.6, -12, (s) => blow(s, 0, 0.15)),
   heavy: recipe('battle', 'โจมตีโดนหนัก', 'การโจมตีพลังสูงหรือ BP สูง', 1.2, -9, (s) => {
     blow(s, 0, 0.8);
     s.sub(0.07, 120, 46, 0.16, 0.6).noise(0.05, 'low', [[0, 2600], [0.6, 140]], [[0, 0.7], [0.15, 0.5], [0.7, 0]]);
-  }),
-  block: recipe('battle', 'รับแทน', 'ยูนิตเข้ารับการโจมตีแทน', 0.9, -13, (s) => {
-    s.snap(0, 0.9, 3800, 0.05).sub(0, 260, 78, 0.08, 1);
-    s.spark(0, n(9), 0.16, 0.6, { ratio: 1.41, bite: 3.2, pan: -0.2 }).spark(0.005, n(21), 0.12, 0.35, { ratio: 2.76, bite: 2.2, pan: 0.3 });
-    s.saw(0.01, [n(7), n(12)], [[0, 0.5], [0.12, 0.35], [0.45, 0]], [[0, 7000], [0.4, 900]]);
   }),
   crack: recipe('battle', 'ยูนิตถูกทำลาย', 'การ์ดแตก', 1.1, -12, (s) => {
     blow(s, 0, 0.35);
@@ -354,15 +340,6 @@ export const SOUNDS = {
     s.saw(0, [n(12), n(19)], [[0, 0.9], [0.08, 0.5], [0.3, 0]], [[0, 9500], [0.25, 600]], { bend: [[0, 3], [0.07, 1]], detune: 16 });
     s.spark(0.09, n(31), 0.07, 0.35, { pan: -0.5 }).spark(0.13, n(36), 0.09, 0.3, { pan: 0.5 });
   }),
-  phenomenon: recipe('special', 'Phenomenon', 'เปิดเจอ Phenomenon ทุกสี', 1.6, -12, (s) => {
-    const stab = (at: number, notes: number[], len: number) =>
-      s.saw(at, notes.map(n), [[0, 0.9], [len * 0.35, 0.6], [len, 0]], [[0, 7800], [len, 600]], { q: 1.2, detune: 13 });
-    s.snap(0, 0.7).sub(0, 190, 58, 0.08, 0.9);
-    stab(0, [-4, 3, 8, 12], 0.22);
-    s.snap(0.2, 0.9, 4000, 0.06).sub(0.2, 200, 73, 0.16, 1);
-    stab(0.2, [-12, 0, 7, 12, 16], 1);
-    [24, 28, 31, 36].forEach((k, i) => s.spark(0.24 + i * 0.06, n(k), 0.14, 0.26, { pan: i % 2 ? 0.6 : -0.6 }));
-  }),
   excard: recipe('special', 'แปลงร่าง Excard', 'ฉากแปลงร่าง (ระเบิดที่ 0.42 วินาที)', 2.6, -8, (s) => {
     s.saw(0, [n(-12), n(-5)], [[0, 0.1], [0.38, 0.9], [0.4, 0]], [[0, 300], [0.4, 7500]], { bend: [[0, 0.5], [0.4, 2]], detune: 20 });
     s.noise(0, 'band', [[0, 400], [0.4, 8500]], [[0, 0], [0.37, 0.9], [0.4, 0]], 1.2);
@@ -371,17 +348,6 @@ export const SOUNDS = {
     s.saw(0.43, [n(-24), n(-12), n(-5), n(0), n(3), n(7)], [[0, 1.1], [0.5, 0.8], [1.9, 0]], [[0, 9000], [0.5, 3200], [1.8, 300]], { q: 1.1, detune: 17 });
     s.run(0.5, [12, 15, 19, 24, 27, 31], 0.075, 0.4, 5000, 9000, 2.2);
     s.noise(0.45, 'low', [[0, 5000], [1, 160]], [[0, 0.7], [0.25, 0.4], [1.1, 0]]);
-  }),
-  victory: recipe('special', 'ชนะ', 'ป้าย VICTORY', 2.8, -12, (s) => {
-    const stab = (at: number, notes: number[], len: number, amp = 0.9) => {
-      s.snap(at, 0.5, 4200, 0.04).sub(at, 180, n(notes[0] - 12), 0.1, 0.8);
-      s.saw(at, notes.map(n), [[0, amp], [len * 0.4, amp * 0.7], [len, 0]], [[0, 7000], [len, 900]], { detune: 13 });
-    };
-    stab(0, [-4, 3, 8, 12], 0.2);
-    stab(0.19, [-2, 5, 10, 14], 0.2);
-    stab(0.38, [-12, 0, 7, 12, 16, 19], 1.9, 1);
-    s.run(0.42, [12, 16, 19, 24, 28, 31, 36], 0.06, 0.32, 5000, 9500, 2.2);
-    s.noise(0.38, 'high', [[0, 6000], [1, 8000]], [[0, 0.22], [0.9, 0]]);
   }),
   defeat: recipe('special', 'แพ้', 'ป้าย DEFEAT', 2.8, -14, (s) => {
     const fall = (at: number, notes: number[], len: number) => {
@@ -398,12 +364,140 @@ export const SOUNDS = {
 
 export type SoundId = keyof typeof SOUNDS;
 
-/** Makes one take. Different variations differ slightly, so a repeated action never sounds copied. */
-export function renderSound(id: SoundId, variation = 0, rate = 44100): SoundTake {
-  const r: SoundRecipe = SOUNDS[id];
+const stab = (s: Sound, at: number, notes: number[], len: number, amp = 0.9, bright = 8000) =>
+  s.saw(at, notes.map(n), [[0, amp], [len * 0.4, amp * 0.65], [len, 0]], [[0, bright], [len, 700]], { q: 1.1, detune: 13 });
+
+/** Waiting for the owner to pick one of three for each. */
+export const CHOICES = {
+  stat_down: [
+    // The liked power-up played as a mirror: same two lines, falling
+    recipe('stat', 'กระจกของเพิ่มพลัง', 'สองแนวสลับกันแบบเสียงเพิ่มพลัง แต่ไล่ลง', 1, -16, (s) => {
+      s.run(0, [31, 12, 29, 10, 27, 7, 24, 5, 22, 3, 19, 0], 0.048, 0.8, 9000, 2600);
+      s.saw(0, [n(0), n(7)], [[0, 0.5], [0.4, 0.45], [0.75, 0]], [[0, 4200], [0.6, 450]], { bend: [[0, 1], [0.58, 0.5]] });
+      s.sub(0.58, 130, 52, 0.07, 0.7);
+    }),
+    recipe('stat', 'พลังรั่วหมด', 'เสียงเดียวลื่นลงยาวๆ เหมือนเครื่องดับ', 0.9, -16, (s) => {
+      s.snap(0, 0.4, 4500, 0.03);
+      s.saw(0, [n(12), n(19)], [[0, 0.8], [0.45, 0.6], [0.75, 0]], [[0, 6500], [0.7, 500]], { bend: [[0, 1], [0.12, 0.94], [0.7, 0.3]], detune: 12, q: 1.6 });
+      s.noise(0, 'band', [[0, 6000], [0.6, 600]], [[0, 0.3], [0.3, 0.25], [0.65, 0]], 1.4);
+    }),
+    recipe('stat', 'ตกสองขั้น', 'สั้น ชัด สองจังหวะ ต่ำลงหนึ่งขั้น', 0.6, -15, (s) => {
+      s.snap(0, 0.5, 4000, 0.03).snap(0.13, 0.6, 3000, 0.04);
+      stab(s, 0, [7, 12], 0.14, 0.8, 6500);
+      stab(s, 0.13, [1, 6], 0.34, 0.9, 4500);
+      s.sub(0.13, 150, 55, 0.07, 0.8);
+    }),
+  ],
+  swing: [
+    recipe('battle', 'ลมคม', 'ลมล้วนๆ ไม่มีเสียงเครื่องยนต์', 0.5, -18, (s) => {
+      s.noise(0.12, 'band', [[0, 900], [0.2, 4200], [0.3, 2200]], [[0, 0], [0.12, 0.25], [0.22, 1], [0.31, 0]], 1.1);
+      s.noise(0.18, 'high', [[0, 5000], [0.2, 8000]], [[0, 0], [0.15, 0.3], [0.22, 0]]);
+    }),
+    recipe('battle', 'ชักดาบ', 'คมเหล็กวาบ แล้วลมพุ่ง', 0.6, -17, (s) => {
+      s.spark(0.03, n(33), 0.09, 0.3, { ratio: 2.76, bite: 1.2, pan: -0.5 }).spark(0.05, n(40), 0.07, 0.2, { ratio: 1.41, bite: 1, pan: -0.2 });
+      s.noise(0.02, 'high', [[0, 4500], [0.1, 8500]], [[0, 0], [0.04, 0.35], [0.12, 0]]);
+      s.noise(0.17, 'band', [[0, 700], [0.22, 5200]], [[0, 0], [0.19, 1], [0.25, 0]], 1.2);
+    }),
+    recipe('battle', 'พุ่งพลังงาน', 'ซูมขึ้นเร็วแบบแดชในเกมแอ็กชัน', 0.55, -17, (s) => {
+      s.saw(0.14, [n(0), n(7)], [[0, 0], [0.18, 0.7], [0.26, 0]], [[0, 900], [0.25, 9000]], { bend: [[0, 0.5], [0.25, 2]], detune: 10, q: 1.5 });
+      s.noise(0.12, 'band', [[0, 1200], [0.27, 7500]], [[0, 0], [0.24, 0.9], [0.29, 0]], 1.4);
+    }),
+  ],
+  hit: [
+    // The liked heavy blow, lighter
+    recipe('battle', 'ตีหนักย่อส่วน', 'เนื้อเดียวกับโจมตีหนักที่ชอบ แต่เบาและสั้นกว่า', 0.8, -12, (s) => {
+      blow(s, 0, 0.5);
+      s.noise(0.03, 'low', [[0, 2800], [0.3, 300]], [[0, 0.6], [0.1, 0.35], [0.35, 0]]);
+    }),
+    recipe('battle', 'ฟันขาด', 'คมดาบเฉือน มีประกายเหล็ก', 0.7, -12, (s) => {
+      s.snap(0, 1.2, 4500, 0.07).sub(0, 240, 70, 0.07, 0.9);
+      s.noise(0, 'band', [[0, 7500], [0.16, 1300]], [[0, 1.3], [0.05, 0.8], [0.2, 0]], 1.3);
+      s.spark(0, n(28), 0.1, 0.4, { ratio: 1.41, bite: 2.6, pan: -0.3 }).spark(0.012, n(35), 0.08, 0.28, { ratio: 2.76, pan: 0.4 });
+    }),
+    recipe('battle', 'ต่อยเต็มๆ', 'ตุ้บแน่น มีเสียงดีดลงแบบเกมต่อสู้', 0.6, -11.5, (s) => {
+      s.snap(0, 0.9, 2600, 0.05).sub(0, 320, 62, 0.1, 1.2, 3);
+      s.saw(0, [n(5)], [[0, 1.2], [0.08, 0.7], [0.2, 0]], [[0, 9000], [0.2, 900]], { bend: [[0, 3.5], [0.14, 0.4]], detune: 30 });
+      s.noise(0, 'band', [[0, 1800], [0.15, 800]], [[0, 1.6], [0.06, 0.9], [0.18, 0]], 1);
+    }),
+  ],
+  block: [
+    recipe('battle', 'บาเรียพลังงาน', 'กระแทกโล่แสง มีคอร์ดสั่นรับ', 1, -13, (s) => {
+      blow(s, 0, 0.2);
+      s.saw(0.02, [n(12), n(19), n(24)], [[0, 0.8], [0.15, 0.5], [0.6, 0]], [[0, 9500], [0.5, 1200]], { q: 1.8, detune: 20 });
+      s.noise(0.02, 'band', [[0, 7000], [0.4, 2500]], [[0, 0.5], [0.1, 0.3], [0.45, 0]], 2);
+    }),
+    recipe('battle', 'โล่เหล็ก', 'เคร้งสั้นๆ หนัก ไม่ก้องยาว', 0.8, -12.5, (s) => {
+      s.snap(0, 1, 3600, 0.05).sub(0, 280, 84, 0.07, 1);
+      [[16, 1.41, 0.13], [21.4, 1.73, 0.11], [28.7, 2.76, 0.08]].forEach(([k, ratio, d], i) => s.spark(0, n(k), d, 0.45 - i * 0.08, { ratio, bite: 2.8, pan: (i - 1) * 0.5 }));
+      s.noise(0, 'band', [[0, 5200], [0.12, 2000]], [[0, 1], [0.04, 0.5], [0.15, 0]], 1);
+    }),
+    recipe('battle', 'ปัดกระเด็น', 'ตึ้งแล้วดีดขึ้น รู้ทันทีว่ากันได้', 0.8, -13, (s) => {
+      blow(s, 0, 0.1);
+      s.run(0.05, [12, 19, 24, 31], 0.04, 0.7, 6000, 10000, 2.2);
+      s.spark(0.17, n(36), 0.12, 0.4).noise(0.04, 'band', [[0, 1500], [0.2, 8000]], [[0, 0], [0.14, 0.5], [0.22, 0]], 1.4);
+    }),
+  ],
+  phenomenon: [
+    // The liked Soulbreak gesture, bigger
+    recipe('special', 'พลังพุ่งเปิด', 'ไล่ขึ้นเร็วแล้วระเบิดเป็นคอร์ด', 1.7, -12, (s) => {
+      s.run(0, [0, 12, 5, 17, 7, 19, 12, 24], 0.045, 0.7, 3000, 9500);
+      s.noise(0, 'band', [[0, 700], [0.36, 8500]], [[0, 0], [0.33, 0.8], [0.38, 0]], 1.3);
+      blow(s, 0.37, 0.45);
+      stab(s, 0.37, [-12, 0, 7, 12, 14, 19], 1, 1.1, 9000);
+      [31, 36, 38].forEach((k, i) => s.spark(0.43 + i * 0.07, n(k), 0.13, 0.26, { pan: (i - 1) * 0.7 }));
+    }),
+    recipe('special', 'ลึกลับ', 'เหนือธรรมชาติ ต่ำและเย็น มีแสงวาบ', 1.8, -13, (s) => {
+      s.snap(0, 0.6, 3500, 0.06).sub(0, 160, 46, 0.22, 1);
+      s.saw(0, [n(-12), n(-5), n(1), n(8)], [[0, 0.5], [0.25, 0.9], [0.6, 0.6], [1.3, 0]], [[0, 700], [0.28, 6500], [1.2, 350]], { q: 1.7, detune: 24 });
+      [32, 25, 37, 30, 42].forEach((k, i) => s.spark(0.16 + i * 0.075, n(k), 0.12, 0.3, { pan: i % 2 ? 0.8 : -0.8, ratio: 1.41, bite: 1.2 }));
+    }),
+    recipe('special', 'การ์ดแรร์', 'ปิ๊งเดียวเด่นๆ แบบเปิดซองเจอของดี', 1.4, -12.5, (s) => {
+      s.snap(0, 1, 5200, 0.07).sub(0, 200, 73, 0.12, 0.9);
+      stab(s, 0, [0, 7, 12, 19, 24], 0.95, 1, 10000);
+      [24, 28, 31, 36, 40, 43].forEach((k, i) => s.spark(0.02 + i * 0.038, n(k), 0.15, 0.32, { pan: i % 2 ? 0.6 : -0.6, bite: 1.1 }));
+    }),
+  ],
+  victory: [
+    // The liked Excard gesture, in major
+    recipe('special', 'ไต่แล้วระเบิด', 'อารมณ์เดียวกับแปลงร่าง Excard แต่สดใส', 3, -11, (s) => {
+      s.run(0, [0, 12, 4, 16, 7, 19, 12, 24, 16, 28], 0.05, 0.7, 3000, 9500);
+      s.noise(0, 'band', [[0, 500], [0.5, 8500]], [[0, 0], [0.47, 0.8], [0.5, 0]], 1.2);
+      blow(s, 0.5, 0.8);
+      s.saw(0.5, [-24, -12, 0, 4, 7, 12, 16].map(n), [[0, 1.1], [0.6, 0.8], [2.1, 0]], [[0, 9500], [0.7, 4200], [2, 500]], { detune: 16 });
+      s.run(0.75, [19, 24, 28, 31, 36], 0.09, 0.4, 7000, 10000, 2.4);
+    }),
+    recipe('special', 'แฟนแฟร์', 'ทำนองชัยชนะ จำง่าย ฮึกเหิม', 3, -11.5, (s) => {
+      const hit = (at: number, bass: number, notes: number[], len: number) => {
+        s.snap(at, 0.5, 4500, 0.04).sub(at, 190, n(bass), 0.11, 0.8);
+        stab(s, at, [bass, ...notes], len, 1);
+      };
+      hit(0, -12, [7, 12, 16], 0.13);
+      hit(0.14, -12, [7, 12, 16], 0.13);
+      hit(0.28, -12, [7, 12, 16], 0.24);
+      hit(0.56, -16, [8, 12, 15], 0.26);
+      hit(0.84, -14, [10, 14, 17], 0.26);
+      hit(1.12, -12, [7, 12, 16, 19, 24], 1.7);
+      s.run(1.2, [24, 28, 31, 36], 0.07, 0.35, 8000, 10000, 2.4);
+    }),
+    recipe('special', 'กระแทกป้าย', 'ตึ้งใหญ่ครั้งเดียวพร้อมประกายโปรยลง', 2.4, -11, (s) => {
+      blow(s, 0, 0.7);
+      s.saw(0, [-24, -12, 0, 7, 14, 16].map(n), [[0, 1.1], [0.5, 0.8], [1.8, 0]], [[0, 10000], [0.6, 3800], [1.7, 450]], { detune: 15 });
+      [43, 40, 36, 31, 40, 36, 28, 24].forEach((k, i) => s.spark(0.12 + i * 0.085, n(k), 0.15, 0.32, { pan: i % 2 ? 0.7 : -0.7, bite: 1.1 }));
+    }),
+  ],
+} satisfies Record<string, SoundRecipe[]>;
+
+export type ChoiceId = keyof typeof CHOICES;
+
+function render(r: SoundRecipe, key: string, variation: number, rate: number): SoundTake {
   let seed = 17 + variation * 7919;
-  for (const ch of id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+  for (const ch of key) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
   const s = new Sound(r.seconds, rate, makeRandom(seed));
   r.make(s);
   return s.finish(r.level);
 }
+
+/** Makes one take. Different variations differ slightly, so a repeated action never sounds copied. */
+export const renderSound = (id: SoundId, variation = 0, rate = 44100): SoundTake => render(SOUNDS[id], id, variation, rate);
+
+export const renderChoice = (id: ChoiceId, option: number, variation = 0, rate = 44100): SoundTake => render(CHOICES[id][option], id + option, variation, rate);
