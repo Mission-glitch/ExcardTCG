@@ -78,9 +78,10 @@ export function playFinisher(opts: {
     layer.appendChild(text);
     layer.classList.add('on');
     document.querySelector('.arena-wrapper')?.classList.add('finisher-zoom');
-    playSfx('finisher');
     shakeArena(3);
   });
-  at(opts.leadInMs + 900 * scale, () => playSfx(opts.tone === 'win' ? 'victory' : 'defeat'));
+  // The sound pulls in for 0.21s before its own impact, and the result follows when it has faded
+  at(Math.max(0, opts.leadInMs - 210), () => playSfx('finisher'));
+  at(opts.leadInMs + 1400 * scale, () => playSfx(opts.tone === 'win' ? 'victory' : 'defeat'));
   at(opts.leadInMs + 2900 * scale, endFinisher);
 }

@@ -153,9 +153,9 @@ function drawShards(f: Frame, angles: number[]): void {
 
 const illusion: StyleDef = {
   hits: [
-    { at: 0.55, sfx: 'excard_glass', shake: 5 },
-    { at: 0.95, sfx: 'excard_glass', shake: 9 },
-    { at: FLIP, sfx: 'excard_glass', shake: 22 },
+    { at: 0.55, sfx: 'crack', shake: 5 },
+    { at: 0.95, sfx: 'crack', shake: 9 },
+    { at: FLIP, sfx: 'crack', shake: 22 },
   ],
   reveal: (t) => ({ opacity: span(t, FLIP, FLIP + 0.15), open: 1 }),
   back(f) {
@@ -336,7 +336,7 @@ function drawArmy(f: Frame): void {
 }
 
 const dawn: StyleDef = {
-  hits: BLADES.map((b) => ({ at: b.at, sfx: 'excard_blade' as const, shake: b.at === FLIP ? 26 : 8 })),
+  hits: BLADES.map((b) => ({ at: b.at, sfx: 'heavy' as const, shake: b.at === FLIP ? 26 : 8 })),
   reveal: (t) => ({ opacity: 1, open: easeOut(span(t, FLIP, FLIP + 0.45)) }),
   back(f) {
     const { ctx, t, w, h, cx, theme } = f;
@@ -455,9 +455,9 @@ function drawJaws(f: Frame): void {
 
 const abyss: StyleDef = {
   hits: [
-    { at: 0.45, sfx: 'excard_maw', shake: 7 },
-    { at: 1.18, sfx: 'excard_maw', shake: 20 },
-    { at: FLIP + 0.15, sfx: 'excard_maw', shake: 26 },
+    { at: 0.45, sfx: 'heavy', shake: 7 },
+    { at: 1.18, sfx: 'heavy', shake: 20 },
+    { at: FLIP + 0.15, sfx: 'heavy', shake: 26 },
   ],
   reveal: (t) => ({ opacity: t >= FLIP - 0.1 ? 1 : 0, open: 1 }),
   back(f) {
@@ -557,9 +557,9 @@ function drawRabbitHole(f: Frame): void {
 
 const dream: StyleDef = {
   hits: [
-    { at: 0.35, sfx: 'excard_chime', shake: 2 },
-    { at: 0.85, sfx: 'excard_chime', shake: 4 },
-    { at: FLIP, sfx: 'excard_chime', shake: 16 },
+    { at: 0.35, sfx: 'soul', shake: 2 },
+    { at: 0.85, sfx: 'soul', shake: 4 },
+    { at: FLIP, sfx: 'soul', shake: 16 },
   ],
   reveal: (t) => ({ opacity: span(t, FLIP, FLIP + 0.3), open: 1 }),
   back(f) {
@@ -631,7 +631,7 @@ const CUTS = [
 ];
 
 const trick: StyleDef = {
-  hits: CUTS.map((c) => ({ at: c.at, sfx: 'excard_slash' as const, shake: c.at === FLIP ? 22 : 6 })),
+  hits: CUTS.map((c) => ({ at: c.at, sfx: 'quick' as const, shake: c.at === FLIP ? 22 : 6 })),
   reveal: (t) => ({ opacity: span(t, FLIP, FLIP + 0.12), open: 1 }),
   back(f) {
     const { ctx, t, w, h, cx, cy, theme } = f;
@@ -867,6 +867,6 @@ export function playExcardScene(opts: {
   const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, Math.max(0, ms)));
   // The main sound builds up for 0.42s before its own impact
   at(FLIP * 1000 * scale - 420, () => playSfx('excard'));
-  if (!calm) style.hits.forEach((hit) => at(hit.at * 1000 * scale, () => playSfx(hit.sfx)));
+  if (!calm) style.hits.forEach((hit) => at(hit.at * 1000 * scale, () => playSfx(hit.sfx, { volume: 0.5 })));
   at(END * 1000 * scale, () => finish(true));
 }

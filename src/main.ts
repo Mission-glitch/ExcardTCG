@@ -670,7 +670,12 @@ function renderWithVfx(prev: GameState): void {
     if (list.length === 0) return;
     // Every card at about the same time; on one card power comes before health
     const order = [...new Set(list.map((c) => `${c.pid}:${c.slot}`))];
-    if (list.some((c) => c.to > c.from)) playSfx('awaken');
+    const power = list.some((c) => c.stat === 'power' && c.to > c.from);
+    const health = list.some((c) => c.stat === 'hp' && c.to > c.from);
+    if (power) playSfx('power_up');
+    if (health) playSfx('hp_up', { delayMs: power ? paceMs(420) : 0 });
+    // After a blow, the blow is the sound: health lost to it, or an attack bonus running out
+    if (list.some((c) => c.to < c.from) && !struck) playSfx('stat_down');
     for (const c of list) {
       const twin = c.stat === 'hp' && list.some((o) => o !== c && o.pid === c.pid && o.slot === c.slot);
       atBeat(order.indexOf(`${c.pid}:${c.slot}`) * 90 + (twin ? 420 : 0), () => animateStatChange(statFx(c)));
@@ -771,7 +776,7 @@ function renderWithVfx(prev: GameState): void {
       } else if (pPrev.leader.excarded && !pNext.leader.excarded) {
         const lDef = getCardDef(pNext.leader.defId);
         const revColor = excardTheme(lDef.id).main;
-        playSfx('excard_revert');
+        playSfx('stat_down');
         spawnExcardRevert(`[data-slot-id="${pid}:leader"]`, lDef.name, revColor);
       }
 
@@ -793,7 +798,7 @@ function renderWithVfx(prev: GameState): void {
             if (card) card.style.opacity = '0';
           }
           atBeat(nextSummonAt, () => {
-            playSfx('summon');
+            playSfx('place');
             animateUnitSummon({
               fromRect,
               slotSelector: sel,
@@ -813,7 +818,7 @@ function renderWithVfx(prev: GameState): void {
             document.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
           atBeat(nextDestroyAt, () => {
             dropLeaving(`${pid}:${s}`);
-            playSfx('destroy');
+            playSfx('crack');
             if (rect) {
               animateUnitDestroy({
                 slotRect: rect,
@@ -850,7 +855,9 @@ function renderWithVfx(prev: GameState): void {
             return k === 'spell' || k === 'quick';
           });
 
-        playSfx('spell');
+        // The card reaches the middle of the table at 280; 'spell' builds up to that moment by itself
+        if (castCard && getCardDef(castCard.defId).kind === 'quick') playSfx('quick', { delayMs: paceMs(280) });
+        else playSfx('spell', { delayMs: paceMs(280) - 390 });
         holdEffects(1250);
         if (castCard) {
           const def = getCardDef(castCard.defId);
@@ -902,11 +909,13 @@ function renderWithVfx(prev: GameState): void {
       }
 
       if (soulDiff > 0) {
+        const open = new Set(pPrev.damage.filter((c) => !c.faceDown).map((c) => c.uid));
+        const broken = !playedDiscardAnim && pNext.damage.some((c) => c.faceDown && open.has(c.uid));
         // With a discard, the number climbs when the first Soul orbs reach the pool
         const soulAt = playedDiscardAnim ? 480 : resultAt;
         atBeat(soulAt, () => {
+          playSfx(broken ? 'soulbreak' : 'soul');
           if (!playedDiscardAnim) {
-            playSfx('discard');
             pulseZone(soulSel, '#46c8ff');
             spawnBurstAt(soulSel, '#46c8ff', 12, 1.4);
           }
@@ -920,6 +929,7 @@ function renderWithVfx(prev: GameState): void {
       const exiled = pNext.exile.length - pPrev.exile.length;
       if (exiled > 0 && !castSpell) {
         atBeat(resultAt, () => {
+          playSfx('discard');
           pulseZone(`[data-exile-zone="${pid}"]`, '#f5b301');
           spawnBurstAt(`[data-deck-zone="${pid}"]`, '#f5b301', 14, 1.5);
           spawnFloatingTextAt(`[data-exile-zone="${pid}"]`, `Exile +${exiled}`, '#ffcb3d', uiIcon('exile', 14));
@@ -943,10 +953,10 @@ function renderWithVfx(prev: GameState): void {
           const isLast = i === newDamage[pid].length - 1;
           atBeat(checkAt + i * checkMs, () => {
             if (def.kind === 'trigger') {
-              playSfx('trigger');
+              playSfx('phenomenon');
               spawnBurstAt(dmgSel, def.accentColor, 18, 2.0);
             } else {
-              playSfx('damage');
+              playSfx('check');
               spawnBurstAt(dmgSel, '#ef4444', 14, 1.6);
               shakeArena();
             }
@@ -1076,7 +1086,6 @@ function renderWithVfx(prev: GameState): void {
           icon: uiIcon('moon', 32),
           color: '#a78bfa',
           durationMs: 1350,
-          sfx: 'phase',
           onStart: () => {
             setDisplayedPhase('END', prev.turn, prevRawName);
             if (prevSoulLost > 0) {
@@ -1096,7 +1105,7 @@ function renderWithVfx(prev: GameState): void {
           icon: healedSlots.length > 0 ? uiIcon('heart', 32) : uiIcon('spark', 32),
           color: healedSlots.length > 0 ? '#22c55e' : '#818cf8',
           durationMs: 1150,
-          sfx: 'phase',
+          sfx: 'turn',
           onStart: () => {
             setDisplayedPhase('BEGINNING', next.turn, nextRawName);
             playStats(shownStats);
@@ -1112,7 +1121,7 @@ function renderWithVfx(prev: GameState): void {
           icon: uiIcon('sun', 32),
           color: '#38bdf8',
           durationMs: 1400,
-          sfx: awakenedSlots.length > 0 ? 'awaken' : 'phase',
+          sfx: awakenedSlots.length > 0 ? 'draw' : undefined,
           onStart: () => {
             setDisplayedPhase('AWAKENING', next.turn, nextRawName);
             for (const s of awakenedSlots) {
@@ -1127,7 +1136,6 @@ function renderWithVfx(prev: GameState): void {
           icon: uiIcon('cards', 32),
           color: '#fbbf24',
           durationMs: 1550,
-          sfx: 'phase',
           onStart: () => {
             setDisplayedPhase('DRAW', next.turn, nextRawName);
             playDrawAnims(turnDraws);
@@ -1140,7 +1148,6 @@ function renderWithVfx(prev: GameState): void {
           icon: uiIcon('spark', 32),
           color: '#34d399',
           durationMs: 1350,
-          sfx: 'phase',
           onStart: () => {
             setDisplayedPhase('SHOWDOWN', next.turn, nextRawName);
           },
@@ -1172,7 +1179,6 @@ function renderWithVfx(prev: GameState): void {
                 icon: uiIcon('swords', 32),
                 color: '#f43f5e',
                 durationMs: 1450,
-                sfx: 'phase',
                 onStart: () => setDisplayedPhase('BATTLE', next.turn, curRawName),
               },
             ],
@@ -1191,7 +1197,7 @@ function renderWithVfx(prev: GameState): void {
                 icon: uiIcon('spark', 32),
                 color: '#818cf8',
                 durationMs: 1050,
-                sfx: 'phase',
+                sfx: 'turn',
                 onStart: () => setDisplayedPhase('BEGINNING', next.turn, curRawName),
               },
               {
@@ -1201,7 +1207,6 @@ function renderWithVfx(prev: GameState): void {
                 icon: uiIcon('sun', 32),
                 color: '#38bdf8',
                 durationMs: 1100,
-                sfx: 'phase',
                 onStart: () => setDisplayedPhase('AWAKENING', next.turn, curRawName),
               },
               {
@@ -1211,7 +1216,6 @@ function renderWithVfx(prev: GameState): void {
                 icon: uiIcon('cards', 32),
                 color: '#fbbf24',
                 durationMs: 1250,
-                sfx: 'phase',
                 onStart: () => setDisplayedPhase('DRAW', next.turn, curRawName),
               },
               {
@@ -1221,7 +1225,6 @@ function renderWithVfx(prev: GameState): void {
                 icon: uiIcon('spark', 32),
                 color: '#34d399',
                 durationMs: 1350,
-                sfx: 'phase',
                 onStart: () => setDisplayedPhase('SHOWDOWN', next.turn, curRawName),
               },
             ],
@@ -1249,7 +1252,7 @@ function renderWithVfx(prev: GameState): void {
     // 7. Combat stage 1 (declare -> lock-on + floating attacker + flowing chevron arrows)
     //    & Combat stage 2 (resolve -> unit physically lunges and slams into target/interceptor!)
     if (!prev.combat && next.combat) {
-      playSfx('phase');
+      playSfx('tap');
     } else if (prev.combat && struck) {
       const c = prev.combat;
       const fromSel = `[data-slot-id="${c.attackerOwner}:${c.attackerSlot}"]`;
@@ -1268,8 +1271,15 @@ function renderWithVfx(prev: GameState): void {
       const toSel = `[data-slot-id="${c.targetOwner}:${impactSlot}"]`;
       const syncSel = c.syncSlot ? `[data-slot-id="${c.attackerOwner}:${c.syncSlot}"]` : null;
 
-      playSfx('attack');
       const weight = blowWeight;
+      // The rush ends 0.4s in, exactly when the blow lands
+      playSfx('swing', { delayMs: paceMs(lungeContactMs(weight)) - 400 });
+      // A beam needs 110 to reach its target, so it leaves late enough to land with the results
+      const beam = () =>
+        window.setTimeout(
+          () => spawnAttackBeam(fromSel, toSel, '#f59e0b', weight, interceptedSlot !== undefined),
+          paceMs(lungeContactMs(weight) - 110)
+        );
       if (c.attackerSlot !== 'leader') {
         const atkCard =
           next.players[c.attackerOwner].board[c.attackerSlot] ??
@@ -1285,12 +1295,13 @@ function renderWithVfx(prev: GameState): void {
             name: def.name,
             art: def.art,
             weight,
+            blocked: interceptedSlot !== undefined,
           });
         } else {
-          spawnAttackBeam(fromSel, toSel, '#f59e0b', weight);
+          beam();
         }
       } else {
-        spawnAttackBeam(fromSel, toSel, '#f59e0b', weight);
+        beam();
       }
     }
 
@@ -3406,7 +3417,7 @@ document.addEventListener('change', (e) => {
     switchDeck(deckBuilder, el.value, render);
   } else if (el.id === 'db-sort-select') {
     deckBuilder.filter.sort = el.value as DeckSortKey;
-    playSfx('ui_click');
+    playSfx('tap');
     render();
   }
 });
@@ -3480,7 +3491,7 @@ document.addEventListener('click', (e) => {
   const slot = target.dataset.slot as SlotKey | 'leader';
 
   if (UI_CLICK_ACTIONS.has(action)) {
-    playSfx('ui_click');
+    playSfx('tap');
   }
 
   if (screen === 'deckbuilder' && handleDeckBuilderAction(deckBuilder, action, target, render)) {
@@ -3490,13 +3501,13 @@ document.addEventListener('click', (e) => {
   switch (action) {
     // ===== DECK BUILDER & PRACTICE DECK SELECTOR =====
     case 'go-deckbuilder':
-      playSfx('ui_click');
+      playSfx('tap');
       deckBuilder = createDeckBuilderState(deckBuilder.editing.id);
       screen = 'deckbuilder';
       render();
       return;
     case 'go-practice-setup':
-      playSfx('ui_click');
+      playSfx('tap');
       // Coming from the deck builder: the deck on screen is the one to try
       if (screen === 'deckbuilder' && validateDeck(getDeckById(deckBuilder.editing.id)).valid) {
         practiceDeck0Id = getDeckById(deckBuilder.editing.id).id;
@@ -3508,13 +3519,13 @@ document.addEventListener('click', (e) => {
       return;
     case 'ps-open-picker': {
       const side = Number(target.dataset.side) as PlayerId;
-      playSfx('ui_click');
+      playSfx('tap');
       pickingPracticeSide = side;
       render();
       return;
     }
     case 'ps-close-picker':
-      playSfx('ui_click');
+      playSfx('tap');
       pickingPracticeSide = null;
       render();
       return;
@@ -3522,7 +3533,7 @@ document.addEventListener('click', (e) => {
       const side = Number(target.dataset.side);
       const id = target.dataset.deckId;
       if (id) {
-        playSfx('ui_click');
+        playSfx('tap');
         if (side === 0) {
           practiceDeck0Id = id;
           localStorage.setItem('excard-practice-d0', id);
@@ -3536,18 +3547,18 @@ document.addEventListener('click', (e) => {
       return;
     }
     case 'start-practice':
-      playSfx('ui_click');
+      playSfx('tap');
       enterPracticeMode();
       return;
     case 'go-bot-setup':
-      playSfx('ui_click');
+      playSfx('tap');
       pickingBotSide = null;
       screen = 'bot-setup';
       render();
       return;
     case 'bot-set-diff': {
       const diff = target.dataset.diff === 'hard' ? 'hard' : 'normal';
-      playSfx('ui_click');
+      playSfx('tap');
       botDifficulty = diff;
       localStorage.setItem('excard-bot-diff', diff);
       render();
@@ -3555,13 +3566,13 @@ document.addEventListener('click', (e) => {
     }
     case 'bot-open-picker': {
       const side = Number(target.dataset.side) as PlayerId;
-      playSfx('ui_click');
+      playSfx('tap');
       pickingBotSide = side;
       render();
       return;
     }
     case 'bot-close-picker':
-      playSfx('ui_click');
+      playSfx('tap');
       pickingBotSide = null;
       render();
       return;
@@ -3569,7 +3580,7 @@ document.addEventListener('click', (e) => {
       const side = Number(target.dataset.side);
       const id = target.dataset.deckId;
       if (id) {
-        playSfx('ui_click');
+        playSfx('tap');
         if (side === 0) {
           botDeck0Id = id;
           localStorage.setItem('excard-bot-d0', id);
@@ -3583,11 +3594,11 @@ document.addEventListener('click', (e) => {
       return;
     }
     case 'start-bot':
-      playSfx('ui_click');
+      playSfx('tap');
       enterBotMode();
       return;
     case 'start-tutorial':
-      playSfx('ui_click');
+      playSfx('tap');
       enterTutorialMode();
       return;
     // ===== ZONE INSPECTOR MODAL =====
@@ -3603,7 +3614,7 @@ document.addEventListener('click', (e) => {
     case 'deck-filter': {
       const f = target.dataset.filter;
       if (f === 'all' || f === 'trigger' || f === 'unit' || f === 'spell') {
-        playSfx('ui_click');
+        playSfx('tap');
         deckFilter = f;
         render();
       }
@@ -3621,7 +3632,7 @@ document.addEventListener('click', (e) => {
       else if (dir === 'bottom') deck.push(card);
       else if (dir === 'up') deck.splice(Math.max(0, idx - 1), 0, card);
       else if (dir === 'down') deck.splice(Math.min(deck.length, idx + 1), 0, card);
-      playSfx('ui_click');
+      playSfx('tap');
       render();
       return;
     }
@@ -3761,22 +3772,22 @@ document.addEventListener('click', (e) => {
       render();
       return;
     case 'toggle-sound':
-      if (toggleSound()) playSfx('ui_click');
+      if (toggleSound()) playSfx('tap');
       render();
       return;
     case 'bgm-toggle':
       toggleBgmMute();
-      playSfx('ui_click');
+      playSfx('tap');
       render();
       return;
     case 'bgm-down':
       adjustBgmVolume(-0.05);
-      playSfx('ui_click');
+      playSfx('tap');
       render();
       return;
     case 'bgm-up':
       adjustBgmVolume(0.05);
-      playSfx('ui_click');
+      playSfx('tap');
       render();
       return;
     case 'toggle-speed':
@@ -3786,7 +3797,7 @@ document.addEventListener('click', (e) => {
       return;
     case 'tutorial-next':
       if (mode !== 'tutorial' || TUTORIAL_STEPS[tutorialIndex]?.by !== 'read' || isPhaseTransitionLocked()) return;
-      playSfx('ui_click');
+      playSfx('tap');
       tutorialIndex += 1;
       tutorialCompleted = tutorialIndex >= TUTORIAL_STEPS.length;
       render();
@@ -3920,7 +3931,6 @@ document.addEventListener('click', (e) => {
       }
       return;
     case 'pick-intercept':
-      playSfx('intercept');
       dispatchAction({ type: 'intercept', slot: slot as FrontSlotKey }, state.combat?.targetOwner ?? viewingSide);
       return;
     case 'resolve-no-intercept':
@@ -4125,7 +4135,6 @@ document.addEventListener('contextmenu', (e) => {
           icon: 'shield',
           tone: 'accent',
           run: () => {
-            playSfx('intercept');
             dispatchAction({ type: 'intercept', slot: s as FrontSlotKey }, pid);
           },
         });

@@ -620,7 +620,7 @@ function saveDeck(db: DeckBuilderState): void {
 export function switchDeck(db: DeckBuilderState, deckId: string, rerender: () => void): void {
   if (db.dirty) db.ask = { type: 'leave', next: { deckId } };
   else openDeck(db, getDeckById(deckId));
-  playSfx('ui_click');
+  playSfx('tap');
   rerender();
 }
 
@@ -647,7 +647,7 @@ export function handleDeckBuilderAction(
 
   if (db.dirty && LEAVING.has(action)) {
     db.ask = { type: 'leave', next: { action } };
-    playSfx('ui_click');
+    playSfx('tap');
     rerender();
     return true;
   }
@@ -655,7 +655,7 @@ export function handleDeckBuilderAction(
   switch (action) {
     case 'db-ask-cancel':
       db.ask = null;
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     case 'db-ask-save':
@@ -679,7 +679,7 @@ export function handleDeckBuilderAction(
       db.ask = null;
       deleteCustomDeck(db.editing.id);
       openDeck(db, getAllDecks()[0]);
-      playSfx('ui_click');
+      playSfx('tap');
       showToast('ลบเด็คเรียบร้อยแล้ว');
       return true;
     case 'db-undo': {
@@ -687,7 +687,7 @@ export function handleDeckBuilderAction(
       if (!prev) return true;
       db.editing = prev;
       db.dirty = true;
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     }
@@ -702,7 +702,7 @@ export function handleDeckBuilderAction(
         playSfx('draw');
         rerender();
       } else {
-        playSfx('ui_click');
+        playSfx('tap');
         showToast(res.reason ?? 'ใส่การ์ดไม่ได้');
       }
       return true;
@@ -714,7 +714,7 @@ export function handleDeckBuilderAction(
         remember(db);
         removeCardFromDeck(db.editing, defId);
         db.dirty = true;
-        playSfx('ui_click');
+        playSfx('tap');
         rerender();
       }
       return true;
@@ -732,7 +732,7 @@ export function handleDeckBuilderAction(
         return isCardAllowedForLeader(def, leaderId);
       });
       db.dirty = true;
-      playSfx('ui_click');
+      playSfx('tap');
       const dropped = countBefore - validateDeck(db.editing).totalCards;
       if (dropped > 0) showToast(`เอาการ์ดที่ไม่ตรง Factor ออก ${dropped} ใบ · กด "เติมให้ครบ" ได้เลย`);
       else rerender();
@@ -742,7 +742,7 @@ export function handleDeckBuilderAction(
       remember(db);
       const added = fillDeck(db.editing);
       db.dirty = true;
-      playSfx('summon');
+      playSfx('place');
       showToast(`เติมการ์ดให้ ${added} ใบ โดยเก็บใบที่คุณเลือกไว้ครบ`);
       return true;
     }
@@ -750,7 +750,7 @@ export function handleDeckBuilderAction(
       remember(db);
       db.editing.entries = cloneStarterForLeader(db.editing.leaderId);
       db.dirty = true;
-      playSfx('summon');
+      playSfx('place');
       showToast('เปลี่ยนเป็นการ์ดจากเด็คเริ่มต้นแล้ว');
       return true;
     }
@@ -759,7 +759,7 @@ export function handleDeckBuilderAction(
       remember(db);
       db.editing.entries = [];
       db.dirty = true;
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     }
@@ -771,7 +771,7 @@ export function handleDeckBuilderAction(
         entries: [],
         builtIn: false,
       });
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     }
@@ -784,21 +784,21 @@ export function handleDeckBuilderAction(
         builtIn: false,
       };
       db.dirty = true;
-      playSfx('ui_click');
+      playSfx('tap');
       showToast('ทำสำเนาเด็คแล้ว กด SAVE เพื่อบันทึก');
       return true;
     }
     case 'db-delete-deck': {
       if (db.editing.builtIn) return true;
       db.ask = { type: 'delete' };
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     }
     case 'db-save-deck': {
       const wasBuiltIn = db.editing.builtIn;
       saveDeck(db);
-      playSfx('trigger');
+      playSfx('soul');
       const { name } = db.editing;
       showToast(
         !validateDeck(db.editing).valid
@@ -811,37 +811,37 @@ export function handleDeckBuilderAction(
     }
     case 'db-toggle-filters':
       db.filter.filtersOpen = !db.filter.filtersOpen;
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     case 'db-reset-filters':
       db.filter = { ...createDefaultFilter(), filtersOpen: db.filter.filtersOpen };
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     case 'db-filter-kind':
       db.filter.kind = (target.dataset.val as DeckFilterState['kind']) ?? 'all';
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     case 'db-filter-factor':
       db.filter.factor = (target.dataset.val as DeckFilterState['factor']) ?? 'leader';
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     case 'db-filter-cost':
       db.filter.cost = (target.dataset.val as DeckFilterState['cost']) ?? 'all';
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     case 'db-filter-soul':
       db.filter.soul = (target.dataset.val as DeckFilterState['soul']) ?? 'all';
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     case 'db-filter-effect':
       db.filter.effect = (target.dataset.val as DeckEffectFilter) ?? 'all';
-      playSfx('ui_click');
+      playSfx('tap');
       rerender();
       return true;
     default:

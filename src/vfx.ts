@@ -835,7 +835,8 @@ export function spawnAttackBeam(
   fromSelector: string,
   toSelector: string,
   color = '#f59e0b',
-  weight = 0.25
+  weight = 0.25,
+  blocked = false
 ): void {
   const from = getElementCenter(fromSelector);
   const to = getElementCenter(toSelector);
@@ -859,7 +860,7 @@ export function spawnAttackBeam(
   after(420, () => beam.remove());
 
   // Impact burst at target
-  after(110, () => spawnImpact(to.x, to.y, weight));
+  after(110, () => spawnImpact(to.x, to.y, weight, blocked));
 }
 
 // ===== UNIT ATTACK LUNGE / CHARGE ANIMATION =====
@@ -884,6 +885,8 @@ export function animateUnitAttackLunge(opts: {
   art?: string;
   /** From attackWeight(): sets the freeze, shake and burst size. */
   weight?: number;
+  /** A unit stepped in front of the target. */
+  blocked?: boolean;
 }): void {
   const weight = opts.weight ?? 0.25;
   const fromEl = document.querySelector<HTMLElement>(opts.fromSelector);
@@ -1040,7 +1043,7 @@ export function animateUnitAttackLunge(opts: {
     layer.appendChild(slash);
     after(340, () => slash.remove());
 
-    spawnImpact(toX, toY, weight);
+    spawnImpact(toX, toY, weight, opts.blocked);
   }, Math.round(dur * LUNGE_CONTACT));
 
   const cleanup = () => {
@@ -1379,7 +1382,7 @@ export function attackWeight(power: number, bp: number): number {
 }
 
 /** Flash, shockwave and shake at the moment of contact, all scaled by weight. */
-function spawnImpact(x: number, y: number, weight: number): void {
+function spawnImpact(x: number, y: number, weight: number, blocked = false): void {
   const layer = getVfxLayer();
   const wave = document.createElement('div');
   wave.className = 'vfx-shockwave';
@@ -1398,7 +1401,8 @@ function spawnImpact(x: number, y: number, weight: number): void {
     layer.appendChild(flash);
     after(260, () => flash.remove());
   }
-  if (weight >= 0.35) playSfx('heavy_hit');
+  if (blocked) playSfx('block');
+  if (!blocked || weight >= 0.35) playSfx('heavy', { volume: weight >= 0.35 ? 1 : 0.5 });
   shakeArena(0.5 + weight * 2.3);
 }
 
@@ -1725,7 +1729,8 @@ export function animateVengeanceCinematic(opts: {
   const impactMs = Math.round(1280 * s);
   const totalMs = Math.round(2550 * s);
 
-  playSfx('vengeance');
+  // The sword falls for 0.4s before it strikes
+  if (opts.victim) playSfx('swing', { delayMs: impactMs - 400 });
 
   // 1. Dark crimson dramatic vignette
   const vignette = document.createElement('div');
@@ -1835,7 +1840,8 @@ export function animateVengeanceCinematic(opts: {
   setTimeout(() => {
     ghost.remove();
     reticle.remove();
-    playSfx('vengeance_impale');
+    playSfx('heavy');
+    playSfx('crack');
 
     // Tall crimson impact pillar
     const pillar = document.createElement('div');
@@ -1999,7 +2005,7 @@ export function playOnlineMatchIntro(opts: {
   timers.push(
     window.setTimeout(() => {
       overlay.classList.add('phase-result');
-      playSfx('trigger');
+      playSfx('place');
     }, 3550)
   );
 
