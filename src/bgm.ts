@@ -1,8 +1,8 @@
 // Seamless Battle BGM Engine using Web Audio API
-// Plays the opening once, then repeats the loop. The file carries a few extra beats after LOOP_END that
+// Plays the opening once, then repeats the loop. The file carries a few extra seconds after LOOP_END that
 // match the ones after LOOP_START, so the jump back cannot be heard.
 
-const BGM_URL = '/assets/audio/battle-theme.aac';
+const BGM_URL = '/assets/audio/rising-build.aac';
 const VOL_KEY = 'excard-bgm-volume';
 const MUTE_KEY = 'excard-bgm-muted';
 
@@ -29,9 +29,9 @@ let source: AudioBufferSourceNode | null = null;
 let isPlaying = false;
 let shouldBePlaying = false;
 
-// 160 beats at 180 BPM; change these only together with the file
-const LOOP_START = 14.64227;
-const LOOP_END = LOOP_START + 2348087 / 44100;
+// Measured for this file (44.1 kHz samples); change these only together with the file
+const LOOP_START = 73.8;
+const LOOP_END = LOOP_START + 5767839 / 44100;
 
 function loadStoredVolume(): number {
   const raw = localStorage.getItem(VOL_KEY);
