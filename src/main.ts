@@ -1,5 +1,5 @@
 import './styles.css';
-import { MENU_MOOD, moodFromGame, themeForLeader } from './ambience';
+import { MENU_MOOD, moodFromGame, tensionForDamage, themeForLeader } from './ambience';
 import { initAmbientBackground, setAmbientMood } from './bg3d';
 import {
   adjustBgmVolume,
@@ -12,6 +12,7 @@ import {
   toggleBgmMute,
 } from './bgm';
 import { mountExcardAuras } from './excard-aura';
+import { holdFalsionFire, igniteFalsion, mountFalsionFires } from './falsion-fire';
 import { excardTheme } from './excard-paint';
 import { cancelExcardScene, excardSceneRemaining, playExcardScene, skipExcardScene } from './excard-scene';
 import { cancelFinisher, playFinisher, skipFinisher } from './finisher';
@@ -605,6 +606,7 @@ function renderWithVfx(prev: GameState): void {
   const leaving = new Map<string, HTMLElement>();
 
   for (const pid of [0, 1] as PlayerId[]) {
+    if (!isFalsion(prev.players[pid]) && isFalsion(state.players[pid])) holdFalsionFire(pid);
     const prevHandUids = new Set(prev.players[pid].hand.map((c) => c.uid));
     for (const c of state.players[pid].hand) {
       if (!prevHandUids.has(c.uid)) {
@@ -974,14 +976,18 @@ function renderWithVfx(prev: GameState): void {
             });
           });
         });
-        // Falsion awakening when reaching 6 damage!
+        // Falsion starts: the blast first, then the banner once the fire has spread
         if (!isFalsion(pPrev) && isFalsion(pNext)) {
           atBeat(checkedAt, () => {
             pulseZone(dmgSel, '#f97316');
-            spawnBurstAt(dmgSel, '#f97316', 22, 2.1);
+            igniteFalsion(pid, paceMs(900));
+            playSfx('heavy');
+            shakeArena(2);
+          });
+          atBeat(checkedAt + 600, () => {
             enqueueCutIn({
               tag: 'FALSION AWAKENED',
-              icon: uiIcon('flame', 26),
+              icon: uiIcon('falsion', 32),
               title: `${pNext.name} เข้าสู่สถานะ FALSION!`,
               detail: 'เริ่มเทิร์นจั่วเพิ่ม +1 ใบ (เป็นจั่ว 2 ใบ)',
               color: '#f97316',
@@ -1132,7 +1138,7 @@ function renderWithVfx(prev: GameState): void {
         {
           kicker: `TURN ${next.turn} · ${nextName}`,
           title: 'DRAW PHASE',
-          detail: `จั่วการ์ด ${turnDraws.length} ใบ${falsionNow ? ` (${uiIcon('flame', 13)} สถานะ Falsion จั่วเพิ่ม +1!)` : ''}`,
+          detail: `จั่วการ์ด ${turnDraws.length} ใบ${falsionNow ? ` (${uiIcon('falsion', 14)} สถานะ Falsion จั่วเพิ่ม +1!)` : ''}`,
           icon: uiIcon('cards', 32),
           color: '#fbbf24',
           durationMs: 1550,
@@ -1547,7 +1553,7 @@ function renderPortrait(p: PlayerState, isActive: boolean): string {
     : `<div class="portrait-badge">P${p.id + 1} · ดาเมจ ${p.damage.length}/10</div>`;
 
   const falsionBadge = isFalsion(p)
-    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 5): เฟส Draw จั่วเพิ่ม +1 (เป็น 2 ใบ)">${uiIcon('flame', 11)} FALSION</div>`
+    ? `<div class="portrait-badge falsion" title="สถานะ Falsion (ดาเมจ ≥ 5): เฟส Draw จั่วเพิ่ม +1 (เป็น 2 ใบ)">${uiIcon('falsion', 16)} FALSION</div>`
     : '';
 
   const desireBadge = p.desireDraws
@@ -2137,7 +2143,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
       const isFalsionMark = i === 4;
       slotsHtml.push(`
         <div class="dmg-slot-empty ${isFalsionMark ? 'falsion-mark' : ''}" title="${isFalsionMark ? 'ดาเมจใบที่ 5: เปิดสถานะ Falsion!' : `ช่องดาเมจ ${i + 1}`}">
-          ${isFalsionMark ? `${uiIcon('flame', 12)}5` : i + 1}
+          ${isFalsionMark ? `${uiIcon('falsion', 14)}5` : i + 1}
         </div>
       `);
     }
@@ -2148,7 +2154,7 @@ function renderSideZonesRight(p: PlayerState, isBottom: boolean): string {
     <div class="side-zones">
       <div class="damage-zone ${falsion ? 'falsion-active' : ''}" data-dmg-zone="${p.id}">
         <div class="zone-header">
-          <span class="zone-header-label">${falsion ? `${uiIcon('flame', 12)} FALSION` : 'โซนดาเมจ'}</span>
+          <span class="zone-header-label">${falsion ? `${uiIcon('falsion', 16)} FALSION` : 'โซนดาเมจ'}</span>
           <span style="color:${p.damage.length >= 8 ? '#ef4444' : falsion ? '#fb923c' : '#fca5a5'}">${p.damage.length}/10</span>
         </div>
         <div class="damage-cards">
@@ -2172,7 +2178,7 @@ function renderBoardHalf(p: PlayerState, isBottom: boolean): string {
     : `<div class="side-313">${backRow}${leaderRow}${frontRow}</div>`;
 
   return `
-    <div class="board-half">
+    <div class="board-half" data-side="${p.id}" data-falsion="${tensionForDamage(p.damage.length)}">
       ${renderSideZonesLeft(p)}
       ${centerHtml}
       ${renderSideZonesRight(p, isBottom)}
@@ -3252,6 +3258,7 @@ function render(): void {
   `;
 
   mountExcardAuras();
+  mountFalsionFires();
 
   if (state.combat) {
     const c = state.combat;
