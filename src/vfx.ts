@@ -1,5 +1,6 @@
 // Lightweight 60fps DOM/SVG VFX (SFX delegated to ./sfx)
 import { uiIcon } from './icons';
+import { impactMs, playCharge, playImpact, playSlam, pushCamera, type ImpactFx } from './impact';
 import { isSoundEnabled, playSfx, SfxKind, toggleSound } from './sfx';
 
 export { isSoundEnabled, playSfx, toggleSound };
@@ -505,131 +506,177 @@ export function animateCardDiscard(opts: {
   }
 }
 
-// ===== 3. FLASHY UNIT SUMMON ANIMATION (ENERGY LAUNCH + MAGIC CIRCLE + LIGHT PILLAR + SLAM) =====
+// ===== 3. CARD ENTERS THE TABLE (SHOW -> HOVER OVER THE SLOT -> SLAM) =====
+
+/** token: drops over its slot · unit: comes from the hand · ace: is shown large in the middle first. */
+export type SummonGrade = 'token' | 'unit' | 'ace';
+
+// Slow, held, then one very fast drop: the contrast is what gives the card weight. Unscaled milliseconds.
+const SUMMON_STEPS: Record<SummonGrade, { show: number; travel: number; hover: number; slam: number }> = {
+  token: { show: 0, travel: 120, hover: 130, slam: 60 },
+  unit: { show: 0, travel: 190, hover: 230, slam: 60 },
+  ace: { show: 520, travel: 150, hover: 250, slam: 60 },
+};
+
+/** When the card touches its slot, in unscaled milliseconds for atBeat(). */
+export function summonLandMs(grade: SummonGrade): number {
+  const s = SUMMON_STEPS[grade];
+  return s.show + s.travel + s.hover + s.slam;
+}
+
+/** Slots whose card is still in the air, each with the way to take it down. */
+const airborne = new Map<string, () => void>();
+
+/** Keeps a slot empty when the table is drawn again while its card is still in the air. */
+export function hideAirborneCards(): void {
+  for (const slot of airborne.keys()) {
+    const card = document.querySelector<HTMLElement>(`${slot} .card-mini`);
+    if (card) card.style.opacity = '0';
+  }
+}
 
 export function animateUnitSummon(opts: {
   fromRect?: DOMRect | null;
   slotSelector: string;
   accentColor: string;
-  icon: string;
   name: string;
+  grade: SummonGrade;
+  /** Full card, shown in the middle of the table for an ace. */
+  cardHtml?: string;
 }): void {
   const slotEl = document.querySelector<HTMLElement>(opts.slotSelector);
-  if (!slotEl) return;
-  const slotRect = slotEl.getBoundingClientRect();
-  if (slotRect.width === 0 && slotRect.height === 0) return;
+  const face = slotEl?.querySelector<HTMLElement>('.card-mini');
+  if (!slotEl || !face) return;
+  const slot = slotEl.getBoundingClientRect();
+  if (slot.width === 0 && slot.height === 0) {
+    face.style.opacity = '';
+    return;
+  }
 
   const layer = getVfxLayer();
-  const s = speedScale();
-  const toX = slotRect.left + slotRect.width / 2;
-  const toY = slotRect.top + slotRect.height / 2;
-  const cardMini = slotEl.querySelector<HTMLElement>('.card-mini');
+  const steps = SUMMON_STEPS[opts.grade];
+  const ace = opts.grade === 'ace';
+  const length = summonLandMs(opts.grade);
+  const total = paceMs(length);
+  const shownAt = steps.show / length;
+  const aboveAt = (steps.show + steps.travel) / length;
+  const dropAt = (steps.show + steps.travel + steps.hover) / length;
+  const toX = slot.left + slot.width / 2;
+  const toY = slot.top + slot.height / 2;
+  const midX = window.innerWidth / 2;
+  const midY = window.innerHeight * 0.46;
+  holdEffects(length + 450);
 
-  const triggerImpact = () => {
-    if (cardMini) {
-      cardMini.style.opacity = '';
-      cardMini.classList.remove('card-summon-slam');
-      void cardMini.offsetWidth;
-      cardMini.classList.add('card-summon-slam');
-      after(520, () => cardMini.classList.remove('card-summon-slam'));
-    }
-
-    // 1. Rotating Arcane Magic Circle
-    const circle = document.createElement('div');
-    circle.className = 'vfx-magic-circle';
-    circle.style.left = `${toX}px`;
-    circle.style.top = `${toY}px`;
-    circle.style.setProperty('--mc-color', opts.accentColor);
-    circle.innerHTML = `
-      <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
-        <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="10 6" />
-        <circle cx="60" cy="60" r="42" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.85" />
-        <polygon points="60,10 103,85 17,85" fill="none" stroke="currentColor" stroke-width="2" opacity="0.9" />
-        <polygon points="60,110 103,35 17,35" fill="none" stroke="currentColor" stroke-width="2" opacity="0.9" />
-      </svg>
-    `;
-    layer.appendChild(circle);
-    setTimeout(() => circle.remove(), Math.round(780 * s));
-
-    // 2. Vertical Light Pillar
-    const pillar = document.createElement('div');
-    pillar.className = 'vfx-summon-pillar';
-    pillar.style.left = `${toX}px`;
-    pillar.style.top = `${toY}px`;
-    pillar.style.setProperty('--pillar-color', opts.accentColor);
-    layer.appendChild(pillar);
-    setTimeout(() => pillar.remove(), Math.round(620 * s));
-
-    // 3. Dual Shockwave Rings + 18 Factor-colored sparks
-    spawnBurstAtPoint(toX, toY, opts.accentColor, 18, 1.85);
-    setTimeout(() => spawnBurstAtPoint(toX, toY, '#ffffff', 6, 1.25), 55);
-
-    // 4. Floating summon callout + subtle impact shake
-    spawnFloatingTextAt(opts.slotSelector, opts.name, opts.accentColor, uiIcon('spark', 15));
-    shakeArena();
+  const parts: HTMLElement[] = [];
+  const add = (cls: string): HTMLElement => {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.style.setProperty('--sum-c', opts.accentColor);
+    layer.appendChild(el);
+    parts.push(el);
+    return el;
   };
 
-  if (opts.fromRect) {
-    // Launch glowing phantom card from hand/origin and slam onto slot!
-    if (cardMini) cardMini.style.opacity = '0';
+  if (ace) {
+    const dim = add('vfx-summon-dim');
+    dim.animate([{ opacity: 0 }, { opacity: 1, offset: 0.14 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], {
+      duration: total,
+      fill: 'forwards',
+    });
 
-    const fromX = opts.fromRect.left + opts.fromRect.width / 2;
-    const fromY = opts.fromRect.top + opts.fromRect.height / 2;
-    const flyDur = Math.round(300 * s);
-
-    const comet = document.createElement('div');
-    comet.className = 'vfx-summon-comet';
-    comet.style.left = `${fromX}px`;
-    comet.style.top = `${fromY}px`;
-    comet.style.width = `${Math.max(82, slotRect.width * 0.85)}px`;
-    comet.style.height = `${Math.max(94, slotRect.height * 0.95)}px`;
-    comet.style.borderColor = opts.accentColor;
-    comet.style.boxShadow = `0 0 28px ${opts.accentColor}, 0 0 50px #ffffffaa`;
-    comet.style.background = `radial-gradient(circle, #ffffff 0%, ${opts.accentColor} 55%, #0f172a 100%)`;
-
-    const iconEl = document.createElement('div');
-    iconEl.className = 'vfx-fly-icon';
-    iconEl.innerHTML = opts.icon;
-    comet.appendChild(iconEl);
-    layer.appendChild(comet);
-
-    const apexX = (fromX + toX) / 2;
-    const apexY = Math.min(fromY, toY) - 115;
-
-    const anim = comet.animate(
+    const show = add('vfx-summon-show');
+    show.style.left = `${midX}px`;
+    show.style.top = `${midY}px`;
+    show.innerHTML = `<div class="vfx-summon-rays"></div>${opts.cardHtml ?? ''}`;
+    const from = opts.fromRect;
+    const start = from
+      ? `translate(${from.left + from.width / 2 - midX}px, ${from.top + from.height / 2 - midY}px)`
+      : 'translate(0, -120px)';
+    const showMs = paceMs(steps.show + 60);
+    show.animate(
       [
-        {
-          transform: 'translate(-50%, -50%) scale(0.85) rotate(-8deg)',
-          opacity: 0.9,
-        },
-        {
-          transform: `translate(calc(${apexX - fromX}px - 50%), calc(${apexY - fromY}px - 50%)) scale(1.28) rotate(5deg)`,
-          opacity: 1,
-          offset: 0.55,
-        },
-        {
-          transform: `translate(calc(${toX - fromX}px - 50%), calc(${toY - fromY}px - 50%)) scale(1.06) rotate(0deg)`,
-          opacity: 1,
-        },
+        { transform: `${start} translate(-50%, -50%) scale(0.7) rotateY(-70deg)`, opacity: 0.2, easing: 'cubic-bezier(0.1, 0.9, 0.2, 1)' },
+        { transform: 'translate(0, 0) translate(-50%, -50%) scale(1.75) rotateY(0deg)', opacity: 1, offset: 0.36, easing: 'linear' },
+        { transform: 'translate(0, 0) translate(-50%, -50%) scale(1.82) rotateY(0deg)', opacity: 1, offset: 0.88, easing: 'ease-in' },
+        { transform: 'translate(0, 0) translate(-50%, -50%) scale(1.5) rotateY(0deg)', opacity: 0 },
       ],
-      {
-        duration: flyDur,
-        easing: 'cubic-bezier(0.35, 0, 0.2, 1)',
-        fill: 'forwards',
-      }
+      { duration: showMs, fill: 'forwards' }
     );
-
-    anim.onfinish = () => {
-      comet.remove();
-      triggerImpact();
-    };
-    anim.oncancel = () => {
-      comet.remove();
-      if (cardMini) cardMini.style.opacity = '';
-    };
-  } else {
-    triggerImpact();
   }
+
+  // Shadow and frame tell where it is about to land
+  const mark = add('vfx-summon-mark');
+  mark.style.left = `${slot.left}px`;
+  mark.style.top = `${slot.top}px`;
+  mark.style.width = `${slot.width}px`;
+  mark.style.height = `${slot.height}px`;
+  mark.animate(
+    [
+      { opacity: 0, transform: 'scale(1.35)', offset: 0 },
+      { opacity: 0, transform: 'scale(1.35)', offset: shownAt },
+      { opacity: 1, transform: 'scale(1.08)', offset: aboveAt },
+      { opacity: 1, transform: 'scale(1)', offset: 1 },
+    ],
+    { duration: total, fill: 'forwards' }
+  );
+
+  // The real card face does the flying
+  const flyer = face.cloneNode(true) as HTMLElement;
+  flyer.removeAttribute('data-hover-board');
+  flyer.querySelectorAll('button, [class*="badge"]').forEach((el) => el.remove());
+  flyer.style.opacity = '';
+  face.style.opacity = '0';
+  const hold = add('vfx-summon-flyer');
+  hold.style.left = `${toX}px`;
+  hold.style.top = `${toY}px`;
+  hold.style.width = `${slot.width}px`;
+  hold.style.height = `${slot.height}px`;
+  hold.appendChild(flyer);
+
+  const lift = Math.max(34, slot.height * 0.42);
+  const from = opts.fromRect;
+  const dx = (ace ? midX : from ? from.left + from.width / 2 : toX) - toX;
+  const dy = (ace ? midY : from ? from.top + from.height / 2 : toY - lift * 2.6) - toY;
+  const lean = Math.max(-9, Math.min(9, -dx * 0.03));
+  const startScale = ace ? 1.7 : 1;
+  const pose = (x: number, y: number, scale: number, turn: number) =>
+    `translate(calc(${x}px - 50%), calc(${y}px - 50%)) scale(${scale}) rotate(${turn}deg)`;
+  hold.animate(
+    [
+      { transform: pose(dx, dy, startScale, -lean), opacity: 0, offset: 0 },
+      { transform: pose(dx, dy, startScale, -lean), opacity: ace ? 0 : 1, offset: shownAt, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' },
+      { transform: pose(0, -lift, 1.28, lean * 0.6), opacity: 1, offset: aboveAt, easing: 'ease-in-out' },
+      { transform: pose(0, -lift * 1.28, 1.34, 0), opacity: 1, offset: dropAt, easing: 'cubic-bezier(0.8, 0, 1, 1)' },
+      { transform: pose(0, 0, 0.97, 0), opacity: 1, offset: 1 },
+    ],
+    { duration: total, fill: 'forwards' }
+  );
+
+  const takeDown = (): HTMLElement | null => {
+    parts.forEach((el) => el.remove());
+    airborne.delete(opts.slotSelector);
+    // The table may have been drawn again while the card was in the air
+    const landed = document.querySelector<HTMLElement>(`${opts.slotSelector} .card-mini`);
+    if (landed) landed.style.opacity = '';
+    return landed;
+  };
+  airborne.set(opts.slotSelector, takeDown);
+
+  // As a beat, so that Space lands the card together with its sound
+  atBeat(length, () => {
+    const landed = takeDown();
+    if (landed) {
+      landed.classList.remove('card-summon-slam');
+      void landed.offsetWidth;
+      landed.classList.add('card-summon-slam');
+      after(420, () => landed.classList.remove('card-summon-slam'));
+    }
+    const size = ace ? 1 : opts.grade === 'unit' ? 0.4 : 0.1;
+    playSlam(slot, opts.accentColor, size, paceMs(ace ? 620 : 460));
+    if (ace) pushCamera(toX, toY, 1.03, paceMs(420));
+    spawnFloatingTextAt(opts.slotSelector, opts.name, opts.accentColor, uiIcon('spark', 15));
+    shakeArena(0.5 + size * 1.5);
+  });
 }
 
 // ===== 4. FLASHY UNIT DESTROYED ANIMATION (CROSS-SLASH + GLASS SHATTER + SOUL WISP TO GRAVE) =====
@@ -836,7 +883,8 @@ export function spawnAttackBeam(
   toSelector: string,
   color = '#f59e0b',
   weight = 0.25,
-  blocked = false
+  blocked = false,
+  leader = false
 ): void {
   const from = getElementCenter(fromSelector);
   const to = getElementCenter(toSelector);
@@ -860,19 +908,21 @@ export function spawnAttackBeam(
   after(420, () => beam.remove());
 
   // Impact burst at target
-  after(110, () => spawnImpact(to.x, to.y, weight, blocked));
+  after(110, () => spawnImpact({ x: to.x, y: to.y, from, color, weight, blocked, leader }));
 }
 
 // ===== UNIT ATTACK LUNGE / CHARGE ANIMATION =====
 
-/** Point in the lunge (0..1) where the attacker touches its target. */
-const LUNGE_CONTACT = 0.46;
-
-const lungeMs = (weight: number) => 620 + weight * 200;
+// A long draw-back, then the whole distance in a blink. Unscaled milliseconds.
+const STRIKE_MS = 58;
+const RETURN_MS = 270;
+const windUpMs = (weight: number) => 400 + weight * 100;
+/** The attacker stays buried in the target while the blast opens. */
+const stayMs = (weight: number, leader: boolean) => (leader ? 420 : 190) + weight * 130;
 
 /** When the blow lands, in unscaled milliseconds for atBeat(). */
 export function lungeContactMs(weight: number): number {
-  return lungeMs(weight) * LUNGE_CONTACT;
+  return windUpMs(weight) + STRIKE_MS;
 }
 
 export function animateUnitAttackLunge(opts: {
@@ -887,6 +937,10 @@ export function animateUnitAttackLunge(opts: {
   weight?: number;
   /** A unit stepped in front of the target. */
   blocked?: boolean;
+  /** The blow reaches the Leader. */
+  leader?: boolean;
+  /** The blow destroys its target. */
+  kill?: boolean;
 }): void {
   const weight = opts.weight ?? 0.25;
   const fromEl = document.querySelector<HTMLElement>(opts.fromSelector);
@@ -898,8 +952,7 @@ export function animateUnitAttackLunge(opts: {
   if ((fromRect.width === 0 && fromRect.height === 0) || (toRect.width === 0 && toRect.height === 0)) return;
 
   const layer = getVfxLayer();
-  const s = speedScale();
-  const dur = Math.round(lungeMs(weight) * s);
+  const leader = opts.leader ?? false;
 
   const fromX = fromRect.left + fromRect.width / 2;
   const fromY = fromRect.top + fromRect.height / 2;
@@ -911,7 +964,6 @@ export function animateUnitAttackLunge(opts: {
   const dist = Math.hypot(vx, vy) || 1;
   const nx = vx / dist;
   const ny = vy / dist;
-  const angleDeg = (Math.atan2(vy, vx) * 180) / Math.PI;
 
   // Optional Synchronize energy tether from back-row booster into attacker!
   if (opts.syncSelector) {
@@ -939,9 +991,9 @@ export function animateUnitAttackLunge(opts: {
   const cardMini = fromEl.querySelector<HTMLElement>('.card-mini');
   if (cardMini) cardMini.style.opacity = '0.18';
 
-  const makeGhost = (extraClass = '') => {
+  const makeGhost = () => {
     const g = document.createElement('div');
-    g.className = `vfx-lunge-card ${extraClass}`;
+    g.className = 'vfx-lunge-card';
     g.style.left = `${fromX}px`;
     g.style.top = `${fromY}px`;
     g.style.width = `${fromRect.width - 4}px`;
@@ -968,83 +1020,64 @@ export function animateUnitAttackLunge(opts: {
     return g;
   };
 
-  // Pull-back & lunge target points
-  const pull = 18 + weight * 34;
-  const pullX = -nx * pull;
-  const pullY = -ny * pull;
-  const hitX = vx * 0.84;
-  const hitY = vy * 0.84;
-  const tilt = nx >= 0 ? 10 : -10;
+  const wind = windUpMs(weight);
+  const hitAt = wind + STRIKE_MS;
+  const stay = stayMs(weight, leader);
+  const length = hitAt + stay + RETURN_MS;
+  holdEffects(hitAt + Math.max(stay + RETURN_MS, impactMs(weight, leader) * 0.75));
 
-  // Main charging card
+  // Lifts off the table, slides away from the target, then crosses the whole gap at once
+  const pull = 52 + weight * 58;
+  const hitX = vx - nx * toRect.height * 0.55;
+  const hitY = vy - ny * toRect.height * 0.55;
+  const tilt = (nx >= 0 ? 1 : -1) * (9 + weight * 5);
+  const pose = (x: number, y: number, scale: number, turn: number) =>
+    `translate(calc(${x}px - 50%), calc(${y}px - 50%)) scale(${scale}) rotate(${turn}deg)`;
+
   const charger = makeGhost();
   layer.appendChild(charger);
+  playCharge({ x: fromX - nx * pull * 0.8, y: fromY - ny * pull * 0.8 - 8 }, fromRect.width, opts.accentColor, weight, paceMs(wind));
 
   const anim = charger.animate(
     [
+      { transform: pose(0, 0, 1.02, 0), filter: 'brightness(1)', offset: 0, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
       {
-        transform: 'translate(-50%, -50%) scale(1.02) rotate(0deg)',
-        filter: 'brightness(1.15)',
-        easing: 'ease-out',
+        transform: pose(-nx * pull * 0.25, -ny * pull * 0.25 - 14, 1.22, -tilt * 0.4),
+        filter: 'brightness(1.1)',
+        offset: (wind * 0.35) / length,
+        easing: 'cubic-bezier(0.3, 0, 0.5, 1)',
       },
       {
-        transform: `translate(calc(${pullX}px - 50%), calc(${pullY}px - 50%)) scale(1.16) rotate(${-tilt * 0.6}deg)`,
-        filter: 'brightness(1.55) drop-shadow(0 0 16px #fde047)',
-        offset: 0.3,
-        easing: 'cubic-bezier(0.7, 0, 1, 0.6)',
+        transform: pose(-nx * pull, -ny * pull - 6, 1.3, -tilt),
+        filter: 'brightness(1.7)',
+        offset: wind / length,
+        easing: 'cubic-bezier(0.7, 0, 1, 0.8)',
       },
+      { transform: pose(hitX, hitY, 1.22, tilt), filter: 'brightness(2.4)', opacity: 1, offset: hitAt / length, easing: 'linear' },
       {
-        transform: `translate(calc(${hitX}px - 50%), calc(${hitY}px - 50%)) scale(1.24) rotate(${tilt}deg)`,
-        filter: 'brightness(2.0) drop-shadow(0 0 26px #f59e0b)',
-        offset: LUNGE_CONTACT,
-        easing: 'ease-out',
+        transform: pose(hitX - nx * 10, hitY - ny * 10, 1.18, tilt * 0.8),
+        filter: 'brightness(1.3)',
+        opacity: 1,
+        offset: (hitAt + stay) / length,
+        easing: 'cubic-bezier(0.5, 0, 0.2, 1)',
       },
-      {
-        transform: `translate(calc(${hitX * 0.72}px - 50%), calc(${hitY * 0.72}px - 50%)) scale(1.08) rotate(${tilt * 0.4}deg)`,
-        filter: 'brightness(1.2)',
-        offset: 0.66,
-      },
-      {
-        transform: 'translate(-50%, -50%) scale(0.84) rotate(90deg)',
-        filter: 'brightness(0.95)',
-        opacity: 0.9,
-      },
+      { transform: pose(0, 0, 0.84, 90), filter: 'brightness(0.95)', opacity: 0.9, offset: 1 },
     ],
-    {
-      duration: dur,
-      fill: 'forwards',
-    }
+    { duration: paceMs(length), fill: 'forwards' }
   );
 
-  // Two glowing afterimage trails during the high-speed lunge
-  for (let i = 1; i <= 2; i++) {
-    const t = i * 0.28;
-    setTimeout(() => {
-      const trail = makeGhost('vfx-lunge-afterimage');
-      trail.style.left = `${fromX + hitX * t}px`;
-      trail.style.top = `${fromY + hitY * t}px`;
-      layer.appendChild(trail);
-      after(220, () => trail.remove());
-    }, Math.round(dur * (0.36 + i * 0.04)));
-  }
-
-  // Impact clash burst + diagonal kinetic slash right at peak collision!
   setTimeout(() => {
-    // Hit-stop: hold the card on the target for a moment, longer for heavier blows
-    anim.currentTime = dur * LUNGE_CONTACT;
-    anim.pause();
-    setTimeout(() => anim.play(), Math.round((30 + weight * 130) * s));
-
-    const slash = document.createElement('div');
-    slash.className = 'vfx-lunge-slash';
-    slash.style.left = `${toX}px`;
-    slash.style.top = `${toY}px`;
-    slash.style.setProperty('--lunge-ang', `${angleDeg + 35}deg`);
-    layer.appendChild(slash);
-    after(340, () => slash.remove());
-
-    spawnImpact(toX, toY, weight, opts.blocked);
-  }, Math.round(dur * LUNGE_CONTACT));
+    spawnImpact({
+      x: toX - nx * toRect.height * 0.12,
+      y: toY - ny * toRect.height * 0.12,
+      from: { x: fromX, y: fromY },
+      color: opts.accentColor,
+      weight,
+      blocked: opts.blocked,
+      leader,
+      kill: opts.kill,
+    });
+  }, paceMs(hitAt));
 
   const cleanup = () => {
     charger.remove();
@@ -1381,30 +1414,16 @@ export function attackWeight(power: number, bp: number): number {
   return Math.min(1, raw);
 }
 
-/** Flash, shockwave and shake at the moment of contact, all scaled by weight. */
-function spawnImpact(x: number, y: number, weight: number, blocked = false): void {
-  const layer = getVfxLayer();
-  const wave = document.createElement('div');
-  wave.className = 'vfx-shockwave';
-  wave.style.left = `${x}px`;
-  wave.style.top = `${y}px`;
-  wave.style.setProperty('--wave', `${Math.round(130 + weight * 330)}px`);
-  layer.appendChild(wave);
-  after(520, () => wave.remove());
-
-  spawnBurstAtPoint(x, y, '#f59e0b', Math.round(10 + weight * 22), 1.3 + weight * 1.2);
-  spawnBurstAtPoint(x, y, '#ffffff', Math.round(4 + weight * 8), 1 + weight * 0.6);
-  if (weight >= 0.5) {
-    const flash = document.createElement('div');
-    flash.className = 'vfx-impact-flash';
-    flash.style.setProperty('--flash', (weight * 0.4).toFixed(2));
-    layer.appendChild(flash);
-    after(260, () => flash.remove());
-  }
+/** Blast, sound, shake and camera at the moment of contact, all scaled by weight. */
+function spawnImpact(hit: Omit<ImpactFx, 'ms'>): void {
+  const { x, y, weight, blocked = false, leader = false } = hit;
+  const ms = paceMs(impactMs(weight, leader));
+  playImpact({ ...hit, ms });
   if (blocked) playSfx('block');
-  if (weight >= 0.35) playSfx('heavy');
+  if (leader || weight >= 0.35) playSfx('heavy');
   else if (!blocked) playSfx('hit');
-  shakeArena(0.5 + weight * 2.3);
+  shakeArena((leader ? 1.8 : 0.6) + weight * 2.4);
+  if (leader || weight >= 0.3) pushCamera(x, y, leader ? 1.07 : 1.02 + weight * 0.03, ms * 0.8);
 }
 
 export function spawnCenterToast(
@@ -1518,6 +1537,7 @@ export function skipCurrentCutIn(): void {
 /** Drops every waiting effect and cut-in (leaving the game, restart, undo, the last blow). */
 export function clearCutInQueue(): void {
   dropBeats();
+  airborne.forEach((takeDown) => takeDown());
   cutInQueue.length = 0;
   skipCurrentCutIn();
   document.body.classList.remove('fx-hold');

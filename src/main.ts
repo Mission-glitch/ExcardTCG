@@ -36,6 +36,7 @@ import {
   countTo,
   effectsRemaining,
   enqueueCutIn,
+  hideAirborneCards,
   holdEffects,
   holdStat,
   isFastMode,
@@ -61,6 +62,8 @@ import {
   syncCombatTargetingArrows,
   toggleFastMode,
   toggleSound,
+  summonLandMs,
+  type SummonGrade,
 } from './vfx';
 import { applyAction, GameAction, HIDDEN_DEF_ID } from '../shared/actions';
 import { FACTOR_META, getCardDef, ILLUSIA_DECK, KROV_DECK } from '../shared/cards';
@@ -537,6 +540,9 @@ function performUndo(): void {
 let blowShown = false;
 
 let newlyDrawnUids = new Set<string>();
+/** Units of this cost and up get the big entrance. */
+const ACE_COST = 4;
+
 let newlySummonedSlots = new Set<string>();
 
 /** Holds back the result window while the finishing blow plays. */
@@ -564,13 +570,25 @@ function startFinisher(prev: GameState, next: GameState, winner: PlayerId): void
     art: sDef?.art ?? (winnerP.leader.excarded ? lDef.exArt ?? lDef.art : lDef.art),
     color: themeForLeader(winnerP.leader.defId).glow,
     tone: lost ? 'lose' : 'win',
-    leadInMs: c ? paceMs(lungeContactMs(1)) + 420 : 200,
+    leadInMs: c ? paceMs(lungeContactMs(1)) + 800 : 200,
     onDone: () => {
       finisherPlaying = false;
       clearCutInQueue();
       render();
     },
   });
+}
+
+/** The card came from the hand, not from a spell, the graveyard or thin air. */
+function wasPlayed(before: PlayerState, card: CardInstance): boolean {
+  return getCardDef(card.defId).kind !== 'token' && !before.graveyard.some((g) => g.uid === card.uid);
+}
+
+/** Big units are shown in the middle of the table before they land. */
+function summonGrade(card: CardInstance): SummonGrade {
+  const def = getCardDef(card.defId);
+  if (def.kind === 'token') return 'token';
+  return def.kind === 'unit' && def.cost >= ACE_COST ? 'ace' : 'unit';
 }
 
 function renderWithVfx(prev: GameState): void {
@@ -645,12 +663,30 @@ function renderWithVfx(prev: GameState): void {
   const didCast = ([0, 1] as PlayerId[]).some(
     (pid) => next.players[pid].spellsCastThisTurn > prev.players[pid].spellsCastThisTurn
   );
-  const resultAt = struck ? lungeContactMs(blowWeight) : didCast ? 950 : 0;
-  const checkAt = resultAt + (struck ? 480 : 250);
+  // A played card lands first; what it does on entering follows
+  const landings =
+    struck || didCast
+      ? []
+      : ([0, 1] as PlayerId[]).flatMap((pid) =>
+          ALL_SLOTS.flatMap((s) => {
+            const card = next.players[pid].board[s];
+            const arrived = card && card.uid !== prev.players[pid].board[s]?.uid;
+            return arrived && wasPlayed(prev.players[pid], card) ? [summonLandMs(summonGrade(card))] : [];
+          })
+        );
+  const resultAt = struck
+    ? lungeContactMs(blowWeight)
+    : didCast
+      ? 950
+      : landings.length > 0
+        ? Math.max(...landings) + 160
+        : 0;
   const newDamage = ([0, 1] as PlayerId[]).map((pid) =>
     next.players[pid].damage.filter((c) => !prev.players[pid].damage.some((d) => d.uid === c.uid))
   );
   const checks = newDamage[0].length + newDamage[1].length;
+  // The blast on a Leader has the table to itself before the first check
+  const checkAt = resultAt + (struck ? (checks > 0 ? 800 : 480) : 250);
   const checkMs = checks > 1 ? 1300 : 1700;
   const checkedAt = checks > 0 ? checkAt + checks * checkMs : resultAt;
   const turnChanged = next.turn > prev.turn;
@@ -699,6 +735,7 @@ function renderWithVfx(prev: GameState): void {
     const dropLeaving = (key: string) => document.querySelector(`[data-slot-id="${key}"] .fx-leaving`)?.remove();
     let nextDestroyAt = resultAt;
     let nextSummonAt = resultAt;
+    let lastLandAt = 0;
 
     // Detect  Phenomenon BEFORE board-destroy loop so we can hold the victim for the sword impale!
     let vengeanceVictimKey: string | null = null;
@@ -795,22 +832,26 @@ function renderWithVfx(prev: GameState): void {
           if (oldC) {
             pulseZone(graveSel, '#a855f7');
           }
-          if (nextSummonAt > 0) {
-            const card = document.querySelector<HTMLElement>(`${sel} .card-mini`);
-            if (card) card.style.opacity = '0';
-          }
-          atBeat(nextSummonAt, () => {
-            playSfx('place');
+          const card = document.querySelector<HTMLElement>(`${sel} .card-mini`);
+          if (card) card.style.opacity = '0';
+          const fromHand = !didCast && !struck && wasPlayed(pPrev, newC);
+          const grade = summonGrade(newC);
+          const startAt = fromHand ? 0 : nextSummonAt;
+          const landAt = startAt + summonLandMs(grade);
+          atBeat(landAt, () => playSfx('place'));
+          atBeat(startAt, () => {
             animateUnitSummon({
               fromRect,
               slotSelector: sel,
               accentColor: def.accentColor,
-              icon: factorIcon(def.factor, 32),
               name: def.name,
+              grade,
+              cardHtml: grade === 'ace' ? renderVisualCard(def) : undefined,
             });
           });
-          holdEffects(nextSummonAt + 800);
-          nextSummonAt += 260;
+          holdEffects(landAt + 500);
+          lastLandAt = Math.max(lastLandAt, landAt);
+          if (!fromHand) nextSummonAt += 260;
         } else if (oldC && !newC) {
           // If destroyed by  Phenomenon, the slow sword-impale cinematic handles its shatter!
           if (`${pid}:${s}` === vengeanceVictimKey) continue;
@@ -1251,7 +1292,7 @@ function renderWithVfx(prev: GameState): void {
       if (gained.length > 0) {
         // An Excard scene covers the table, so its bonuses show after it
         const sceneMs = excardSceneRemaining() / (paceMs(1000) / 1000);
-        atBeat(Math.max(sceneMs, nextSummonAt > resultAt ? nextSummonAt + 350 : resultAt), () => playStats(gained));
+        atBeat(Math.max(sceneMs, lastLandAt > 0 ? lastLandAt + 250 : resultAt), () => playStats(gained));
       }
     }
 
@@ -1283,7 +1324,15 @@ function renderWithVfx(prev: GameState): void {
       // A beam needs 110 to reach its target, so it leaves late enough to land with the results
       const beam = () =>
         window.setTimeout(
-          () => spawnAttackBeam(fromSel, toSel, '#f59e0b', weight, interceptedSlot !== undefined),
+          () =>
+            spawnAttackBeam(
+              fromSel,
+              toSel,
+              themeForLeader(prev.players[c.attackerOwner].leader.defId).glow,
+              weight,
+              interceptedSlot !== undefined,
+              impactSlot === 'leader'
+            ),
           paceMs(lungeContactMs(weight) - 110)
         );
       if (c.attackerSlot !== 'leader') {
@@ -1302,6 +1351,8 @@ function renderWithVfx(prev: GameState): void {
             art: def.art,
             weight,
             blocked: interceptedSlot !== undefined,
+            leader: impactSlot === 'leader',
+            kill: impactSlot !== 'leader' && defNext.board[impactSlot] === null,
           });
         } else {
           beam();
@@ -3259,6 +3310,7 @@ function render(): void {
 
   mountExcardAuras();
   mountFalsionFires();
+  hideAirborneCards();
 
   if (state.combat) {
     const c = state.combat;
