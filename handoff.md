@@ -103,3 +103,8 @@
 - เพลงไม่เปลี่ยนความเร็วตามความตึงเครียดแล้ว (เดิมเร่ง 6% ทำให้เสียงเพลงสูงเพี้ยน)
 - เอาเสียงบรรยากาศที่ทำจากโค้ด (เสียงหึ่งเมนู, เสียงประจำ Leader) ออก เพราะโน้ตตีกับเพลง Rising Build; เหลือเสียงหัวใจ Falsion แบบเบาลง
 - ถ้าเพลงหยุดแล้วเริ่มใหม่ทันที เพลงเก่าจะถูกตัดทันที ไม่เล่นซ้อนสองชุด
+
+### 2026-12-21 — ล็อกการ์ดเฉพาะ Leader
+- การ์ดที่ผูกกับความสามารถ Leader หรือแรงเกินเมื่ออยู่กับ Leader อื่น ใส่ `leaderKeyword` + ขึ้นต้นข้อความ `[เฉพาะ X]` เพิ่ม 20 ใบ: Illusia (tragedy-troupe, mirage-knight, tower, bolt), Krov (aida, savior-bearer, all-out, barracks), Vera (bone-rat, corpse-giant, calamity-fiend, demon-altar), Silas (apprentice, twin-blades, shadow-archer, executioner, backdoor, dark-alley, contract, nameless)
+- เวท/Domain ที่ล็อกเล่นไม่ได้กับ Leader อื่น · ยูนิตลงได้แต่ความสามารถไม่ทำงาน · ส่วนลด Cost ของอัศวินมายาเช็คชื่อ Leader ด้วย
+- เทสใหม่ `shared/leader-lock.test.ts` · Mermuda (สาขา `mermuda-test`) ใช้สคริปต์เดียวกันล็อก 8 ใบ

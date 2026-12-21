@@ -343,7 +343,7 @@ export function getEffectiveCost(state: GameState, owner: PlayerId, inst: CardIn
   const def = getCardDef(inst.defId);
   let cost = def.cost;
 
-  if (def.id === 'ill-mirage-knight') {
+  if (def.id === 'ill-mirage-knight' && leaderKeywordMet(p, def.id)) {
     cost = Math.max(2, cost - p.spellsCastThisTurn);
   }
   if (def.id === 'vera-maggot-king') {
