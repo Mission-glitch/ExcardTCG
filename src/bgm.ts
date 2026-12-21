@@ -17,15 +17,26 @@ const levelListeners: Array<() => void> = [];
 export interface BgmMood {
   /** Distant and muted, as if heard through a door (before the match and after it ends). */
   muffled: boolean;
-  /** 0..1, speeds the music up slightly. */
+  /** 0..1, kept for callers; the music no longer changes speed (it shifted the song's pitch). */
   tension: number;
 }
 let bgmMood: BgmMood = { muffled: false, tension: 0 };
 const moodCutoff = () => (bgmMood.muffled ? 2400 : 20000);
-const moodRate = () => 1 + bgmMood.tension * 0.06;
+const moodRate = () => 1;
 let buffer: AudioBuffer | null = null;
 let loadingPromise: Promise<AudioBuffer | null> | null = null;
 let source: AudioBufferSourceNode | null = null;
+/** The song that is fading out after a stop; cut at once if the music starts again, so two copies never play together. */
+let fadingSource: AudioBufferSourceNode | null = null;
+
+function cutSource(src: AudioBufferSourceNode): void {
+  try {
+    src.stop();
+    src.disconnect();
+  } catch {
+    // already stopped
+  }
+}
 let isPlaying = false;
 let shouldBePlaying = false;
 
@@ -85,6 +96,11 @@ function startSourceNow(): void {
 
   if (ac.state === 'suspended') {
     ac.resume().catch(() => {});
+  }
+
+  if (fadingSource) {
+    cutSource(fadingSource);
+    fadingSource = null;
   }
 
   const src = ac.createBufferSource();
@@ -153,13 +169,11 @@ export function stopBattleBgm(): void {
   gainNode.gain.cancelScheduledValues(now);
   gainNode.gain.setValueAtTime(gainNode.gain.value, now);
   gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.4);
+  fadingSource = srcToStop;
   window.setTimeout(() => {
-    try {
-      srcToStop.stop();
-      srcToStop.disconnect();
-    } catch {
-      // already stopped
-    }
+    if (fadingSource !== srcToStop) return;
+    cutSource(srcToStop);
+    fadingSource = null;
   }, 450);
 }
 
