@@ -9,7 +9,6 @@ import {
   drawEye,
   drawRune,
   drawTentacle,
-  drawThornTriangle,
   drawTwinkle,
   drawWisp,
   excardTheme,
@@ -114,19 +113,93 @@ function orbitDaggers(
   }
 }
 
+
+/**
+ * The thorned triangle halo of Mermuda, lying flat above the card and spinning like a ring seen
+ * from the front. Only the edges on the near (inFront) or far side of the turn are drawn.
+ */
+function spinningHalo(ctx: CanvasRenderingContext2D, t: number, w: number, theme: ExcardTheme, inFront: boolean): void {
+  const r = w * 0.4;
+  const tilt = 0.28; // how flat the ring looks
+  const cy = -16 + Math.sin(t * 1.2) * 2;
+  const pts = [0, 1, 2].map((i) => {
+    const a = t * 0.9 + (i / 3) * TAU;
+    return { x: w / 2 + Math.cos(a) * r, y: cy + Math.sin(a) * r * tilt, z: Math.sin(a) };
+  });
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let e = 0; e < 3; e++) {
+    const p = pts[e];
+    const q = pts[(e + 1) % 3];
+    const z = (p.z + q.z) / 2;
+    if (z > 0 !== inFront) continue;
+    const near = 0.6 + 0.4 * (z + 1) / 2;
+    for (const [color, size] of [[`${theme.main}66`, 10], [theme.main, 3.6], [theme.core, 1.4]] as Array<[string, number]>) {
+      ctx.globalAlpha = near;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size * near;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
+    }
+    // Thorns stick up out of the ring
+    ctx.fillStyle = theme.main;
+    for (let k = 1; k <= 3; k++) {
+      const f = k / 4;
+      const x = p.x + (q.x - p.x) * f;
+      const y = p.y + (q.y - p.y) * f;
+      const len = (k === 2 ? 12 : 8) * near;
+      ctx.beginPath();
+      ctx.moveTo(x - 2, y);
+      ctx.lineTo(x, y - len);
+      ctx.lineTo(x + 2, y);
+      ctx.fill();
+    }
+  }
+  // The corners glow as they swing past the front
+  for (const p of pts) {
+    if (p.z > 0 !== inFront) continue;
+    glow(ctx, theme.core, p.x, p.y, 10, 10, 0.5 + 0.5 * (p.z + 1) / 2);
+  }
+  ctx.restore();
+}
+
+/** Red lightning now and then around the card; each bolt fades instead of flashing. */
+function redLightning(ctx: CanvasRenderingContext2D, t: number, w: number, h: number, theme: ExcardTheme): void {
+  const step = 0.42;
+  const slot = Math.floor(t / step);
+  for (const lane of [0, 1]) {
+    const id = slot * 2 + lane;
+    if (rnd(id, 91) < 0.35) continue;
+    const side = rnd(id, 92) < 0.5 ? -1 : 1;
+    const x0 = side < 0 ? -PAD * 0.7 : w + PAD * 0.7;
+    const y0 = h * (0.1 + rnd(id, 93) * 0.5);
+    const x1 = side < 0 ? 2 + rnd(id, 94) * 10 : w - 2 - rnd(id, 94) * 10;
+    const y1 = y0 + h * (0.15 + rnd(id, 95) * 0.3);
+    const fade = Math.pow(1 - ((t / step) % 1), 1.2);
+    ctx.globalAlpha = fade;
+    glow(ctx, theme.main, (x0 + x1) / 2, (y0 + y1) / 2, 30, 30, 0.6 * fade);
+    drawBolt(ctx, x0, y0, x1, y1, id, 2.2, theme);
+  }
+  ctx.globalAlpha = 1;
+}
+
 const RIBBONS = ['#8f5bff', '#ff5ce1', '#5cc8ff'];
 const LIMB = '#1d060a';
 
 const BACK: Record<ExcardStyle, Painter> = {
   ritual(ctx, t, w, h, theme) {
     const beat = 0.5 + 0.5 * Math.sin(t * 2.2);
-    glow(ctx, theme.main, w / 2, h / 2, w * 0.72, h * 1, 0.55 + 0.15 * beat);
-    // A wide, faint triangle turns slowly behind the whole card
-    ctx.save();
-    ctx.translate(w / 2, h * 0.45);
-    drawThornTriangle(ctx, Math.min(w * 0.95, h * 0.62), Math.PI - t * 0.12, theme, { width: 1.6, thorns: 0, alpha: 0.5 });
-    ctx.restore();
-    risingMotes(ctx, t, w, h, theme.main, 14, 81);
+    glow(ctx, theme.main, w / 2, h / 2, w * 0.7, h * 0.98, 0.5 + 0.15 * beat);
+    // Black smoke with a red rim, thinner than Silas's
+    for (let i = 0; i < 4; i++) {
+      const dir = i % 2 ? -1 : 1;
+      const out = 6 + (i % 2) * 8 + Math.sin(t * 1.2 + i) * 4;
+      drawWisp(ctx, w / 2, h / 2, w / 2 + out, h / 2 + out, dir * t * (0.45 + rnd(i, 86) * 0.4) + i * 1.6, 1.3 + rnd(i, 87), 11, { ...theme, main: '#b3121f' });
+    }
+    redLightning(ctx, t, w, h, theme);
+    spinningHalo(ctx, t, w, theme, false);
   },
   illusion(ctx, t, w, h, theme) {
     glow(ctx, theme.main, w / 2, h / 2, w * 0.72, h * 0.95, 0.6 + 0.12 * Math.sin(t * 1.6));
@@ -283,24 +356,8 @@ const BACK: Record<ExcardStyle, Painter> = {
 
 const FRONT: Record<ExcardStyle, Painter> = {
   ritual(ctx, t, w, h, theme) {
-    // The red thorned halo floats just above the card, clear of her face
-    const beat = 0.5 + 0.5 * Math.sin(t * 2.2);
-    const r = Math.min(28, w * 0.2);
-    ctx.save();
-    ctx.translate(w / 2, -r * 0.5 - 4 + Math.sin(t * 1.1) * 1.5);
-    glow(ctx, theme.main, 0, 0, r * 1.8, r * 1.5, 0.45 + 0.25 * beat);
-    drawThornTriangle(ctx, r, Math.sin(t * 0.5) * 0.06, theme, { width: 2.4, thorns: 3, alpha: 0.85 + 0.15 * beat });
-    ctx.restore();
-    // Three small triangles circle her, one for each sage; half the orbit passes in front
-    for (let i = 0; i < 3; i++) {
-      const a = t * 0.8 + (i / 3) * TAU;
-      ctx.save();
-      ctx.translate(w / 2 + Math.cos(a) * (w / 2 + 20), h * 0.58 + Math.sin(a) * h * 0.42);
-      ctx.globalAlpha = Math.sin(a) > 0 ? 1 : 0.35;
-      drawThornTriangle(ctx, 7 + Math.sin(a) * 2, t * 1.5 + i, theme, { width: 2, thorns: 0 });
-      ctx.restore();
-    }
-    risingMotes(ctx, t, w, h, theme.core, 5, 83);
+    spinningHalo(ctx, t, w, theme, true);
+    risingMotes(ctx, t, w, h, theme.main, 7, 83);
   },
   illusion: (ctx, t, w, h, theme) => orbitShards(ctx, t, w, h, theme, true),
   dawn(ctx, t, w, h, theme) {
