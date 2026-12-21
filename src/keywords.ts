@@ -61,6 +61,13 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
     description:
       'ความสามารถนี้ทำงานเฉพาะเมื่อ Leader ของเราคือ Illusia (Leader อื่นลงยูนิตได้แต่ไม่มีความสามารถ ส่วนเวทใช้ไม่ได้)',
   },
+  leaderOnly: {
+    id: 'leaderOnly',
+    label: 'เฉพาะ Leader',
+    accent: '#fcd34d',
+    description:
+      'ความสามารถนี้ทำงานเฉพาะเมื่อ Leader ของเรามีชื่อตามที่เขียนไว้ (Leader อื่นลงยูนิตได้แต่ไม่มีความสามารถ ส่วนเวทและ Domain ใช้ไม่ได้)',
+  },
   corrode: {
     id: 'corrode',
     label: 'กัดกร่อน(n)',
@@ -155,6 +162,9 @@ export const KEYWORD_GLOSSARY: Record<string, KeywordInfo> = {
   },
 };
 
+/** Not a glossary word: the bracketed name of an ability, like [พิธีสามเหลี่ยม]. */
+const ABILITY_NAME = 'abilityName';
+
 interface KeywordRule {
   pattern: RegExp;
   id: string;
@@ -164,6 +174,7 @@ interface KeywordRule {
 const KEYWORD_RULES: KeywordRule[] = [
   { pattern: /\[เฉพาะ Alice\]/g, id: 'aliceOnly' },
   { pattern: /\[เฉพาะ Illusia\]/g, id: 'illusiaOnly' },
+  { pattern: /\[เฉพาะ [A-Za-z][A-Za-z ]{0,20}\]/g, id: 'leaderOnly' },
   { pattern: /\[Quick\]/gi, id: 'quick' },
   { pattern: /\[Domain\]/gi, id: 'domain' },
   { pattern: /Invoke\(\d+\)/gi, id: 'invoke' },
@@ -191,6 +202,8 @@ const KEYWORD_RULES: KeywordRule[] = [
   { pattern: /\bPhenomenon\b/gi, id: 'trigger' },
   { pattern: /ทริกเกอร์/g, id: 'trigger' },
   { pattern: /โทเคน/g, id: 'token' },
+  // Any other [name] is the name of an ability: coloured so it reads as a heading, no tooltip
+  { pattern: /\[[^\]\n]{1,28}\]/g, id: ABILITY_NAME },
 ];
 
 const COMBINED_REGEX = new RegExp(
@@ -232,6 +245,11 @@ export function formatCardTextWithKeywords(text: string): string {
 
     if (start > lastIdx) {
       out += escapeHtmlBasic(text.slice(lastIdx, start));
+    }
+    if (kwId === ABILITY_NAME) {
+      out += `<b class="ability-name">${escapeHtmlBasic(token)}</b>`;
+      lastIdx = start + token.length;
+      continue;
     }
     const info = KEYWORD_GLOSSARY[kwId];
     out += `<span class="kw-chip" data-kw-id="${kwId}" style="--kw-accent:${info.accent};" tabindex="0">${escapeHtmlBasic(token)}</span>`;
