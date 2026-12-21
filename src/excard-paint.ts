@@ -17,6 +17,7 @@ const THEMES: Record<string, ExcardTheme> = {
   'leader-vera': { style: 'abyss', deep: '#170206', main: '#ff2a3c', core: '#ffc2b8' },
   'leader-silas': { style: 'trick', deep: '#120d04', main: '#f5b301', core: '#fff0b0' },
   'leader-alice': { style: 'dream', deep: '#141c4a', main: '#6fa8ff', core: '#fff0b8' },
+  'leader-mermuda': { style: 'abyss', deep: '#0d0620', main: '#7c5cff', core: '#e4dcff' },
 };
 
 export const excardTheme = (leaderId: string): ExcardTheme => THEMES[leaderId] ?? DEFAULT_THEME;

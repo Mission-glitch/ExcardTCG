@@ -109,7 +109,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   'leader-mermuda': {
     id: 'leader-mermuda',
     name: 'Mermuda, สามนักปราชญ์แห่งหายนะ',
-    unreleased: true,
     factor: 'Lore',
     factors: ['Lore', 'Entropy'],
     kind: 'leader',
@@ -1428,7 +1427,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   // ===== MERMUDA (LORE / ENTROPY) — TEST ONLY, NOT IN THE LEADER LIST YET =====
   'mer-acolyte': {
     id: 'mer-acolyte',
-    unreleased: true,
     name: 'สาวกสามเหลี่ยม',
     factor: 'Entropy',
     kind: 'unit',
@@ -1442,7 +1440,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-candle': {
     id: 'mer-candle',
-    unreleased: true,
     name: 'ผู้ถือเทียนดับ',
     factor: 'Lore',
     kind: 'unit',
@@ -1456,7 +1453,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-zealot': {
     id: 'mer-zealot',
-    unreleased: true,
     name: 'ผู้คลั่งศรัทธา',
     factor: 'Entropy',
     kind: 'unit',
@@ -1470,7 +1466,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-scribe': {
     id: 'mer-scribe',
-    unreleased: true,
     name: 'ผู้จดคำทำนาย',
     factor: 'Lore',
     kind: 'unit',
@@ -1484,7 +1479,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-hooded': {
     id: 'mer-hooded',
-    unreleased: true,
     name: 'นักบวชใต้ฮู้ด',
     factor: 'Lore',
     kind: 'unit',
@@ -1499,7 +1493,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-sentinel': {
     id: 'mer-sentinel',
-    unreleased: true,
     name: 'ผู้เฝ้าประตูลัทธิ',
     factor: 'Entropy',
     kind: 'unit',
@@ -1514,7 +1507,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-warden': {
     id: 'mer-warden',
-    unreleased: true,
     name: 'ผู้เฝ้าแท่นบูชา',
     factor: 'Entropy',
     kind: 'unit',
@@ -1528,7 +1520,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-herald': {
     id: 'mer-herald',
-    unreleased: true,
     name: 'ทูตแห่งหายนะ',
     factor: 'Lore',
     kind: 'unit',
@@ -1540,9 +1531,21 @@ export const CARD_DEFS: Record<string, CardDef> = {
     text: 'Costลดลง 1 ต่อเวท Cost 3 แต่ละใบที่เราเล่นในเทิร์นนี้ (ต่ำสุด 1)',
     accentColor: '#7c5cff',
   },
+  'mer-oracle': {
+    id: 'mer-oracle',
+    name: 'ผู้พยากรณ์ตาบอด',
+    factor: 'Lore',
+    kind: 'unit',
+    cost: 1,
+    soul: 3,
+    power: 2,
+    hp: 4,
+    bp: 1,
+    text: 'สาวกที่มองไม่เห็นแต่ได้ยินเสียงของเทพ (ไม่มีความสามารถ)',
+    accentColor: '#7c5cff',
+  },
   'mer-omen': {
     id: 'mer-omen',
-    unreleased: true,
     name: 'ลางร้าย',
     factor: 'Lore',
     kind: 'spell',
@@ -1553,7 +1556,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-verdict': {
     id: 'mer-verdict',
-    unreleased: true,
     name: 'คำพิพากษาแห่งสามเหลี่ยม',
     factor: 'Lore',
     kind: 'spell',
@@ -1564,7 +1566,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-collapse': {
     id: 'mer-collapse',
-    unreleased: true,
     name: 'ทลายแนวหน้า',
     factor: 'Entropy',
     kind: 'spell',
@@ -1575,7 +1576,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-abyss': {
     id: 'mer-abyss',
-    unreleased: true,
     name: 'ประตูสู่ห้วงล่มสลาย',
     factor: 'Entropy',
     kind: 'spell',
@@ -1586,7 +1586,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-leak': {
     id: 'mer-leak',
-    unreleased: true,
     name: 'รอยรั่วแห่งวิญญาณ',
     factor: 'Entropy',
     kind: 'spell',
@@ -1597,7 +1596,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-drops': {
     id: 'mer-drops',
-    unreleased: true,
     name: 'พิษสามหยด',
     factor: 'Entropy',
     kind: 'spell',
@@ -1608,7 +1606,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
   'mer-chant': {
     id: 'mer-chant',
-    unreleased: true,
     name: 'บทสวดซ้ำของสาวก',
     factor: 'Lore',
     kind: 'spell',
@@ -1773,13 +1770,14 @@ export const SILAS_DECK: DeckRecipe = {
   ],
 };
 
-// Mermuda starter deck for balance tests (24 units + 21 spells + 15 Phenomenons = 60). Not offered to players yet.
+// Mermuda starter deck for balance tests (25 units + 20 spells + 15 Phenomenons = 60). Not offered to players yet.
 export const MERMUDA_DECK: DeckRecipe = {
   leaderId: 'leader-mermuda',
   name: 'Mermuda (Lore / Entropy)',
   entries: [
-    // Units (24)
+    // Units (25)
     { defId: 'mer-acolyte', count: 3 },
+    { defId: 'mer-oracle', count: 1 },
     { defId: 'mer-candle', count: 3 },
     { defId: 'mer-zealot', count: 3 },
     { defId: 'mer-scribe', count: 3 },
@@ -1787,8 +1785,8 @@ export const MERMUDA_DECK: DeckRecipe = {
     { defId: 'mer-sentinel', count: 3 },
     { defId: 'mer-warden', count: 3 },
     { defId: 'mer-herald', count: 3 },
-    // Spells (21): 18 of them Cost 3
-    { defId: 'mer-omen', count: 3 },
+    // Spells (20): 18 of them Cost 3
+    { defId: 'mer-omen', count: 2 },
     { defId: 'mer-verdict', count: 3 },
     { defId: 'mer-collapse', count: 3 },
     { defId: 'mer-abyss', count: 3 },

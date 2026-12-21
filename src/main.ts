@@ -3139,6 +3139,10 @@ function render(): void {
           ? bottomP.leader.excarded
             ? `${uiIcon('moon', 14)} [ฝันที่เป็นจริง] ใช้ ${bottomP.soulPool} Soul`
             : `${uiIcon('moon', 14)} [ฝันค้างคืน] ทำงานตอนจบเทิร์น`
+          : bottomP.leader.defId === 'leader-mermuda'
+            ? bottomP.leader.excarded
+              ? `${uiIcon('spark', 14)} [สามเป็นหนึ่ง] เวท Cost 3 → ร่างแยก +3/+3`
+              : `${uiIcon('spark', 14)} [เรียกคัมภีร์] SB(1) · พิธี ${bottomP.mermudaUsed?.length ?? 0}/3`
           : bottomP.leader.defId === 'leader-silas'
             ? bottomP.leader.excarded
               ? `${uiIcon('spark', 14)} [แปรผัน] ${Math.min(2, bottomP.backHitsThisTurn ?? 0)}/2`
