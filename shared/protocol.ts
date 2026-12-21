@@ -40,6 +40,7 @@ export const STARTER_DECKS: Record<DeckKey, { recipe: DeckRecipe; short: string;
     recipe: MERMUDA_DECK,
     short: 'Mermuda',
     factors: 'Lore / Entropy',
+    art: '/assets/cards/leader-mermuda.webp',
   },
 };
 

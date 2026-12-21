@@ -34,7 +34,7 @@ const LEADER_THEMES: Record<string, AmbientTheme> = {
   'leader-vera': { style: 'graveyard', deep: '#6b0f22', glow: '#ff5468' },
   'leader-silas': { style: 'illusion', deep: '#3d2a08', glow: '#ffca45' },
   'leader-alice': { style: 'illusion', deep: '#1d3a78', glow: '#a9cdff' },
-  'leader-mermuda': { style: 'illusion', deep: '#24124f', glow: '#9d7bff' },
+  'leader-mermuda': { style: 'graveyard', deep: '#4a0710', glow: '#ff3646' },
 };
 
 const LOSING_DAMAGE = 10;

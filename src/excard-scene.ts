@@ -9,6 +9,7 @@ import {
   drawPlayingCard,
   drawRune,
   drawTentacle,
+  drawThornTriangle,
   drawWisp,
   easeOut,
   excardTheme,
@@ -729,7 +730,123 @@ const trick: StyleDef = {
   },
 };
 
-const STYLES: Record<ExcardStyle, StyleDef> = { illusion, dawn, abyss, dream, trick };
+
+// ===== RITUAL: the three sages take the corners of the triangle, then fall into one =====
+
+/** Edges of the ritual triangle finish being drawn at these moments. */
+const EDGES = [0.6, 0.85, 1.1];
+
+/** Where sage i stands at time t: out on the corners, then spiralling into the middle. */
+function sageSpot(f: Frame, i: number): { x: number; y: number; size: number; alpha: number } {
+  const { t, cx, cy, h } = f;
+  const out = easeOut(span(t, 0.3, 0.62));
+  const fall = Math.pow(span(t, 1.12, FLIP), 1.6);
+  const turn = fall * 2.4 + 0.15 * Math.sin(t * 2);
+  const a = -Math.PI / 2 + (i / 3) * TAU + turn;
+  const r = h * 0.3 * out * (1 - fall);
+  return {
+    x: cx + Math.cos(a) * r,
+    y: cy + Math.sin(a) * r * 0.92,
+    size: mix(1, 0.4, out) * (1 - fall * 0.85),
+    alpha: span(t, 0.05, 0.3) * (1 - span(t, FLIP - 0.08, FLIP)),
+  };
+}
+
+const ritual: StyleDef = {
+  hits: [
+    ...EDGES.map((at, i) => ({ at, sfx: 'heavy' as const, shake: 4 + i * 3 })),
+    { at: FLIP, sfx: 'crack', shake: 26 },
+  ],
+  reveal: (t) => ({ opacity: span(t, FLIP, FLIP + 0.18), open: 1 }),
+  back(f) {
+    const { ctx, t, w, h, cx, cy, theme } = f;
+    const after = easeOut(span(t, FLIP, FLIP + 0.8));
+    const charge = span(t, 0.2, FLIP);
+    glow(ctx, theme.main, cx, cy, w * 0.6, h * 0.85, 0.25 + 0.4 * charge * charge + 0.25 * after);
+    // Seal on the ground: the triangle is drawn edge by edge between the sages
+    if (t < FLIP + 0.2) {
+      const drawn = span(t, 0.35, EDGES[2]);
+      const shrink = Math.pow(span(t, 1.12, FLIP), 1.6);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, 0.92);
+      ctx.globalAlpha = 1 - span(t, FLIP, FLIP + 0.2);
+      const r = h * 0.3 * (1 - shrink * 0.9);
+      drawThornTriangle(ctx, r, shrink * 2.4 + 0.15 * Math.sin(t * 2), theme, { drawn, width: 4, thorns: 0 });
+      // A second, upside-down triangle fades in as the seal fills with power
+      drawThornTriangle(ctx, r * 0.62, Math.PI - t * 0.8, theme, { width: 2, thorns: 0, alpha: 0.6 * charge });
+      ctx.restore();
+    }
+    // After the flip: the thorned halo of the god hangs behind her
+    if (t >= FLIP) {
+      const k = t - FLIP;
+      ctx.save();
+      ctx.translate(cx, cy - h * 0.12);
+      ctx.globalCompositeOperation = 'lighter';
+      // Red rays out of the halo
+      ctx.globalAlpha = 0.35 * after;
+      ctx.fillStyle = theme.main;
+      const reach = Math.hypot(w, h);
+      for (let i = 0; i < 9; i++) {
+        const a = -Math.PI / 2 + (i / 9) * TAU + k * 0.08;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a - 0.04) * reach, Math.sin(a - 0.04) * reach);
+        ctx.lineTo(Math.cos(a + 0.04) * reach, Math.sin(a + 0.04) * reach);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      const grow = mix(0.2, 1, easeOut(span(k, 0, 0.45)));
+      drawThornTriangle(ctx, h * 0.42 * grow, Math.sin(k * 0.7) * 0.05, theme, { width: 6, thorns: 6 });
+      drawThornTriangle(ctx, h * 0.5 * grow, Math.PI + k * 0.12, theme, { width: 2, thorns: 0, alpha: 0.45 });
+      ctx.restore();
+    }
+  },
+  front(f) {
+    const { ctx, t, w, h, cx, cy, card, theme, seeds } = f;
+    if (t < FLIP) {
+      // The three sages: three copies of the old card, each on a corner
+      for (let i = 0; i < 3; i++) {
+        const spot = sageSpot(f, i);
+        if (spot.alpha <= 0) continue;
+        ctx.save();
+        ctx.globalAlpha = spot.alpha;
+        ctx.translate(spot.x, spot.y);
+        ctx.scale(spot.size, spot.size);
+        ctx.translate(-cx, -cy);
+        drawOldArt(f);
+        // Each copy burns redder as its edge of the seal closes
+        ctx.fillStyle = `rgba(150, 8, 20, ${0.45 * span(t, EDGES[i] - 0.2, EDGES[i])})`;
+        ctx.fillRect(card.x, card.y, card.w, card.h);
+        ctx.strokeStyle = theme.main;
+        ctx.lineWidth = 4 / Math.max(0.3, spot.size);
+        ctx.strokeRect(card.x, card.y, card.w, card.h);
+        ctx.restore();
+        // A burst of light on the sage when the edge reaches them
+        const pop = span(t, EDGES[i], EDGES[i] + 0.35);
+        if (pop > 0 && pop < 1) glow(ctx, theme.core, spot.x, spot.y, h * 0.16, h * 0.16, 0.8 * (1 - pop));
+      }
+      if (t > 1.1) glow(ctx, theme.core, cx, cy, h * 0.2, h * 0.2, span(t, 1.1, FLIP));
+    } else {
+      // Splinters of the seal fly out as small red triangles
+      const k = t - FLIP;
+      const out = easeOut(Math.min(1, k / 0.9));
+      seeds.slice(0, 26).forEach(([a, b, c, d], i) => {
+        const angle = (a - 0.5) * 1.8 + (i % 2) * Math.PI;
+        const dist = out * (0.5 + 0.55 * b) * w * 0.56;
+        ctx.save();
+        ctx.globalAlpha = (1 - span(k, 1.2, 2)) * span(k, 0, 0.1);
+        ctx.translate(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist * 0.75 + k * 12);
+        drawThornTriangle(ctx, h * (0.012 + c * 0.02), d * TAU + k * (c - 0.5) * 4, theme, { width: 2, thorns: 0 });
+        ctx.restore();
+      });
+    }
+    drawRising(f, theme.main, 0.22, 8);
+  },
+};
+
+const STYLES: Record<ExcardStyle, StyleDef> = { illusion, dawn, abyss, dream, trick, ritual };
 
 let active: { finish: (landed: boolean) => void; endsAt: number } | null = null;
 

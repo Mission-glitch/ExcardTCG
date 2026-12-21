@@ -1,5 +1,5 @@
 // Shared canvas helpers for the Excard transformation scene and the Excard aura.
-export type ExcardStyle = 'illusion' | 'dawn' | 'abyss' | 'dream' | 'trick';
+export type ExcardStyle = 'illusion' | 'dawn' | 'abyss' | 'dream' | 'trick' | 'ritual';
 
 export interface ExcardTheme {
   style: ExcardStyle;
@@ -17,7 +17,7 @@ const THEMES: Record<string, ExcardTheme> = {
   'leader-vera': { style: 'abyss', deep: '#170206', main: '#ff2a3c', core: '#ffc2b8' },
   'leader-silas': { style: 'trick', deep: '#120d04', main: '#f5b301', core: '#fff0b0' },
   'leader-alice': { style: 'dream', deep: '#141c4a', main: '#6fa8ff', core: '#fff0b8' },
-  'leader-mermuda': { style: 'abyss', deep: '#0d0620', main: '#7c5cff', core: '#e4dcff' },
+  'leader-mermuda': { style: 'ritual', deep: '#0c0204', main: '#ff2436', core: '#ffd6d2' },
 };
 
 export const excardTheme = (leaderId: string): ExcardTheme => THEMES[leaderId] ?? DEFAULT_THEME;
@@ -474,4 +474,65 @@ export function drawDie(ctx: CanvasRenderingContext2D, r: number, apart: number,
     ctx.fill();
     ctx.restore();
   });
+}
+
+/**
+ * Triangle of red light with thorns along its edges, pointing up (rot 0).
+ * `drawn` 0..1 traces the three edges one after another.
+ */
+export function drawThornTriangle(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  rot: number,
+  theme: ExcardTheme,
+  opts: { drawn?: number; width?: number; thorns?: number; alpha?: number } = {}
+): void {
+  const drawn = opts.drawn ?? 1;
+  const width = opts.width ?? 3;
+  const thorns = opts.thorns ?? 5;
+  const corners = [0, 1, 2].map((i) => {
+    const a = rot - Math.PI / 2 + (i / 3) * TAU;
+    return [Math.cos(a) * r, Math.sin(a) * r] as [number, number];
+  });
+  ctx.save();
+  ctx.globalAlpha *= opts.alpha ?? 1;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let e = 0; e < 3; e++) {
+    const part = Math.max(0, Math.min(1, drawn * 3 - e));
+    if (part <= 0) break;
+    const [x0, y0] = corners[e];
+    const [x1, y1] = corners[(e + 1) % 3];
+    const ex = x0 + (x1 - x0) * part;
+    const ey = y0 + (y1 - y0) * part;
+    // Wide dark-red glow under a thin bright core
+    for (const [color, size] of [[`${theme.main}55`, width * 3.2], [theme.main, width], [theme.core, width * 0.35]] as Array<[string, number]>) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+    // Thorns point outwards from the edge
+    const nx = (y1 - y0) / Math.hypot(x1 - x0, y1 - y0);
+    const ny = -(x1 - x0) / Math.hypot(x1 - x0, y1 - y0);
+    const out = Math.sign(nx * (x0 + x1) + ny * (y0 + y1)) || 1;
+    ctx.fillStyle = theme.main;
+    for (let k = 1; k <= thorns; k++) {
+      const f = k / (thorns + 1);
+      if (f > part) break;
+      const px = x0 + (x1 - x0) * f;
+      const py = y0 + (y1 - y0) * f;
+      const len = r * (k % 2 ? 0.13 : 0.08);
+      const bx = ((x1 - x0) / Math.hypot(x1 - x0, y1 - y0)) * width * 1.4;
+      const by = ((y1 - y0) / Math.hypot(x1 - x0, y1 - y0)) * width * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(px - bx, py - by);
+      ctx.lineTo(px + nx * out * len, py + ny * out * len);
+      ctx.lineTo(px + bx, py + by);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
 }

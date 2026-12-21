@@ -9,6 +9,7 @@ import {
   drawEye,
   drawRune,
   drawTentacle,
+  drawThornTriangle,
   drawTwinkle,
   drawWisp,
   excardTheme,
@@ -117,6 +118,16 @@ const RIBBONS = ['#8f5bff', '#ff5ce1', '#5cc8ff'];
 const LIMB = '#1d060a';
 
 const BACK: Record<ExcardStyle, Painter> = {
+  ritual(ctx, t, w, h, theme) {
+    const beat = 0.5 + 0.5 * Math.sin(t * 2.2);
+    glow(ctx, theme.main, w / 2, h / 2, w * 0.72, h * 1, 0.55 + 0.15 * beat);
+    // A wide, faint triangle turns slowly behind the whole card
+    ctx.save();
+    ctx.translate(w / 2, h * 0.45);
+    drawThornTriangle(ctx, Math.min(w * 0.95, h * 0.62), Math.PI - t * 0.12, theme, { width: 1.6, thorns: 0, alpha: 0.5 });
+    ctx.restore();
+    risingMotes(ctx, t, w, h, theme.main, 14, 81);
+  },
   illusion(ctx, t, w, h, theme) {
     glow(ctx, theme.main, w / 2, h / 2, w * 0.72, h * 0.95, 0.6 + 0.12 * Math.sin(t * 1.6));
     // Aurora ribbons wind around the card
@@ -271,6 +282,26 @@ const BACK: Record<ExcardStyle, Painter> = {
 };
 
 const FRONT: Record<ExcardStyle, Painter> = {
+  ritual(ctx, t, w, h, theme) {
+    // The red thorned halo floats just above the card, clear of her face
+    const beat = 0.5 + 0.5 * Math.sin(t * 2.2);
+    const r = Math.min(28, w * 0.2);
+    ctx.save();
+    ctx.translate(w / 2, -r * 0.5 - 4 + Math.sin(t * 1.1) * 1.5);
+    glow(ctx, theme.main, 0, 0, r * 1.8, r * 1.5, 0.45 + 0.25 * beat);
+    drawThornTriangle(ctx, r, Math.sin(t * 0.5) * 0.06, theme, { width: 2.4, thorns: 3, alpha: 0.85 + 0.15 * beat });
+    ctx.restore();
+    // Three small triangles circle her, one for each sage; half the orbit passes in front
+    for (let i = 0; i < 3; i++) {
+      const a = t * 0.8 + (i / 3) * TAU;
+      ctx.save();
+      ctx.translate(w / 2 + Math.cos(a) * (w / 2 + 20), h * 0.58 + Math.sin(a) * h * 0.42);
+      ctx.globalAlpha = Math.sin(a) > 0 ? 1 : 0.35;
+      drawThornTriangle(ctx, 7 + Math.sin(a) * 2, t * 1.5 + i, theme, { width: 2, thorns: 0 });
+      ctx.restore();
+    }
+    risingMotes(ctx, t, w, h, theme.core, 5, 83);
+  },
   illusion: (ctx, t, w, h, theme) => orbitShards(ctx, t, w, h, theme, true),
   dawn(ctx, t, w, h, theme) {
     // A band of light sweeps over the card now and then
