@@ -111,3 +111,9 @@
 
 ## 2026-12-21: ชื่อความสามารถในข้อความการ์ดมีสี
 - `src/keywords.ts`: `[เฉพาะ X]` ของทุก Leader เป็นชิปมีคำอธิบาย (เดิมมีแค่ Alice/Illusia); ชื่อความสามารถในวงเล็บ `[...]` อื่นๆ เป็นตัวหนาสีทอง (`.ability-name` ใน styles.css)
+
+## 2026-12-21: Leader ใหม่ Mermuda ขึ้นเกมหลัก
+- Leader ตัวที่ 6 `leader-mermuda` (Lore/Entropy) เด็ค `MERMUDA_DECK` 60 ใบ, การ์ด `mer-*`, โทเคน `token-mer-*` ใน `shared/cards.ts`; กติกาใน `shared/engine.ts` (`onMermudaSpell`, `isCost3Spell`), เทส `shared/mermuda.test.ts`
+- เล่นเวท Cost 3 → ได้โทเคน ①→②→③ (+1 Soul, เทิร์นละ 3 ครั้ง) · ใช้โทเคนครบ 3 แบบ → Excard · ร่าง Ex: เวท Cost 3 ให้ร่างแยก +3/+3
+- ภาพ `public/assets/cards/leader-mermuda(.webp|-ex.webp)` · ฉากแปลงร่างสไตล์ `ritual` (excard-scene.ts) · ออร่าวงสามเหลี่ยมหมุน 3 มิติ + สายฟ้าแดง (excard-aura.ts)
+- บอทเล่นได้ · winrate จำลองราว 50%
