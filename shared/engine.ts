@@ -259,7 +259,7 @@ export function backAttackBonus(p: PlayerState, slot: SlotKey | 'leader'): numbe
 }
 
 /** กัดกร่อน(n): the top cards of the victim's deck go to Exile. Emptying a deck this way does not end the game by itself. */
-function corrode(state: GameState, victim: PlayerId, count: number, source: string): void {
+function corrode(state: GameState, victim: PlayerId, count: number, source: string): CardInstance[] {
   const v = state.players[victim];
   const cards = v.deck.splice(0, count);
   v.exile.push(...cards);
@@ -269,6 +269,7 @@ function corrode(state: GameState, victim: PlayerId, count: number, source: stri
       `[${source}] กัดกร่อน(${count}) → Exile หัวกองของ ${v.name}: ${cards.map((c) => getCardDef(c.defId).name).join(', ')}`
     );
   }
+  return cards;
 }
 
 /** ปนเปื้อน(1): shuffles one poison card into the victim's deck. */
@@ -301,6 +302,7 @@ function onLeaderHit(state: GameState, bp: number): void {
   const me = state.players[c.attackerOwner];
   const victim = c.targetOwner;
   const attackerId = c.attackerSlot === 'leader' ? undefined : me.board[c.attackerSlot]?.defId;
+  if (attackerId === 'mer-zealot') corrode(state, victim, 1, 'ผู้คลั่งศรัทธา');
   if (attackerId === 'silas-debt-collector') {
     state.players[victim].soulDrained = true;
     addLog(state, `[นักทวงหนี้] รีดพลัง → ${state.players[victim].name} ได้ Soul ครั้งแรกในเทิร์นหน้าน้อยลง 1`);
@@ -338,6 +340,48 @@ export function isSpellCard(defId: string): boolean {
   return k === 'spell' || k === 'quick';
 }
 
+// ===== MERMUDA (LORE / ENTROPY) =====
+
+/** The three token spells, in the order the Leader hands them out. */
+export const MERMUDA_TOKENS = ['token-mer-see', 'token-mer-devour', 'token-mer-step'];
+
+/** "เวท Cost 3": a real (not token) spell whose printed Cost is exactly 3. */
+export function isCost3Spell(defId: string): boolean {
+  const d = getCardDef(defId);
+  return isSpellCard(defId) && !d.isTokenSpell && d.cost === 3;
+}
+
+/** Leader Mermuda's reaction to a spell that has just been cast. */
+function onMermudaSpell(state: GameState, player: PlayerId, defId: string): void {
+  const p = state.players[player];
+  if (p.leader.defId !== 'leader-mermuda') return;
+  if (MERMUDA_TOKENS.includes(defId)) {
+    const used = p.mermudaUsed ?? [];
+    if (!used.includes(defId)) p.mermudaUsed = [...used, defId];
+    return;
+  }
+  if (!isCost3Spell(defId)) return;
+  const given = p.mermudaGiven ?? 0;
+  if (given < MERMUDA_TOKENS.length) {
+    const tokenId = MERMUDA_TOKENS[given];
+    p.hand.push(makeInstance(state, tokenId, player));
+    p.mermudaGiven = given + 1;
+    const soul = gainSoul(state, player, 1);
+    addLog(state, `[พิธีสามเหลี่ยม] ได้รับ "${getCardDef(tokenId).name}" ขึ้นมือ และ Soul +${soul}`);
+  }
+  if (p.leader.excarded) {
+    let buffed = 0;
+    for (const s of ALL_SLOTS) {
+      const u = p.board[s];
+      if (u?.defId !== 'token-mer-clone') continue;
+      u.untilNextTurnPowerMod = (u.untilNextTurnPowerMod ?? 0) + 3;
+      u.untilNextTurnHpMod = (u.untilNextTurnHpMod ?? 0) + 3;
+      buffed++;
+    }
+    if (buffed > 0) addLog(state, `[สามเป็นหนึ่ง] ร่างแยก Mermuda ${buffed} ตัว พลังและเลือด +3 จนถึงเทิร์นถัดไปของเรา`);
+  }
+}
+
 export function getEffectiveCost(state: GameState, owner: PlayerId, inst: CardInstance): number {
   const p = state.players[owner];
   const def = getCardDef(inst.defId);
@@ -345,6 +389,9 @@ export function getEffectiveCost(state: GameState, owner: PlayerId, inst: CardIn
 
   if (def.id === 'ill-mirage-knight') {
     cost = Math.max(2, cost - p.spellsCastThisTurn);
+  }
+  if (def.id === 'mer-herald') {
+    cost = Math.max(1, cost - (p.cost3SpellsThisTurn ?? 0));
   }
   if (def.id === 'vera-maggot-king') {
     const graveUnits = p.graveyard.filter((c) => getCardDef(c.defId).kind === 'unit').length;
@@ -533,6 +580,11 @@ export function canUseLeaderSkill(state: GameState, player: PlayerId): boolean {
   if (p.leader.defId === 'leader-krov') {
     // [เรียกพล] Showdown only & needs empty slot
     return state.activePlayer === player && state.phase === 'Showdown' && getEmptySlots(p).length > 0;
+  }
+  if (p.leader.defId === 'leader-mermuda') {
+    // [เรียกคัมภีร์] Showdown only, needs a Cost 3 spell left in the deck
+    if (state.activePlayer !== player || state.phase !== 'Showdown') return false;
+    return p.deck.some((c) => isCost3Spell(c.defId));
   }
   if (p.leader.defId === 'leader-vera') {
     // [ปลุกซาก] SB(1) (1/turn): summon unit cost <= 3 from graveyard to empty slot
@@ -796,6 +848,9 @@ export function canActivateExcard(state: GameState, player: PlayerId): boolean {
   if (p.leader.defId === 'leader-alice') {
     return state.activePlayer === player && state.strongDeathLastTurn === true;
   }
+  if (p.leader.defId === 'leader-mermuda') {
+    return state.activePlayer === player && (p.mermudaUsed?.length ?? 0) >= MERMUDA_TOKENS.length;
+  }
   return false;
 }
 
@@ -811,6 +866,10 @@ export function activateExcard(state: GameState, player: PlayerId): void {
   addLog(state, `✨ EXCARD! ${p.name} พลิกร่างเป็น "${leaderDef.exName}"!`);
 
   // On-Excard effects
+  if (p.leader.defId === 'leader-mermuda') {
+    for (const id of MERMUDA_TOKENS) p.hand.push(makeInstance(state, id, player));
+    addLog(state, `[การล่มสลาย] ได้รับเวทโทเคนทั้ง 3 ใบขึ้นมืออีกครั้ง`);
+  }
   if (p.leader.defId === 'leader-illusia') {
     // [เผยโฉม] นำการ์ดที่ถูก Exile ในเทิร์นนี้กลับเข้ากองแล้วสับ จากนั้นจั่ว 1 ใบ
     const returned: CardInstance[] = [];
@@ -972,6 +1031,13 @@ function executeLeaderSkillAfterSb(state: GameState, player: PlayerId): void {
         };
       }
     }
+  } else if (p.leader.defId === 'leader-mermuda') {
+    const pool = p.deck.filter((c) => isCost3Spell(c.defId));
+    if (pool.length === 0) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    p.deck = p.deck.filter((c) => c.uid !== pick.uid);
+    p.hand.push(pick);
+    addLog(state, `${p.name} ใช้ [เรียกคัมภีร์] SB(1) → ได้ "${getCardDef(pick.defId).name}" ขึ้นมือ`);
   } else if (p.leader.defId === 'leader-krov') {
     // [เรียกพล] SB(1): สร้างโทเคนพลทหารสีเงิน 1 ตัว
     addLog(state, `${p.name} ใช้ [เรียกพล] SB(1) → สร้างโทเคนพลทหารสีเงิน`);
@@ -1430,6 +1496,14 @@ function triggerOnUnitEnter(state: GameState, player: PlayerId, slot: SlotKey, f
         deckOwner: opp,
       };
     }
+  } else if (def.id === 'mer-acolyte') {
+    corrode(state, opp, 1, 'สาวกสามเหลี่ยม');
+  } else if (def.id === 'mer-scribe' && (p.cost3SpellsThisTurn ?? 0) > 0) {
+    drawCards(state, player, 1);
+    addLog(state, `[ผู้จดคำทำนาย] เทิร์นนี้เล่นเวท Cost 3 แล้ว → จั่ว 1 ใบ`);
+  } else if (def.id === 'mer-warden') {
+    state.players[opp].soulDrained = true;
+    addLog(state, `[ผู้เฝ้าแท่นบูชา] รีดพลัง → ${state.players[opp].name} ได้ Soul ครั้งแรกในเทิร์นหน้าน้อยลง 1`);
   } else if (def.id === 'silas-poisoner') {
     plantPoison(state, opp, 'นักปรุงพิษ');
   } else if (def.id === 'silas-soul-sealer') {
@@ -1460,6 +1534,14 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
   p.spellsCastThisTurn += def.id === 'ill-double-act' ? 2 : 1;
 
   addLog(state, `${p.name} ร่ายเวท "${def.name}" (ร่ายเวทเทิร์นนี้ ${p.spellsCastThisTurn} ใบ)`);
+  if (isCost3Spell(def.id)) {
+    p.cost3SpellsThisTurn = (p.cost3SpellsThisTurn ?? 0) + 1;
+    for (const s of ALL_SLOTS) {
+      const u = p.board[s];
+      if (u?.defId === 'mer-candle') u.tempPowerMod += 1;
+    }
+  }
+  onMermudaSpell(state, player, def.id);
 
   // Trigger passive "when we cast a spell" effects
   // 1. เด็กฝึกมายากล (+1 power)
@@ -1733,6 +1815,75 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
       };
     } else {
       addLog(state, `[หลุมฝังศพเปิด] ไม่มียูนิตใน 3 ใบที่ส่งลงสุสาน`);
+    }
+  } else if (def.id === 'token-mer-see') {
+    drawCards(state, player, 1);
+    addLog(state, `[ปราชญ์ผู้เห็น] จั่ว 1 ใบ`);
+  } else if (def.id === 'token-mer-devour') {
+    corrode(state, opp, 2, 'ปราชญ์ผู้กลืน');
+  } else if (def.id === 'token-mer-step') {
+    if (getEmptySlots(p).length === 0) addLog(state, `[ปราชญ์ผู้ก้าวออก] ไม่มีช่องว่างให้ร่างแยก`);
+    promptSummonTokens(state, player, 1, 'token-mer-clone');
+  } else if (def.id === 'mer-omen') {
+    const opened = p.deck.splice(0, 3);
+    const found = opened.find((c) => isCost3Spell(c.defId));
+    if (found) p.hand.push(found);
+    p.deck.push(...opened.filter((c) => c !== found));
+    addLog(state, found ? `[ลางร้าย] เจอ "${getCardDef(found.defId).name}" ขึ้นมือ` : `[ลางร้าย] ไม่เจอเวท Cost 3 ใน 3 ใบ`);
+  } else if (def.id === 'mer-verdict') {
+    const eligible = oppUnits.filter((t) => getCurrentHp(state, t.owner, t.slot) <= 4);
+    if (eligible.length > 0) {
+      state.pendingChoice = {
+        type: 'choose_unit',
+        actor: player,
+        prompt: '[คำพิพากษาแห่งสามเหลี่ยม] เลือกทำลายยูนิตศัตรูที่เลือดเหลือไม่เกิน 4',
+        targets: eligible,
+        effectKey: 'mer_verdict',
+      };
+    } else {
+      addLog(state, `[คำพิพากษาแห่งสามเหลี่ยม] ไม่มียูนิตศัตรูที่เลือดเหลือไม่เกิน 4`);
+    }
+  } else if (def.id === 'mer-collapse') {
+    const oppP = state.players[opp];
+    for (const s of FRONT_SLOTS) {
+      const u = oppP.board[s];
+      if (!isUnitCard(u)) continue;
+      const name = getCardDef(u!.defId).name;
+      if (getCurrentHp(state, opp, s) <= 3) {
+        destroyBoardCard(state, opp, s);
+        addLog(state, `[ทลายแนวหน้า] ทำดาเมจ 3 ใส่ ${name} → ถูกทำลาย!`);
+      } else {
+        u!.damageTaken += 3;
+        addLog(state, `[ทลายแนวหน้า] ทำดาเมจ 3 ใส่ ${name}`);
+      }
+    }
+  } else if (def.id === 'mer-abyss') {
+    const gone = corrode(state, opp, 3, 'ประตูสู่ห้วงล่มสลาย');
+    if (gone.some((c) => getCardDef(c.defId).cost === 3 && getCardDef(c.defId).kind !== 'trigger')) {
+      drawCards(state, player, 1);
+      addLog(state, `[ประตูสู่ห้วงล่มสลาย] กลืนการ์ด Cost 3 → จั่ว 1 ใบ`);
+    }
+  } else if (def.id === 'mer-leak') {
+    state.players[opp].soulDrained = true;
+    addLog(state, `[รอยรั่วแห่งวิญญาณ] รีดพลัง → ${state.players[opp].name} ได้ Soul ครั้งแรกในเทิร์นหน้าน้อยลง 1`);
+    sealDamage(state, opp, 'รอยรั่วแห่งวิญญาณ');
+  } else if (def.id === 'mer-drops') {
+    plantPoison(state, opp, 'พิษสามหยด');
+    corrode(state, opp, 2, 'พิษสามหยด');
+  } else if (def.id === 'mer-chant') {
+    const order = ['mer-verdict', 'mer-collapse', 'mer-abyss', 'mer-drops', 'mer-leak'];
+    const pool = p.graveyard.filter((c) => isCost3Spell(c.defId) && c.uid !== inst.uid && c.defId !== 'mer-chant');
+    pool.sort((a, b) => {
+      const rank = (id: string) => (order.indexOf(id) === -1 ? 99 : order.indexOf(id));
+      return rank(a.defId) - rank(b.defId);
+    });
+    const back = pool.find((c) => c.defId !== 'mer-verdict' || oppUnits.length > 0) ?? pool[0];
+    if (back) {
+      p.graveyard = p.graveyard.filter((c) => c.uid !== back.uid);
+      p.hand.push(back);
+      addLog(state, `[บทสวดซ้ำของสาวก] นำ "${getCardDef(back.defId).name}" จากสุสานขึ้นมือ`);
+    } else {
+      addLog(state, `[บทสวดซ้ำของสาวก] ไม่มีเวท Cost 3 ใบอื่นในสุสาน`);
     }
   } else if (def.id === 'token-ill-spark') {
     if (oppUnits.length === 1) {
@@ -2616,6 +2767,10 @@ export function resolvePendingChoice(
           canSkip: true,
         };
         break;
+      case 'mer_verdict':
+        destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
+        addLog(state, `[คำพิพากษาแห่งสามเหลี่ยม] ทำลาย "${tName}" ลงสุสาน!`);
+        break;
       case 'silas_contract':
         destroyBoardCard(state, answer.targetOwner, answer.targetSlot);
         addLog(state, `[สัญญาฆ่า] ทำลาย "${tName}" ลงสุสาน!`);
@@ -2830,9 +2985,18 @@ function endTurn(state: GameState): void {
     }
   }
 
+  // Mermuda's unused token spells fade at the end of her turn
+  if (p.hand.some((c) => MERMUDA_TOKENS.includes(c.defId))) {
+    p.hand = p.hand.filter((c) => !MERMUDA_TOKENS.includes(c.defId));
+    addLog(state, `[พิธีสามเหลี่ยม] เวทโทเคนที่ไม่ได้ใช้สลายไป`);
+  }
+
   // Cleanup for BOTH players at End phase
   for (const pl of state.players) {
     pl.soulPool = 0;
+    pl.cost3SpellsThisTurn = 0;
+    pl.mermudaGiven = 0;
+    pl.mermudaUsed = [];
     pl.spellsCastThisTurn = 0;
     pl.exiledThisTurnUids = [];
     pl.towerSoulUsedThisTurn = false;

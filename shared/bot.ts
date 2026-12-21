@@ -27,6 +27,7 @@ import {
   isDreamToken,
   isFalsion,
   isSpellCard,
+  isCost3Spell,
   isUnitCard,
   opponentOf,
   STRONG_UNIT_POWER,
@@ -237,6 +238,7 @@ function handlePendingChoice(state: GameState, botId: PlayerId, difficulty: BotD
           return { type: 'answer', answer: { targetOwner: t.owner, targetSlot: t.slot } };
         }
         case 'illusion_bolt':
+        case 'mer_verdict':
         case 'ill_phantom_destroy':
         case 'aida_destroy':
         case 'vera_rend_target':
@@ -599,6 +601,11 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
       if (!hasTarget || getEmptySlots(me).length === 0) return -50;
     }
     if (d.id === 'krov-full-assault' && getUnitSlots(me, FRONT_SLOTS).length < 2) return -50;
+    // Mermuda
+    if (d.id === 'token-mer-step' && getEmptySlots(me).length === 0) return -50;
+    if (d.id === 'mer-verdict' && !oppUnits.some((s) => getCurrentHp(state, oppId, s) <= 4)) return -50;
+    if (d.id === 'mer-collapse' && getUnitSlots(opp, FRONT_SLOTS).length === 0) return -50;
+    if (d.id === 'mer-chant' && !me.graveyard.some((g) => isCost3Spell(g.defId) && g.defId !== 'mer-chant')) return -50;
 
     // Don't overcall a full board unless new unit is clearly stronger
     if (d.kind === 'unit' && getEmptySlots(me).length === 0) {
@@ -631,6 +638,10 @@ function handleShowdown(state: GameState, botId: PlayerId, difficulty: BotDiffic
       if (d.id === 'krov-all-out' && myUnits.length >= 2) score += 14;
       if (d.id === 'krov-reinforce' && getEmptySlots(me).length >= 2) score += 16;
       if (me.leader.defId === 'leader-illusia' && !me.leader.excarded) score += 8; // Push 3 spells for Excard
+      if (d.id.startsWith('token-mer-')) score += 30; // free and they unlock Excard
+      if (me.leader.defId === 'leader-mermuda' && isCost3Spell(d.id)) score += 12;
+      if (d.id === 'mer-verdict') score += 14;
+      if (d.id === 'mer-collapse') score += getUnitSlots(opp, FRONT_SLOTS).length * 6;
     }
     return score;
   };

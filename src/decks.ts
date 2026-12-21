@@ -58,10 +58,10 @@ export const BUILTIN_DECKS: SavedDeck[] = [
   },
 ];
 
-export const ALL_LEADERS: CardDef[] = Object.values(CARD_DEFS).filter((c) => c.kind === 'leader');
+export const ALL_LEADERS: CardDef[] = Object.values(CARD_DEFS).filter((c) => c.kind === 'leader' && !c.unreleased);
 
 export const ALL_COLLECTIBLE_CARDS: CardDef[] = Object.values(CARD_DEFS).filter(
-  (c) => c.kind !== 'leader' && c.kind !== 'token' && !c.isTokenSpell && c.id !== 'hidden'
+  (c) => c.kind !== 'leader' && c.kind !== 'token' && !c.isTokenSpell && c.id !== 'hidden' && !c.unreleased
 );
 
 export function getLeaderFactors(leaderId: string): Factor[] {

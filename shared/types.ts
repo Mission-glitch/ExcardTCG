@@ -71,6 +71,8 @@ export interface CardDef {
   /** The ability only works while the owner's Leader has this word in its name. */
   leaderKeyword?: string;
   isTokenSpell?: boolean;
+  /** Still being tested: kept out of the Leader list and the deck builder. */
+  unreleased?: boolean;
   text: string;
   art?: string;
   exName?: string;
@@ -141,6 +143,12 @@ export interface PlayerState {
   backHitsThisTurn?: number;
   /** รีดพลัง: the first Soul gain of this player's next turn is 1 smaller. */
   soulDrained?: boolean;
+  /** Real spells with printed Cost 3 cast this turn. */
+  cost3SpellsThisTurn?: number;
+  /** Mermuda: token spells handed out this turn (0..3, in order ① ② ③). */
+  mermudaGiven?: number;
+  /** Mermuda: which token spells were cast this turn; all three unlock Excard. */
+  mermudaUsed?: string[];
   allCantInterceptThisTurn: boolean;
 }
 
@@ -185,6 +193,7 @@ export type PendingChoice =
         | 'mist_buff'
         | 'forked_tongue'
         | 'illusion_bolt'
+        | 'mer_verdict'
         | 'trumpeter_buff'
         | 'raise_shield'
         | 'illusia_ex_hallucination'
