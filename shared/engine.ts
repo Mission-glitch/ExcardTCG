@@ -390,7 +390,7 @@ export function getEffectiveCost(state: GameState, owner: PlayerId, inst: CardIn
   if (def.id === 'ill-mirage-knight' && leaderKeywordMet(p, def.id)) {
     cost = Math.max(2, cost - p.spellsCastThisTurn);
   }
-  if (def.id === 'mer-herald') {
+  if (def.id === 'mer-herald' && leaderKeywordMet(p, def.id)) {
     cost = Math.max(1, cost - (p.cost3SpellsThisTurn ?? 0));
   }
   if (def.id === 'vera-maggot-king') {
@@ -1538,7 +1538,7 @@ function resolveSpellCast(state: GameState, player: PlayerId, inst: CardInstance
     p.cost3SpellsThisTurn = (p.cost3SpellsThisTurn ?? 0) + 1;
     for (const s of ALL_SLOTS) {
       const u = p.board[s];
-      if (u?.defId === 'mer-candle') u.tempPowerMod += 1;
+      if (u?.defId === 'mer-candle' && leaderKeywordMet(p, u.defId)) u.tempPowerMod += 1;
     }
   }
   onMermudaSpell(state, player, def.id);

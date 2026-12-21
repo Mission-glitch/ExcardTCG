@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALICE_DECK, CARD_DEFS, getCardDef, ILLUSIA_DECK, KROV_DECK, SILAS_DECK, VERA_DECK } from './cards';
+import { ALICE_DECK, CARD_DEFS, getCardDef, ILLUSIA_DECK, KROV_DECK, MERMUDA_DECK, SILAS_DECK, VERA_DECK } from './cards';
 import { canPlayCardNow, createGame, getEffectiveCost } from './engine';
 import { CardInstance, PlayerId } from './types';
 
@@ -26,7 +26,7 @@ describe('Cards locked to one Leader', () => {
   });
 
   it('each starter deck only holds locked cards of its own Leader', () => {
-    for (const deck of [ILLUSIA_DECK, KROV_DECK, VERA_DECK, ALICE_DECK, SILAS_DECK]) {
+    for (const deck of [ILLUSIA_DECK, KROV_DECK, VERA_DECK, ALICE_DECK, SILAS_DECK, MERMUDA_DECK]) {
       const leader = getCardDef(deck.leaderId);
       for (const e of deck.entries) {
         const word = getCardDef(e.defId).leaderKeyword;
