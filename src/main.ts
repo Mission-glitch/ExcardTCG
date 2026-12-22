@@ -1044,11 +1044,11 @@ function renderWithVfx(prev: GameState): void {
         if (!isFalsion(pPrev) && isFalsion(pNext)) {
           atBeat(checkedAt, () => {
             pulseZone(dmgSel, '#f97316');
-            igniteFalsion(pid, paceMs(900));
+            igniteFalsion(pid, paceMs(1200));
             playSfx('heavy');
             shakeArena(2);
           });
-          atBeat(checkedAt + 600, () => {
+          atBeat(checkedAt + 850, () => {
             enqueueCutIn({
               tag: 'FALSION AWAKENED',
               icon: uiIcon('falsion', 32),

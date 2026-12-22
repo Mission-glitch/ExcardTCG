@@ -1,10 +1,11 @@
 // Falsion (5 or more damage): a short fire blast when it starts, then low flames on that player's half of the table.
 // Like the Excard aura, each canvas is kept between renders and moved into the fresh element.
+import { drawFire } from './fire-shader';
 import { easeOut, glow, prefersCalm, span, TAU } from './excard-paint';
 import type { PlayerId } from '../shared/types';
 
 const PAD = 14; // how far the fire reaches outside the half
-const SPREAD_MS = 650; // time for the flames to run from the Leader to the edges
+const SPREAD_MS = 1100; // time for the flames to run from the Leader to the edges
 const MAX_HOLD_MS = 12000; // light the fire anyway if its blast was dropped (undo, leaving the game)
 
 interface Fire {
@@ -16,12 +17,32 @@ interface Fire {
   level: number;
   target: number;
   litAt: number;
+  seed: number;
 }
 
 const fires = new Map<PlayerId, Fire>();
 const held = new Map<PlayerId, number>();
 let raf = 0;
 let last = 0;
+
+// Slow devices get coarser flames instead of a stuttering game
+const FRAME_MS = 28; // the mat burns at about 30 pictures a second, leaving room for the rest of the game
+const SCALES = [0.6, 0.42, 0.3];
+let coarse = 0;
+let lastTick = 0;
+let gapSum = 0;
+let gapCount = 0;
+
+function watchSpeed(now: number): void {
+  const gap = now - lastTick;
+  lastTick = now;
+  if (gap <= 0 || gap > 250) return; // just started, or the page was hidden
+  gapSum += gap;
+  if (++gapCount < 60) return;
+  if (gapSum / gapCount > 24 && coarse < SCALES.length - 1) coarse++;
+  gapSum = 0;
+  gapCount = 0;
+}
 
 /** Repeatable 0..1 value for particle i. */
 const rnd = (i: number, salt: number): number => {
@@ -37,9 +58,21 @@ function paintFire(fire: Fire, now: number, calm: boolean): void {
   const reach = calm ? 1 : easeOut(span(now - fire.litAt, 0, SPREAD_MS));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, fire.canvas.width, fire.canvas.height);
+  const drawn = drawFire(
+    ctx,
+    { w: w + PAD * 2, h: h + PAD * 2, scale: SCALES[coarse], time: t, level, reach, blast: -1, seed: fire.seed },
+    0,
+    0
+  );
   ctx.translate(PAD, PAD);
   ctx.globalCompositeOperation = 'lighter';
+  if (!drawn) paintSimpleFlames(fire, t, reach);
+  paintSparks(fire, t, reach);
+  ctx.globalCompositeOperation = 'source-over';
+}
 
+/** For devices without WebGL. */
+function paintSimpleFlames({ ctx, w, h, level }: Fire, t: number, reach: number): void {
   // Warm light lying on the mat
   const breath = 0.85 + 0.15 * Math.sin(t * 2.3) * Math.sin(t * 1.1 + 1);
   glow(ctx, '#ff5a14', w / 2, h, (w / 2) * 1.15 * reach, h * 0.85, 0.34 * level * breath);
@@ -63,23 +96,31 @@ function paintFire(fire: Fire, now: number, calm: boolean): void {
     glow(ctx, heat(life), x, h * (1 - line / 3) + (line === 0 ? 4 : -2) - life * tall, size, size * 2.7, alpha);
   }
 
-  // Sparks drifting up through the whole half
-  for (let i = 0; i < 30; i++) {
+}
+
+/** Sparks drifting up through the whole half; more of them near defeat. */
+function paintSparks({ ctx, w, h, level }: Fire, t: number, reach: number): void {
+  const count = Math.round(16 + 26 * level);
+  for (let i = 0; i < count; i++) {
     const age = t * (0.16 + rnd(i, 11) * 0.16) + rnd(i, 12);
     const turn = Math.floor(age);
     const life = age - turn;
     const x = rnd(i + turn * 17, 13) * w + Math.sin(t * 1.6 + i * 2) * 9;
     if (Math.abs(x / w - 0.5) * 2 > reach) continue;
-    const r = 3 + rnd(i, 14) * 3;
+    const r = 1.6 + rnd(i, 14) * 2.4;
     const twinkle = 0.65 + 0.35 * Math.sin(t * 9 + i * 3);
     glow(ctx, '#ffae42', x, h - life * h * 0.95, r, r, Math.sin(life * Math.PI) * twinkle * level);
   }
-  ctx.globalCompositeOperation = 'source-over';
 }
 
 function paint(now: number): void {
   raf = 0;
   const calm = prefersCalm();
+  watchSpeed(now);
+  if (!calm && now - last < FRAME_MS) {
+    raf = requestAnimationFrame(paint);
+    return;
+  }
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   for (const [pid, fire] of fires) {
@@ -122,7 +163,7 @@ export function mountFalsionFires(): void {
       const canvas = document.createElement('canvas');
       canvas.className = 'falsion-fire';
       canvas.style.inset = `-${PAD}px`;
-      fire = { canvas, ctx: canvas.getContext('2d')!, w: 0, h: 0, level: 0, target: level, litAt: now };
+      fire = { canvas, ctx: canvas.getContext('2d')!, w: 0, h: 0, level: 0, target: level, litAt: now, seed: 3 + pid * 11 };
       fires.set(pid, fire);
     }
     fire.target = level === 0 ? 0 : 0.5 + level * 0.5; // clearly burning from the start, hotter near defeat
@@ -170,17 +211,18 @@ export function igniteFalsion(pid: PlayerId, ms: number): void {
   layer.appendChild(canvas);
   const ctx = canvas.getContext('2d')!;
   const seed = Math.floor(Math.random() * 1000);
-  const bits = Array.from({ length: 110 }, (_, i) => {
+  // Streaks thrown out of the fireball
+  const bits = Array.from({ length: 46 }, (_, i) => {
     const a = rnd(i, seed) * TAU;
     return {
       cos: Math.cos(a),
       sin: Math.sin(a) * 0.62, // the table is seen from a low angle
-      dist: far * (0.15 + rnd(i, seed + 1) * 0.75),
-      size: 14 + rnd(i, seed + 2) * 34,
-      life: 0.55 + rnd(i, seed + 3) * 0.45,
-      spark: i % 3 === 0,
+      dist: far * (0.45 + rnd(i, seed + 1) * 0.85),
+      life: 0.4 + rnd(i, seed + 2) * 0.55,
+      wide: 1.2 + rnd(i, seed + 3) * 2,
     };
   });
+  const size = far * 2.6;
 
   const start = performance.now();
   const frame = (now: number): void => {
@@ -190,33 +232,30 @@ export function igniteFalsion(pid: PlayerId, ms: number): void {
       return;
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const picture = { w: size, h: size * 0.8, scale: SCALES[coarse] * 0.85, time: now / 1000, level: 1, reach: 1, blast: k, seed: seed % 50 };
+    const drawn = drawFire(ctx, picture, x - size / 2, y - size * 0.4);
     ctx.globalCompositeOperation = 'lighter';
-    // White-hot core
-    const core = span(k, 0, 0.06) * (1 - span(k, 0.1, 0.42));
-    glow(ctx, '#fff1c2', x, y, far * 0.42, far * 0.3, core);
-    glow(ctx, '#ff7a1a', x, y, far * 0.95, far * 0.62, core * 0.85);
-    // Fireballs thrown outwards, then lifted by their own heat
+    if (!drawn) {
+      const core = span(k, 0, 0.06) * (1 - span(k, 0.1, 0.6));
+      glow(ctx, '#fff1c2', x, y, far * 0.42, far * 0.3, core);
+      glow(ctx, '#ff7a1a', x, y, far * 0.95, far * 0.62, core * 0.85);
+    }
+    ctx.lineCap = 'round';
     for (const b of bits) {
       const life = k / b.life;
       if (life >= 1) continue;
-      const out = easeOut(life) * b.dist * (b.spark ? 1.25 : 1);
-      const size = b.spark ? 4 : b.size * (0.5 + easeOut(life) * 0.8);
-      const lift = life * life * 70;
-      const alpha = span(life, 0, 0.06) * Math.pow(1 - life, 1.3);
-      glow(ctx, b.spark ? '#ffe3a0' : heat(life * 0.95), x + b.cos * out, y + b.sin * out - lift, size, size * 1.15, alpha * (b.spark ? 1 : 0.8));
+      const head = easeOut(life) * b.dist;
+      const tail = easeOut(Math.max(0, life - 0.09)) * b.dist;
+      const drop = life * life * 46; // sparks are heavy: they fall
+      ctx.globalAlpha = Math.pow(1 - life, 1.2);
+      ctx.strokeStyle = life < 0.4 ? '#ffe3a0' : '#ff8a2b';
+      ctx.lineWidth = b.wide * (1 - life * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(x + b.cos * tail, y + b.sin * tail + drop * 0.8);
+      ctx.lineTo(x + b.cos * head, y + b.sin * head + drop);
+      ctx.stroke();
     }
-    // Ring of fire running along the mat
-    const ring = easeOut(span(k, 0.02, 0.7));
-    const fade = 1 - span(k, 0.25, 0.7);
-    if (fade > 0 && ring > 0) {
-      for (let i = 0; i < 64; i++) {
-        const a = (i / 64) * TAU;
-        const r = far * ring * (0.94 + rnd(i, seed + 4) * 0.12);
-        const size = (12 + rnd(i, seed + 5) * 16) * (0.6 + ring * 0.6);
-        const flick = 0.6 + 0.4 * Math.sin(now * 0.03 + i * 2.4);
-        glow(ctx, i % 4 ? '#ff6a14' : '#ffc45c', x + Math.cos(a) * r, y + Math.sin(a) * r * 0.5 - size * 0.4, size, size * 1.5, fade * flick * 0.9);
-      }
-    }
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     requestAnimationFrame(frame);
   };
