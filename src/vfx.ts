@@ -1,7 +1,9 @@
 // Lightweight 60fps DOM/SVG VFX (SFX delegated to ./sfx)
 import { uiIcon } from './icons';
 import { glow } from './excard-paint';
-import { impactMs, playBurnAway, playCharge, playImpact, playSlam, pushCamera, type ImpactFx } from './impact';
+import { prefersCalm } from './excard-paint';
+import { impactMs, playBurnAway, playCharge, playImpact, playSlam, playTentacle, pushCamera, type ImpactFx } from './impact';
+import { SLAM_BACK_MS, SLAM_CONTACT_MS, SLAM_STAY_MS } from './tentacle-slam';
 import { isSoundEnabled, playSfx, SfxKind, toggleSound } from './sfx';
 import { isTouchUi } from './touch';
 
@@ -838,6 +840,26 @@ export function spawnAttackBeam(
 
   // Impact burst at target
   after(110, () => spawnImpact({ x: to.x, y: to.y, from, color, weight, blocked, leader }));
+}
+
+/** Veramata does not leave his place: a thorned limb breaks out of the table and falls on the target. Lands after SLAM_CONTACT_MS. */
+export function animateTentacleSlam(opts: { fromSelector: string; toSelector: string; color: string; weight: number; blocked: boolean; leader: boolean; kill: boolean }): void {
+  const { color, weight, blocked, leader, kill } = opts;
+  const fromEl = document.querySelector<HTMLElement>(opts.fromSelector);
+  const target = getElementCenter(opts.toSelector);
+  if (!fromEl || !target) return;
+  const box = fromEl.getBoundingClientRect();
+  const from = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  const dist = Math.hypot(target.x - from.x, target.y - from.y) || 1;
+  const step = Math.min(box.height * 0.55, dist * 0.3);
+  const root = { x: from.x + ((target.x - from.x) / dist) * step, y: from.y + ((target.y - from.y) / dist) * step };
+  holdEffects(SLAM_CONTACT_MS + SLAM_STAY_MS + SLAM_BACK_MS);
+  if (!prefersCalm()) {
+    playTentacle({ root, target, weight, contact: paceMs(SLAM_CONTACT_MS), stay: paceMs(SLAM_STAY_MS), back: paceMs(SLAM_BACK_MS) });
+    playSfx('crack');
+    shakeArena(0.7);
+  }
+  after(SLAM_CONTACT_MS, () => spawnImpact({ x: target.x, y: target.y, from: root, color, weight: Math.max(weight, 0.4), blocked, leader, kill, under: true }));
 }
 
 // ===== UNIT ATTACK LUNGE / CHARGE ANIMATION =====

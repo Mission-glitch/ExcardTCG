@@ -14,6 +14,7 @@ import {
 import { mountExcardAuras } from './excard-aura';
 import { holdFalsionFire, igniteFalsion, mountFalsionFires } from './falsion-fire';
 import { warmCamera } from './impact';
+import { SLAM_CONTACT_MS } from './tentacle-slam';
 import { stopWarmTable, warmTable } from './warm-table';
 import { menuLeader, menuMood, renderMenuHall, showMenuLeader, toggleMenuExcard } from './menu';
 import { excardTheme } from './excard-paint';
@@ -27,6 +28,7 @@ import {
   animateCardDiscard,
   animateCardDraw,
   animateSpellCast,
+  animateTentacleSlam,
   animateUnitAttackLunge,
   animateStatChange,
   animateUnitAwaken,
@@ -580,6 +582,16 @@ function stopFinisher(): void {
   finisherPlaying = false;
 }
 
+/** Veramata strikes with a limb out of the table instead of rushing in. */
+function strikesWithTentacle(s: GameState): boolean {
+  if (!s.combat || s.combat.attackerSlot !== 'leader') return false;
+  const { leader } = s.players[s.combat.attackerOwner];
+  return leader.excarded && leader.defId === 'leader-vera';
+}
+
+/** When the blow declared in `s` lands, in unscaled milliseconds. */
+const blowLandsMs = (s: GameState, weight: number): number => (strikesWithTentacle(s) ? SLAM_CONTACT_MS : lungeContactMs(weight));
+
 function startFinisher(prev: GameState, next: GameState, winner: PlayerId): void {
   const winnerP = next.players[winner];
   const lDef = getCardDef(winnerP.leader.defId);
@@ -597,7 +609,7 @@ function startFinisher(prev: GameState, next: GameState, winner: PlayerId): void
     art: sDef?.art ?? (winnerP.leader.excarded ? lDef.exArt ?? lDef.art : lDef.art),
     color: themeForLeader(winnerP.leader.defId).glow,
     tone: lost ? 'lose' : 'win',
-    leadInMs: c ? paceMs(lungeContactMs(1)) + 800 : 200,
+    leadInMs: c ? paceMs(blowLandsMs(prev, 1)) + 800 : 200,
     onDone: () => {
       finisherPlaying = false;
       clearCutInQueue();
@@ -703,7 +715,7 @@ function renderWithVfx(prev: GameState): void {
           })
         );
   const resultAt = struck
-    ? lungeContactMs(blowWeight)
+    ? blowLandsMs(prev, blowWeight)
     : didCast
       ? 950
       : landings.length > 0
@@ -1351,7 +1363,7 @@ function renderWithVfx(prev: GameState): void {
 
       const weight = blowWeight;
       // The rush ends 0.4s in, exactly when the blow lands
-      playSfx('swing', { delayMs: paceMs(lungeContactMs(weight)) - 400 });
+      playSfx('swing', { delayMs: paceMs(blowLandsMs(prev, weight)) - 400 });
       // A beam needs 110 to reach its target, so it leaves late enough to land with the results
       const beam = () =>
         window.setTimeout(
@@ -1388,6 +1400,16 @@ function renderWithVfx(prev: GameState): void {
         } else {
           beam();
         }
+      } else if (strikesWithTentacle(prev)) {
+        animateTentacleSlam({
+          fromSelector: fromSel,
+          toSelector: toSel,
+          color: themeForLeader('leader-vera').glow,
+          weight,
+          blocked: interceptedSlot !== undefined,
+          leader: impactSlot === 'leader',
+          kill: impactSlot !== 'leader' && defNext.board[impactSlot] === null,
+        });
       } else {
         beam();
       }

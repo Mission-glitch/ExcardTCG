@@ -5,6 +5,7 @@ import { artFocus } from './art-focus';
 import { drawFire } from './fire-shader';
 import { easeOut, glow, prefersCalm, span, TAU } from './excard-paint';
 import { makeBurst } from './hit-burst';
+import { makeSlam } from './tentacle-slam';
 
 type Frame = (ctx: CanvasRenderingContext2D, k: number, ms: number) => void;
 
@@ -64,6 +65,8 @@ export interface ImpactFx {
   blocked?: boolean;
   /** The target is destroyed: never a small blast, however light the blow. */
   kill?: boolean;
+  /** Something else is drawn on top of the blast. */
+  under?: boolean;
   /** Real length in milliseconds. */
   ms: number;
 }
@@ -90,7 +93,7 @@ export function playImpact(fx: ImpactFx): void {
   // Light bounces back off a shield
   const burst = makeBurst({ R: R * 1.25, aim: fx.blocked ? aim + Math.PI : aim, color: main, weight: fx.leader ? Math.max(0.6, weight) : weight, blocked: fx.blocked ?? false });
 
-  runCanvas(fx.ms, 94, (ctx, k, ms) => {
+  runCanvas(fx.ms, fx.under ? 92 : 94, (ctx, k, ms) => {
     // The table dims for a heavy blow, so its light stands out
     const dark = (fx.leader ? 0.42 : 0.1 + weight * 0.2) * span(k, 0, 0.05) * (1 - span(k, 0.35, 0.85));
     if (dark > 0.01) {
@@ -111,6 +114,15 @@ export function playImpact(fx: ImpactFx): void {
     glow(ctx, main, x, y, R * 1.5, R * 1.35, 0.55 * Math.pow(1 - k, 2));
     burst(ctx, x, y, k);
   });
+}
+
+/** Veramata's limb strikes from `root` to `target`. Times are real milliseconds. */
+export function playTentacle(opts: { root: { x: number; y: number }; target: { x: number; y: number }; weight: number; contact: number; stay: number; back: number }): void {
+  const { root, target } = opts;
+  // It rears up over the wider part of the screen
+  const lean = Math.sin(Math.atan2(target.y - root.y, target.x - root.x)) * (root.x - window.innerWidth / 2);
+  const paint = makeSlam({ ...opts, side: lean < 0 ? -1 : 1 });
+  runCanvas(opts.contact + opts.stay + opts.back, 93, (ctx, _k, ms) => paint(ctx, ms));
 }
 
 /** A destroyed card burns away where it lay, and its embers drift up. */
