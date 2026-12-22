@@ -1,6 +1,6 @@
 // Lightweight 60fps DOM/SVG VFX (SFX delegated to ./sfx)
 import { uiIcon } from './icons';
-import { impactMs, playCharge, playImpact, playSlam, pushCamera, type ImpactFx } from './impact';
+import { impactMs, playBurnAway, playCharge, playImpact, playSlam, pushCamera, type ImpactFx } from './impact';
 import { isSoundEnabled, playSfx, SfxKind, toggleSound } from './sfx';
 import { isTouchUi } from './touch';
 
@@ -688,6 +688,7 @@ export function animateUnitDestroy(opts: {
   accentColor: string;
   icon: string;
   name: string;
+  art?: string;
 }): void {
   const layer = getVfxLayer();
   const s = speedScale();
@@ -695,98 +696,10 @@ export function animateUnitDestroy(opts: {
   const cx = opts.slotRect.left + opts.slotRect.width / 2;
   const cy = opts.slotRect.top + opts.slotRect.height / 2;
 
-  // 1. Brief crimson-white impact flash on the slot
-  const flash = document.createElement('div');
-  flash.className = 'vfx-destroy-flash';
-  flash.style.left = `${cx}px`;
-  flash.style.top = `${cy}px`;
-  flash.style.width = `${opts.slotRect.width * 1.15}px`;
-  flash.style.height = `${opts.slotRect.height * 1.15}px`;
-  layer.appendChild(flash);
-  after(340, () => flash.remove());
+  playBurnAway(opts.slotRect, opts.accentColor, paceMs(900), opts.art);
+  shakeArena(0.7);
 
-  // 2. Razor Crimson Cross-Slash (X)
-  for (const angle of [-34, 34]) {
-    const slash = document.createElement('div');
-    slash.className = 'vfx-destroy-slash';
-    slash.style.left = `${cx}px`;
-    slash.style.top = `${cy}px`;
-    slash.style.setProperty('--slash-rot', `${angle}deg`);
-    slash.style.animationDelay = angle > 0 ? '45ms' : '0ms';
-    layer.appendChild(slash);
-    after(420, () => slash.remove());
-  }
-
-  // 3. Shattering Card Shards (10 polygonal fragments flying out with 3D spin + gravity)
-  const shardClips = [
-    'polygon(0% 0%, 55% 0%, 38% 52%, 0% 40%)',
-    'polygon(55% 0%, 100% 0%, 100% 45%, 38% 52%)',
-    'polygon(0% 40%, 38% 52%, 28% 100%, 0% 100%)',
-    'polygon(38% 52%, 100% 45%, 100% 100%, 28% 100%)',
-    'polygon(15% 10%, 82% 20%, 60% 70%, 10% 55%)',
-    'polygon(30% 0%, 90% 15%, 70% 60%, 20% 40%)',
-  ];
-
-  const shardDur = Math.round(640 * s);
-  for (let i = 0; i < 10; i++) {
-    const shard = document.createElement('div');
-    shard.className = 'vfx-destroy-shard';
-    const w = 22 + Math.random() * 24;
-    const h = 22 + Math.random() * 26;
-    const offsetX = (Math.random() - 0.5) * opts.slotRect.width * 0.65;
-    const offsetY = (Math.random() - 0.5) * opts.slotRect.height * 0.65;
-    shard.style.left = `${cx + offsetX}px`;
-    shard.style.top = `${cy + offsetY}px`;
-    shard.style.width = `${w}px`;
-    shard.style.height = `${h}px`;
-    shard.style.clipPath = shardClips[i % shardClips.length];
-    shard.style.background =
-      i % 3 === 0
-        ? `linear-gradient(135deg, #fecaca, #ef4444)`
-        : `linear-gradient(135deg, ${opts.accentColor}, #1e293b 70%, #ef4444)`;
-    layer.appendChild(shard);
-
-    const angle = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.45;
-    const dist = 55 + Math.random() * 95;
-    const dx = Math.cos(angle) * dist;
-    const dy = Math.sin(angle) * dist + 38; // slight gravity fall
-    const rotZ = (Math.random() - 0.5) * 420;
-    const rotX = (Math.random() - 0.5) * 260;
-
-    const anim = shard.animate(
-      [
-        {
-          transform: 'translate(-50%, -50%) scale(1.05) rotateZ(0deg) rotateX(0deg)',
-          opacity: 1,
-          filter: 'brightness(2)',
-        },
-        {
-          transform: `translate(calc(${dx * 0.55}px - 50%), calc(${dy * 0.45 - 16}px - 50%)) scale(0.9) rotateZ(${rotZ * 0.5}deg) rotateX(${rotX * 0.5}deg)`,
-          opacity: 0.95,
-          filter: 'brightness(1.2)',
-          offset: 0.45,
-        },
-        {
-          transform: `translate(calc(${dx}px - 50%), calc(${dy}px - 50%)) scale(0.25) rotateZ(${rotZ}deg) rotateX(${rotX}deg)`,
-          opacity: 0,
-          filter: 'brightness(0.6)',
-        },
-      ],
-      {
-        duration: shardDur,
-        delay: Math.round(35 + Math.random() * 45),
-        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        fill: 'forwards',
-      }
-    );
-    anim.onfinish = () => shard.remove();
-  }
-
-  // 4. Crimson Shockwave + Sparks + Shake
-  spawnBurstAtPoint(cx, cy, '#ef4444', 20, 1.95);
-  shakeArena();
-
-  // 5. Floating destruction label
+  // Floating destruction label
   const textEl = document.createElement('div');
   textEl.className = 'vfx-float-text';
   textEl.innerHTML = `${uiIcon('bolt', 16)}<span>${escapeVfxText(opts.name)} ถูกทำลาย!</span>`;
@@ -796,7 +709,7 @@ export function animateUnitDestroy(opts: {
   layer.appendChild(textEl);
   after(950, () => textEl.remove());
 
-  // 6. Soul wisps streaming from wreckage into Graveyard
+  // Soul wisps streaming from wreckage into Graveyard
   const gravePt = getElementCenter(opts.graveSelector);
   if (gravePt) {
     for (let i = 0; i < 3; i++) {
@@ -1742,6 +1655,7 @@ export function animateVengeanceCinematic(opts: {
     accentColor: string;
     icon: string;
     name: string;
+    art?: string;
   } | null;
 }): void {
   const layer = getVfxLayer();
@@ -1885,6 +1799,7 @@ export function animateVengeanceCinematic(opts: {
       accentColor,
       icon,
       name,
+      art: opts.victim?.art,
     });
   }, impactMs);
 }

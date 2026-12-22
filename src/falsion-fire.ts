@@ -1,6 +1,6 @@
 // Falsion (5 or more damage): a short fire blast when it starts, then low flames on that player's half of the table.
 // Like the Excard aura, each canvas is kept between renders and moved into the fresh element.
-import { drawFire } from './fire-shader';
+import { drawFire, prepareFire } from './fire-shader';
 import { easeOut, glow, prefersCalm, span, TAU } from './excard-paint';
 import type { PlayerId } from '../shared/types';
 
@@ -60,7 +60,7 @@ function paintFire(fire: Fire, now: number, calm: boolean): void {
   ctx.clearRect(0, 0, fire.canvas.width, fire.canvas.height);
   const drawn = drawFire(
     ctx,
-    { w: w + PAD * 2, h: h + PAD * 2, scale: SCALES[coarse], time: t, level, reach, blast: -1, seed: fire.seed },
+    { w: w + PAD * 2, h: h + PAD * 2, scale: SCALES[coarse], time: t, level, reach, kind: 'mat', seed: fire.seed },
     0,
     0
   );
@@ -186,6 +186,9 @@ export function mountFalsionFires(): void {
   }
 }
 
+// Ready long before anyone can take five damage
+setTimeout(prepareFire, 1500);
+
 window.addEventListener('resize', () => {
   if (fires.size > 0) mountFalsionFires();
 });
@@ -232,7 +235,7 @@ export function igniteFalsion(pid: PlayerId, ms: number): void {
       return;
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const picture = { w: size, h: size * 0.8, scale: SCALES[coarse] * 0.85, time: now / 1000, level: 1, reach: 1, blast: k, seed: seed % 50 };
+    const picture = { w: size, h: size * 0.8, scale: SCALES[coarse] * 0.85, time: now / 1000, level: 1, reach: 1, kind: 'blast' as const, progress: k, seed: seed % 50 };
     const drawn = drawFire(ctx, picture, x - size / 2, y - size * 0.4);
     ctx.globalCompositeOperation = 'lighter';
     if (!drawn) {

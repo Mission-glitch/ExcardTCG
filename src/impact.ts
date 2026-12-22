@@ -1,5 +1,7 @@
 // Canvas effects for the two heaviest moments on the table: a blow landing and a card slamming down.
-// The look is the game's own: cut-crystal rays, eight-pointed shockwaves and glowing cracks in the colour of the card.
+// A blow is one flowing splash of light in the card's colour, thrown the way it was struck, with a few thin sparks.
+// Keep it to that: more shapes on top make it messy, not stronger.
+import { drawFire } from './fire-shader';
 import { easeOut, glow, prefersCalm, span, TAU } from './excard-paint';
 
 type Frame = (ctx: CanvasRenderingContext2D, k: number, ms: number) => void;
@@ -47,15 +49,48 @@ function runCanvas(ms: number, zIndex: number, paint: Frame): void {
   requestAnimationFrame(frame);
 }
 
-/** Star with eight cut corners, squashed to lie on the table. */
-function starPath(ctx: CanvasRenderingContext2D, r: number, turn: number, flat: number): void {
-  ctx.beginPath();
-  for (let i = 0; i < 16; i++) {
-    const a = turn + (i / 16) * TAU;
-    const d = i % 2 ? r * 0.84 : r;
-    ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d * flat);
+interface Spark {
+  cos: number;
+  sin: number;
+  far: number;
+  wide: number;
+  life: number;
+  late: number;
+}
+
+/** Thin sparks: thrown mostly along `aim`, slowing down and falling a little. */
+function makeSparks(count: number, aim: number, reach: number): Spark[] {
+  return Array.from({ length: count }, (_, i) => {
+    // Two random values together crowd the middle of the cone
+    const a = aim + (i % 5 === 0 ? Math.random() * TAU : (Math.random() + Math.random() - 1) * 1.15);
+    return {
+      cos: Math.cos(a),
+      sin: Math.sin(a),
+      far: reach * (0.45 + Math.random() * 0.85),
+      wide: 0.9 + Math.random() * 1.6,
+      life: 0.45 + Math.random() * 0.5,
+      late: Math.random() * 0.05,
+    };
+  });
+}
+
+function paintSparks(ctx: CanvasRenderingContext2D, sparks: Spark[], k: number, main: string, hot: string): void {
+  ctx.lineCap = 'round';
+  for (const p of sparks) {
+    const life = span(k, p.late, p.late + p.life);
+    if (life <= 0 || life >= 1) continue;
+    const head = easeOut(life) * p.far;
+    const tail = easeOut(Math.max(0, life - 0.1)) * p.far;
+    const drop = life * life * 34;
+    ctx.globalAlpha = Math.pow(1 - life, 1.3);
+    ctx.strokeStyle = life < 0.35 ? hot : main;
+    ctx.lineWidth = p.wide * (1 - life * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(p.cos * tail, p.sin * tail * 0.85 + drop * 0.7);
+    ctx.lineTo(p.cos * head, p.sin * head * 0.85 + drop);
+    ctx.stroke();
   }
-  ctx.closePath();
+  ctx.globalAlpha = 1;
 }
 
 export interface ImpactFx {
@@ -77,7 +112,7 @@ export interface ImpactFx {
 
 /** Length of a blast before pacing: long enough to be felt, longest on a Leader. */
 export function impactMs(weight: number, leader: boolean): number {
-  return leader ? 900 + weight * 250 : 560 + weight * 260;
+  return leader ? 820 + weight * 230 : 520 + weight * 220;
 }
 
 export function playImpact(fx: ImpactFx): void {
@@ -88,205 +123,99 @@ export function playImpact(fx: ImpactFx): void {
     return;
   }
   const base = Math.min(window.innerWidth, window.innerHeight);
-  const R = fx.leader ? base * (0.4 + weight * 0.18) : base * (0.22 + weight * 0.17);
+  const R = fx.leader ? base * (0.3 + weight * 0.13) : base * (0.17 + weight * 0.11);
   // A block answers in cold steel, whatever the attacker's colour is
   const main = fx.blocked ? '#5ab4ff' : vivid(fx.color);
-  const hot = tint(main, 0.55);
-  const deep = tint(main, -0.35);
+  const hot = tint(main, 0.65);
   const dx = fx.from ? x - fx.from.x : 0;
   const dy = fx.from ? y - fx.from.y : -1;
   const aim = Math.atan2(dy, dx);
-
-  const rays = Array.from({ length: Math.round((fx.leader ? 54 : 26) + weight * 18) }, (_, i) => {
-    const a = aim + ((i + Math.random() * 0.8) / ((fx.leader ? 54 : 26) + weight * 18)) * TAU;
-    const lean = 0.75 + 0.45 * Math.cos(a - aim); // longer ahead of the blow
-    return {
-      a,
-      len: R * lean * (0.65 + Math.random() * 0.75),
-      w: 6 + Math.random() * (fx.leader ? 28 : 14),
-      late: Math.random() * 0.12,
-    };
-  });
-  const shards = Array.from({ length: Math.round((fx.leader ? 34 : 14) + weight * 16) }, (_, i) => {
-    const a = aim + (Math.random() - 0.5) * (i % 3 ? 2.2 : TAU);
-    return {
-      cos: Math.cos(a),
-      sin: Math.sin(a),
-      far: R * (0.7 + Math.random() * 1.1),
-      size: 6 + Math.random() * (fx.leader ? 20 : 12),
-      spin: (Math.random() - 0.5) * 16,
-      rise: 30 + Math.random() * 90,
-    };
-  });
-  // Burning clouds roll outwards and give the blast its body
-  const clouds = Array.from({ length: Math.round((fx.leader ? 22 : 10) + weight * 8) }, () => {
-    const a = Math.random() * TAU;
-    return {
-      cos: Math.cos(a),
-      sin: Math.sin(a),
-      far: R * (0.2 + Math.random() * 0.75),
-      r: R * (0.16 + Math.random() * 0.24),
-      late: Math.random() * 0.1,
-    };
-  });
-  const crackCount = fx.leader ? 9 : 5;
-  const crackSteps = fx.leader ? 7 : 5;
-  const cracks = Array.from({ length: crackCount }, (_, i) => {
-    let a = aim + ((i + Math.random() * 0.6) / crackCount) * TAU;
-    let px = 0;
-    let py = 0;
-    return Array.from({ length: crackSteps }, () => {
-      a += (Math.random() - 0.5) * 1.1;
-      px += (Math.cos(a) * R * 0.95) / crackSteps;
-      py += (Math.sin(a) * R * 0.62) / crackSteps;
-      return [px, py];
-    });
-  });
+  const seed = Math.random() * 60;
+  // Sparks bounce back off a shield
+  const sparks = makeSparks(Math.round((fx.leader ? 20 : 9) + weight * 12), fx.blocked ? aim + Math.PI : aim, R * 1.35);
+  const size = R * 3.3;
 
   runCanvas(fx.ms, 94, (ctx, k, ms) => {
-    const W = ctx.canvas.width;
-    const H = ctx.canvas.height;
-    const grow = easeOut(span(k, 0, 0.3));
-    const fade = 1 - span(k, 0.5, 1);
-
-    // The table goes dark so the blast is the only light
-    const dark = (fx.leader ? 0.62 : 0.12 + weight * 0.3) * span(k, 0, 0.04) * (1 - span(k, 0.55, 1));
-    ctx.fillStyle = `rgba(3, 4, 14, ${dark.toFixed(3)})`;
-    ctx.fillRect(0, 0, W, H);
+    // The table dims for a heavy blow, so its light stands out
+    const dark = (fx.leader ? 0.4 : weight * 0.24) * span(k, 0, 0.05) * (1 - span(k, 0.35, 0.85));
+    if (dark > 0.01) {
+      ctx.fillStyle = `rgba(3, 4, 14, ${dark.toFixed(3)})`;
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    }
+    const picture = { kind: 'hit' as const, w: size * 1.2, h: size, scale: 0.6, time: 0, level: fx.blocked ? 1 : 0, reach: 1, seed };
+    const drawn = drawFire(ctx, { ...picture, progress: k, color: main, aim }, x - size * 0.6, y - size / 2);
     ctx.globalCompositeOperation = 'lighter';
 
-    // Streak left by the rush
-    if (fx.from && ms < 260) {
-      const s = 1 - ms / 260;
-      const len = Math.hypot(dx, dy);
+    // Short trail left by the rush
+    if (fx.from && ms < 200) {
+      const s = 1 - ms / 200;
+      const len = Math.min(Math.hypot(dx, dy), R * 2.4);
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(aim);
-      const g = ctx.createLinearGradient(-len, 0, 0, 0);
-      g.addColorStop(0, `${main}00`);
-      g.addColorStop(1, hot);
-      ctx.fillStyle = g;
-      ctx.globalAlpha = s;
-      const thick = (16 + weight * 30) * s;
-      ctx.beginPath();
-      ctx.moveTo(-len, 0);
-      ctx.lineTo(0, -thick);
-      ctx.lineTo(0, thick);
-      ctx.fill();
+      glow(ctx, main, -len * 0.45, 0, len * 0.6, (12 + weight * 16) * s, 0.8 * s);
       ctx.restore();
     }
-
-    ctx.save();
+    if (!drawn) {
+      const fade = 1 - span(k, 0.15, 0.8);
+      const grow = 0.4 + 0.6 * easeOut(span(k, 0, 0.35));
+      glow(ctx, main, x, y, R * grow, R * 0.8 * grow, 0.9 * fade);
+      glow(ctx, '#ffffff', x, y, R * 0.45 * grow, R * 0.36 * grow, 1 - span(k, 0, 0.4));
+    }
     ctx.translate(x, y);
+    paintSparks(ctx, sparks, k, main, hot);
+  });
+}
 
-    // Cracks glow in the table
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    const open = span(k, 0.02, 0.2);
-    ctx.globalAlpha = 0.8 * (1 - span(k, 0.45, 0.95));
-    for (const wide of [true, false]) {
-      ctx.strokeStyle = wide ? main : hot;
-      ctx.lineWidth = wide ? (fx.leader ? 9 : 6) : 2.2;
-      for (const line of cracks) {
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        line.slice(0, Math.ceil(open * line.length)).forEach(([px, py]) => ctx.lineTo(px, py));
-        ctx.stroke();
-      }
-    }
-
-    // Body of the blast
-    glow(ctx, deep, 0, 0, R * 1.5 * grow, R * 1.15 * grow, 0.85 * fade);
-    glow(ctx, main, 0, 0, R * 1.05 * grow, R * 0.8 * grow, 0.95 * fade);
-
-    for (const c of clouds) {
-      const s = span(k, c.late, c.late + 0.75);
-      if (s <= 0 || s >= 1) continue;
-      const out = easeOut(s);
-      const px = c.cos * c.far * out;
-      const py = c.sin * c.far * 0.75 * out - s * s * 50;
-      const r = c.r * (0.45 + out * 0.75);
-      glow(ctx, main, px, py, r, r, 0.75 * (1 - s));
-      glow(ctx, hot, px, py, r * 0.55, r * 0.55, 0.9 * (1 - span(s, 0, 0.55)));
-    }
-
-    // Crystal rays: thrown out at once, then they thin away while creeping on
-    for (const ray of rays) {
-      const out = easeOut(span(k, ray.late, ray.late + 0.2));
-      const thin = 1 - span(k, 0.28 + ray.late, 0.85);
-      if (out <= 0 || thin <= 0) continue;
-      const len = ray.len * (out + k * 0.25);
-      const w = ray.w * thin;
-      ctx.save();
-      ctx.rotate(ray.a);
-      ctx.globalAlpha = 0.85 * thin;
-      ctx.fillStyle = main;
-      ctx.beginPath();
-      ctx.moveTo(R * 0.1, 0);
-      ctx.lineTo(len * 0.35, -w);
-      ctx.lineTo(len, 0);
-      ctx.lineTo(len * 0.35, w);
-      ctx.fill();
-      ctx.fillStyle = hot;
-      ctx.beginPath();
-      ctx.moveTo(R * 0.06, 0);
-      ctx.lineTo(len * 0.3, -w * 0.4);
-      ctx.lineTo(len * 0.72, 0);
-      ctx.lineTo(len * 0.3, w * 0.4);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Two faceted shockwaves, turning against each other
-    for (const [from, to, size, turn] of [
-      [0, 0.42, 1.15, 0.5],
-      [0.08, 0.62, 1.6, -0.4],
-    ]) {
-      const s = span(k, from, to);
-      if (s <= 0 || s >= 1) continue;
-      starPath(ctx, R * size * easeOut(s), turn * s + aim, 0.72);
-      ctx.globalAlpha = 1 - s;
-      ctx.lineWidth = (fx.leader ? 26 : 12) * (1 - s) + 1;
-      ctx.strokeStyle = main;
-      ctx.stroke();
-      ctx.lineWidth *= 0.3;
-      ctx.strokeStyle = '#ffffff';
-      ctx.stroke();
-    }
-
-    // White heart, pulsing for as long as the attacker is buried in the target
-    const heart = (1 - span(k, 0.18, 0.7)) * (0.85 + 0.15 * Math.sin(ms * 0.06));
-    glow(ctx, '#ffffff', 0, 0, R * 0.7 * (0.5 + grow * 0.5), R * 0.58 * (0.5 + grow * 0.5), heart);
-    ctx.globalCompositeOperation = 'source-over';
-
-    // Splinters fall back onto the table
-    for (const s of shards) {
-      const out = easeOut(k);
-      const px = s.cos * s.far * out;
-      const py = s.sin * s.far * 0.75 * out - s.rise * Math.sin(Math.min(1, k * 1.3) * Math.PI) + k * k * 60;
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(s.spin * k);
-      ctx.scale(Math.cos(s.spin * k * 1.4), 1);
-      ctx.globalAlpha = 1 - span(k, 0.6, 1);
-      const z = s.size * (1 - k * 0.5);
-      for (const side of [1, -1]) {
-        ctx.fillStyle = side > 0 ? hot : main;
-        ctx.beginPath();
-        ctx.moveTo(0, -z * 1.5);
-        ctx.lineTo(side * z * 0.6, 0);
-        ctx.lineTo(0, z);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    ctx.restore();
-
-    // One white blink at contact
-    if (ms < 90) {
-      ctx.globalAlpha = (1 - ms / 90) * (fx.leader ? 0.5 : 0.1 + weight * 0.3);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, W, H);
+/** A destroyed card burns away where it lay, and its embers drift up. */
+export function playBurnAway(rect: DOMRect, color: string, ms: number, art?: string): void {
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const main = vivid(color);
+  if (prefersCalm()) {
+    runCanvas(ms * 0.5, 93, (ctx, k) => glow(ctx, main, x, y, rect.width * 0.7, rect.height * 0.7, 0.5 * (1 - k)));
+    return;
+  }
+  const margin = 24;
+  const seed = Math.random() * 60;
+  // The same crop of the art as the slot shows
+  let face: HTMLCanvasElement | null = null;
+  if (art) {
+    const img = new Image();
+    img.src = art;
+    const crop = (): void => {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(rect.width));
+      c.height = Math.max(1, Math.round(rect.height));
+      const zoom = Math.max(c.width / img.width, c.height / img.height);
+      const w = img.width * zoom;
+      const h = img.height * zoom;
+      c.getContext('2d')!.drawImage(img, (c.width - w) / 2, (c.height - h) * 0.2, w, h);
+      face = c;
+    };
+    img.decode().then(crop, () => {}); // unpacked in the background; without art the card burns in its colour
+  }
+  const embers = Array.from({ length: 26 }, () => {
+    const v = Math.random();
+    return {
+      px: (Math.random() - 0.5) * rect.width * 0.95,
+      py: (0.5 - v) * rect.height * 0.9,
+      late: 0.08 + (1 - v) * 0.4, // the bottom burns first
+      up: 40 + Math.random() * 90,
+      sway: (Math.random() - 0.5) * 50,
+      r: 2 + Math.random() * 3.5,
+    };
+  });
+  runCanvas(ms, 93, (ctx, k) => {
+    const picture = { kind: 'burn' as const, w: rect.width + margin * 2, h: rect.height + margin * 2, scale: 1, time: 0, level: face ? 1 : 0, reach: margin, seed, art: face };
+    const drawn = drawFire(ctx, { ...picture, progress: Math.min(1, k / 0.8), color: main }, rect.left - margin, rect.top - margin);
+    ctx.globalCompositeOperation = 'lighter';
+    if (!drawn) glow(ctx, main, x, y, rect.width * 0.8, rect.height * 0.8, 0.8 * (1 - k));
+    for (const e of embers) {
+      const life = span(k, e.late, e.late + 0.5);
+      if (life <= 0 || life >= 1) continue;
+      const r = e.r * (1 - life * 0.5);
+      glow(ctx, life < 0.5 ? '#ffc879' : main, x + e.px + e.sway * life * life, y + e.py - e.up * easeOut(life), r * 1.6, r * 1.6, Math.sin(life * Math.PI));
     }
   });
 }
@@ -296,34 +225,22 @@ export function playCharge(at: { x: number; y: number }, width: number, base: st
   if (prefersCalm()) return;
   const color = vivid(base);
   const hot = tint(color, 0.5);
-  const motes = Array.from({ length: Math.round(16 + weight * 26) }, () => ({
+  const motes = Array.from({ length: Math.round(10 + weight * 12) }, () => ({
     a: Math.random() * TAU,
     far: width * (0.7 + Math.random() * 0.7),
     from: Math.random() * 0.6,
   }));
   runCanvas(ms, 93, (ctx, k) => {
     // The rest of the table dims, so the eye is on the attacker before it moves
-    ctx.fillStyle = `rgba(3, 4, 14, ${(0.42 * easeOut(k)).toFixed(3)})`;
+    ctx.fillStyle = `rgba(3, 4, 14, ${((0.16 + weight * 0.2) * easeOut(k)).toFixed(3)})`;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.globalCompositeOperation = 'lighter';
     const r = width * (1.5 + weight * 0.5);
-    glow(ctx, color, at.x, at.y, r, r * 0.8, k);
+    glow(ctx, color, at.x, at.y, r, r * 0.8, k * 0.8);
     glow(ctx, hot, at.x, at.y, r * 0.75, r * 0.6, k * k);
-    // Two stars close in on the card
-    for (const late of [0, 0.35]) {
-      const s = span(k, late, late + 0.65);
-      if (s <= 0 || s >= 1) continue;
-      ctx.save();
-      ctx.translate(at.x, at.y);
-      starPath(ctx, width * (1.6 - 0.95 * s * s), s * 0.9, 0.72);
-      ctx.restore();
-      ctx.globalAlpha = Math.sin(s * Math.PI) * 0.9;
-      ctx.lineWidth = 2 + 4 * s;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-    }
     ctx.strokeStyle = hot;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
     for (const m of motes) {
       const s = span(k, m.from, m.from + 0.4);
       if (s <= 0 || s >= 1) continue;
@@ -425,6 +342,15 @@ export function playSlam(rect: DOMRect, color: string, size: number, ms: number)
       ctx.fillRect(-w, -h, w * 2, h * 2);
     }
   });
+}
+
+let cameraWarm = false;
+
+/** The very first zoom makes the browser prepare the whole table, which froze the first blow. Do it as the match opens. */
+export function warmCamera(): void {
+  if (cameraWarm) return;
+  cameraWarm = true;
+  pushCamera(window.innerWidth / 2, window.innerHeight / 2, 1.02, 500);
 }
 
 /** The view leans into a blow and eases back. */

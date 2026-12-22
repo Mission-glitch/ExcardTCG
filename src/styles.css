@@ -2955,74 +2955,8 @@ body {
   }
 }
 
-/* 4. Unit Destroyed: Crimson Cross-Slash + Flash + Shatter Shards */
-.vfx-destroy-flash {
-  position: fixed;
-  transform: translate(-50%, -50%);
-  border-radius: 12px;
-  background: radial-gradient(circle, #ffffff 0%, rgba(239, 68, 68, 0.9) 48%, transparent 80%);
-  pointer-events: none;
-  z-index: 94;
-  animation: vfxDestroyFlash calc(0.32s * var(--pace, 1)) ease-out forwards;
-}
-
-@keyframes vfxDestroyFlash {
-  0% {
-    transform: translate(-50%, -50%) scale(0.5);
-    opacity: 1;
-  }
-  40% {
-    transform: translate(-50%, -50%) scale(1.25);
-    opacity: 0.95;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1.5);
-    opacity: 0;
-  }
-}
-
-.vfx-destroy-slash {
-  position: fixed;
-  width: 170px;
-  height: 10px;
-  margin-left: -85px;
-  margin-top: -5px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent 0%, #ef4444 22%, #ffffff 50%, #ef4444 78%, transparent 100%);
-  box-shadow: 0 0 20px #ef4444, 0 0 36px #f87171;
-  pointer-events: none;
-  z-index: 97;
-  opacity: 0;
-  animation: vfxSlashCut calc(0.34s * var(--pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes vfxSlashCut {
-  0% {
-    transform: rotate(var(--slash-rot, 34deg)) scaleX(0.05) scaleY(1.8);
-    opacity: 1;
-  }
-  30% {
-    transform: rotate(var(--slash-rot, 34deg)) scaleX(1.15) scaleY(1);
-    opacity: 1;
-  }
-  100% {
-    transform: rotate(var(--slash-rot, 34deg)) scaleX(1.38) scaleY(0.12);
-    opacity: 0;
-  }
-}
-
-.vfx-destroy-shard {
-  position: fixed;
-  pointer-events: none;
-  z-index: 96;
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.85);
-  will-change: transform, opacity, filter;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .vfx-summon-pillar,
-  .vfx-destroy-slash,
-  .vfx-destroy-shard,
   .vfx-fly-card-wrap,
   .vfx-discard-ghost {
     animation-duration: 0.01ms !important;

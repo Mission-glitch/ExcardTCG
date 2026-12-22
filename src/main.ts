@@ -13,6 +13,7 @@ import {
 } from './bgm';
 import { mountExcardAuras } from './excard-aura';
 import { holdFalsionFire, igniteFalsion, mountFalsionFires } from './falsion-fire';
+import { warmCamera } from './impact';
 import { excardTheme } from './excard-paint';
 import { cancelExcardScene, excardSceneRemaining, playExcardScene, skipExcardScene } from './excard-scene';
 import { type Chronicle, newChronicle, observe, renderChronicle } from './chronicle';
@@ -776,6 +777,7 @@ function renderWithVfx(prev: GameState): void {
             accentColor: string;
             icon: string;
             name: string;
+            art?: string;
           } | null = null;
 
           if (prev.combat) {
@@ -799,6 +801,7 @@ function renderWithVfx(prev: GameState): void {
                     accentColor: vicDef.accentColor,
                     icon: factorIcon(vicDef.factor, 28),
                     name: vicDef.name,
+                    art: vicDef.art,
                   };
                 }
               }
@@ -892,6 +895,7 @@ function renderWithVfx(prev: GameState): void {
                 accentColor: def.accentColor,
                 icon: factorIcon(def.factor, 28),
                 name: def.name,
+                art: def.art,
               });
             } else {
               spawnBurstAt(sel, '#ef4444', 18, 1.8);
@@ -3362,6 +3366,7 @@ function render(): void {
   if (logScroll > 0) app.querySelector('.log-box')!.scrollTop = logScroll;
   mountExcardAuras();
   mountFalsionFires();
+  warmCamera();
   hideAirborneCards();
 
   if (state.combat) {
