@@ -6293,6 +6293,23 @@ img[src$='/leader-silas-ex.jpg'] {
   object-position: center 52% !important;
 }
 
+img[src$='/leader-illusia.jpg'] {
+  object-position: center 12% !important;
+}
+img[src$='/leader-krov.webp'] {
+  object-position: center 5% !important;
+}
+img[src$='/leader-krov-ex.webp'] {
+  object-position: center 3% !important;
+}
+/* The corner portrait is a much thinner strip: aim at the eyes */
+img.portrait-img[src$='/leader-krov.webp'] {
+  object-position: center 11% !important;
+}
+img.portrait-img[src$='/leader-krov-ex.webp'] {
+  object-position: center 8% !important;
+}
+
 /* ===== POWER / HEALTH RAISED OR LOWERED BY EFFECTS ===== */
 .stat-num {
   font: inherit;
