@@ -1,4 +1,4 @@
-// Falsion (5 or more damage): a short fire blast when it starts, then low flames on that player's half of the table.
+// Falsion (5 or more damage): a whirling ring of fire when it starts, then painted flames streaming over that player's half of the table.
 // Like the Excard aura, each canvas is kept between renders and moved into the fresh element.
 import { drawFire, prepareFire } from './fire-shader';
 import { easeOut, glow, prefersCalm, span, TAU } from './excard-paint';
@@ -98,19 +98,27 @@ function paintSimpleFlames({ ctx, w, h, level }: Fire, t: number, reach: number)
 
 }
 
-/** Sparks drifting up through the whole half; more of them near defeat. */
+/** Slivers of light flying the way the painted flames stream; more of them near defeat. */
 function paintSparks({ ctx, w, h, level }: Fire, t: number, reach: number): void {
-  const count = Math.round(16 + 26 * level);
+  const count = Math.round(10 + 20 * level);
+  ctx.lineCap = 'round';
   for (let i = 0; i < count; i++) {
     const age = t * (0.16 + rnd(i, 11) * 0.16) + rnd(i, 12);
     const turn = Math.floor(age);
     const life = age - turn;
-    const x = rnd(i + turn * 17, 13) * w + Math.sin(t * 1.6 + i * 2) * 9;
-    if (Math.abs(x / w - 0.5) * 2 > reach) continue;
-    const r = 1.6 + rnd(i, 14) * 2.4;
-    const twinkle = 0.65 + 0.35 * Math.sin(t * 9 + i * 3);
-    glow(ctx, '#ffae42', x, h - life * h * 0.95, r, r, Math.sin(life * Math.PI) * twinkle * level);
+    const y = h - life * h * 0.95;
+    const x = rnd(i + turn * 17, 13) * w * 1.2 - w * 0.2 + life * h * 1.2 + Math.sin(t * 1.6 + i * 2) * 6;
+    if (x < 0 || x > w || Math.abs(x / w - 0.5) * 2 > reach) continue;
+    const long = 2 + rnd(i, 14) * 7;
+    ctx.globalAlpha = Math.sin(life * Math.PI) * level;
+    ctx.strokeStyle = i % 3 ? '#ffd23c' : '#ff8a2b';
+    ctx.lineWidth = 1.2 + rnd(i, 15) * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + long * 0.8, y - long * 0.6);
+    ctx.stroke();
   }
+  ctx.globalAlpha = 1;
 }
 
 function paint(now: number): void {
@@ -214,8 +222,8 @@ export function igniteFalsion(pid: PlayerId, ms: number): void {
   layer.appendChild(canvas);
   const ctx = canvas.getContext('2d')!;
   const seed = Math.floor(Math.random() * 1000);
-  // Streaks thrown out of the fireball
-  const bits = Array.from({ length: 46 }, (_, i) => {
+  // Streaks thrown out of the ring
+  const bits = Array.from({ length: 26 }, (_, i) => {
     const a = rnd(i, seed) * TAU;
     return {
       cos: Math.cos(a),
@@ -251,7 +259,7 @@ export function igniteFalsion(pid: PlayerId, ms: number): void {
       const tail = easeOut(Math.max(0, life - 0.09)) * b.dist;
       const drop = life * life * 46; // sparks are heavy: they fall
       ctx.globalAlpha = Math.pow(1 - life, 1.2);
-      ctx.strokeStyle = life < 0.4 ? '#ffe3a0' : '#ff8a2b';
+      ctx.strokeStyle = life < 0.4 ? '#ffd9c2' : '#ff4a30';
       ctx.lineWidth = b.wide * (1 - life * 0.6);
       ctx.beginPath();
       ctx.moveTo(x + b.cos * tail, y + b.sin * tail + drop * 0.8);
