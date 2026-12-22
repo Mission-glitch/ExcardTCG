@@ -1,6 +1,6 @@
 // Plays the game's sound effects. sfx-set.ts decides which version of each sound the game uses.
 import { renderGameSound } from './sfx-set';
-import { SOUNDS, SoundId } from './sfx-synth';
+import { SOUNDS, SoundId, type SoundTake } from './sfx-synth';
 
 export type SfxKind = SoundId;
 
@@ -54,18 +54,42 @@ function ensureAudio(): AudioContext | null {
     limiter.attack.value = 0.002;
     limiter.release.value = 0.12;
     master.connect(limiter).connect(ctx.destination);
-    warmUp(ctx);
+    if (workerDied) warmUp(ctx);
   }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return ctx;
 }
 
 const buffers = new Map<SfxKind, AudioBuffer>();
+/** Sounds made by the worker, waiting for the first use. */
+const takes = new Map<SfxKind, SoundTake>();
+let workerDied = false;
+
+// Starts once the page has shown itself. Until a sound arrives, bufferFor makes it on the spot as before.
+if (typeof Worker !== 'undefined') {
+  setTimeout(() => {
+    try {
+      const worker = new Worker(new URL('./sfx-worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e: MessageEvent<{ kind: SfxKind; take: SoundTake }>) => {
+        if (!buffers.has(e.data.kind)) takes.set(e.data.kind, e.data.take);
+      };
+      worker.onerror = () => {
+        workerDied = true;
+        if (ctx) warmUp(ctx);
+      };
+    } catch {
+      workerDied = true;
+    }
+  }, 600);
+} else {
+  workerDied = true;
+}
 
 function bufferFor(audio: AudioContext, kind: SfxKind): AudioBuffer {
   let buffer = buffers.get(kind);
   if (!buffer) {
-    const take = renderGameSound(kind);
+    const take = takes.get(kind) ?? renderGameSound(kind);
+    takes.delete(kind);
     buffer = audio.createBuffer(2, take.left.length, take.rate);
     buffer.getChannelData(0).set(take.left);
     buffer.getChannelData(1).set(take.right);

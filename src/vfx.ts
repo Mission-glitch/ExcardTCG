@@ -1609,6 +1609,25 @@ export function playPhaseSequence(steps: PhaseStep[], onCleanup?: () => void): v
   runNextPhaseStep();
 }
 
+type BannerText = { icon: string; kicker: string; title: string; detail: string };
+const bannerInner = (step: BannerText): string => `
+    <div class="vfx-phase-stripe"></div>
+    <div class="vfx-phase-inner">
+      <div class="vfx-phase-icon">${step.icon}</div>
+      <div class="vfx-phase-text">
+        <div class="vfx-phase-kicker">${step.kicker}</div>
+        <div class="vfx-phase-title">${step.title}</div>
+        <div class="vfx-phase-detail">${step.detail}</div>
+      </div>
+    </div>
+    <div class="vfx-phase-progress"></div>
+    <div class="vfx-phase-hint">${isTouchUi() ? 'แตะที่ว่างเพื่อข้าม' : 'กด Space เพื่อข้ามไปขั้นถัดไป'}</div>
+  `;
+
+/** The turn banner standing still, so that it can be drawn once before it is needed. */
+export const phaseBannerHtml = (): string =>
+  `<div class="vfx-phase-banner" style="--ph-color:#7dd3fc;--ph-dur:9000ms">${bannerInner({ icon: uiIcon('spark', 26), kicker: 'TURN 1', title: 'BEGINNING PHASE', detail: 'เริ่มเทิร์น' })}</div>`;
+
 function runNextPhaseStep(): void {
   const step = phaseQueue.shift();
   if (!step) {
@@ -1636,19 +1655,7 @@ function runNextPhaseStep(): void {
   banner.className = 'vfx-phase-banner';
   banner.style.setProperty('--ph-color', step.color);
   banner.style.setProperty('--ph-dur', `${dur}ms`);
-  banner.innerHTML = `
-    <div class="vfx-phase-stripe"></div>
-    <div class="vfx-phase-inner">
-      <div class="vfx-phase-icon">${step.icon}</div>
-      <div class="vfx-phase-text">
-        <div class="vfx-phase-kicker">${step.kicker}</div>
-        <div class="vfx-phase-title">${step.title}</div>
-        <div class="vfx-phase-detail">${step.detail}</div>
-      </div>
-    </div>
-    <div class="vfx-phase-progress"></div>
-    <div class="vfx-phase-hint">${isTouchUi() ? 'แตะที่ว่างเพื่อข้าม' : 'กด Space เพื่อข้ามไปขั้นถัดไป'}</div>
-  `;
+  banner.innerHTML = bannerInner(step);
   layer.appendChild(banner);
   activePhaseEl = banner;
 

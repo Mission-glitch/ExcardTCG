@@ -1,5 +1,5 @@
 import './styles.css';
-import { MENU_MOOD, moodFromGame, tensionForDamage, themeForLeader } from './ambience';
+import { MENU_MOOD, moodFromGame, tensionForDamage, themeForLeader, type AmbientMood } from './ambience';
 import { initAmbientBackground, setAmbientMood } from './bg3d';
 import {
   adjustBgmVolume,
@@ -14,6 +14,7 @@ import {
 import { mountExcardAuras } from './excard-aura';
 import { holdFalsionFire, igniteFalsion, mountFalsionFires } from './falsion-fire';
 import { warmCamera } from './impact';
+import { stopWarmTable, warmTable } from './warm-table';
 import { menuLeader, menuMood, renderMenuHall, showMenuLeader, toggleMenuExcard } from './menu';
 import { excardTheme } from './excard-paint';
 import { cancelExcardScene, excardSceneRemaining, playExcardScene, skipExcardScene } from './excard-scene';
@@ -68,6 +69,7 @@ import {
   toggleSound,
   summonLandMs,
   type SummonGrade,
+  phaseBannerHtml,
 } from './vfx';
 import { applyAction, GameAction, HIDDEN_DEF_ID } from '../shared/actions';
 import { FACTOR_META, getCardDef, ILLUSIA_DECK, KROV_DECK } from '../shared/cards';
@@ -3090,9 +3092,40 @@ function render(): void {
     return;
   }
 
+  stopWarmTable();
   app.className = 'screen-game';
   const logScroll = app.querySelector('.log-box')?.scrollTop ?? 0;
   startBattleBgm();
+  app.innerHTML = gameHtml(mood);
+
+  if (logScroll > 0) app.querySelector('.log-box')!.scrollTop = logScroll;
+  mountExcardAuras();
+  mountFalsionFires();
+  warmCamera();
+  hideAirborneCards();
+
+  if (state.combat) {
+    const c = state.combat;
+    requestAnimationFrame(() => {
+      syncCombatTargetingArrows(
+        `[data-slot-id="${c.attackerOwner}:${c.attackerSlot}"]`,
+        `[data-slot-id="${c.targetOwner}:${c.targetSlot}"]`,
+        c.syncSlot ? `[data-slot-id="${c.attackerOwner}:${c.syncSlot}"]` : null
+      );
+    });
+  } else {
+    clearCombatTargetingArrows();
+  }
+
+  if (mode === 'tutorial') {
+    requestAnimationFrame(syncTutorialSpotlight);
+  } else {
+    clearTutorialSpotlight();
+  }
+}
+
+/** The whole table as HTML, for the state of the match right now. */
+function gameHtml(mood: AmbientMood): string {
   const isOnline = mode === 'online';
   const isBotMode = mode === 'bot';
   const isTutorial = mode === 'tutorial';
@@ -3217,7 +3250,7 @@ function render(): void {
     ? `<div class="online-toast">${onlineToast.iconHtml}<span>${escapeHtml(onlineToast.text)}</span></div>`
     : '';
 
-  app.innerHTML = `
+  return `
     <!-- Top-left: Bottom player's portrait (like reference layout) -->
     <div class="corner-portrait" style="grid-column:1;grid-row:1;">
       ${renderPortrait(bottomP, state.activePlayer === bottomP.id)}
@@ -3315,31 +3348,6 @@ function render(): void {
     ${onlineToastHtml}
     ${winnerHtml}
   `;
-
-  if (logScroll > 0) app.querySelector('.log-box')!.scrollTop = logScroll;
-  mountExcardAuras();
-  mountFalsionFires();
-  warmCamera();
-  hideAirborneCards();
-
-  if (state.combat) {
-    const c = state.combat;
-    requestAnimationFrame(() => {
-      syncCombatTargetingArrows(
-        `[data-slot-id="${c.attackerOwner}:${c.attackerSlot}"]`,
-        `[data-slot-id="${c.targetOwner}:${c.targetSlot}"]`,
-        c.syncSlot ? `[data-slot-id="${c.attackerOwner}:${c.syncSlot}"]` : null
-      );
-    });
-  } else {
-    clearCombatTargetingArrows();
-  }
-
-  if (mode === 'tutorial') {
-    requestAnimationFrame(syncTutorialSpotlight);
-  } else {
-    clearTutorialSpotlight();
-  }
 }
 
 function clearTutorialSpotlight(): void {
@@ -4182,6 +4190,32 @@ if (savedSession) {
   c.send({ t: 'rejoin', code: savedSession.code, token: savedSession.token });
 }
 render();
+
+/** What a table looks like in the middle of a match, for warmTable. Nothing here touches the real match. */
+function rehearsalHtml(phase: 'Mulligan' | 'Showdown'): string {
+  const real = state;
+  state = structuredClone(real);
+  try {
+    if (phase === 'Showdown') {
+      state.phase = 'Showdown';
+      for (const p of state.players) {
+        const units = p.deck.filter((c) => getCardDef(c.defId).kind === 'unit').slice(0, 2);
+        [p.board.front0, p.board.back1] = units;
+        if (units[1]) units[1].rested = true;
+        p.damage = p.deck.slice(-2);
+        p.graveyard = p.deck.slice(-4, -2);
+        p.soulPool = 5;
+      }
+    }
+    return gameHtml(moodFromGame(state, viewingSide)) + phaseBannerHtml();
+  } finally {
+    state = real;
+  }
+}
+// After the page has settled and the flames are ready
+setTimeout(() => {
+  if (screen !== 'game') void warmTable([() => rehearsalHtml('Mulligan'), () => rehearsalHtml('Showdown')]);
+}, 2200);
 
 // Right-click context menu on any actionable card
 document.addEventListener('contextmenu', (e) => {
