@@ -15,6 +15,7 @@ import { mountExcardAuras } from './excard-aura';
 import { holdFalsionFire, igniteFalsion, mountFalsionFires } from './falsion-fire';
 import { excardTheme } from './excard-paint';
 import { cancelExcardScene, excardSceneRemaining, playExcardScene, skipExcardScene } from './excard-scene';
+import { type Chronicle, newChronicle, observe, renderChronicle } from './chronicle';
 import { cancelFinisher, playFinisher, skipFinisher } from './finisher';
 import { factorTags } from './factors';
 import { factorGlyph, factorIcon, IconName, slotCrest, statusDot, stripLogEmojis, uiIcon } from './icons';
@@ -240,6 +241,7 @@ function handleServerMessage(msg: ServerMsg): void {
       if (prev) {
         renderWithVfx(prev);
       } else {
+        resetChronicle();
         clearCutInQueue();
         render();
         // Play cinematic VS Clash + 3D P1/P2 Coin Toss when a new online match begins!
@@ -409,6 +411,7 @@ function enterPracticeMode(): void {
   mode = 'practice';
   screen = 'game';
   state = createGame(savedDeckToRecipe(d0), savedDeckToRecipe(d1), undefined, { mulligan: true });
+  resetChronicle();
   undoStack = [];
   viewingSide = 0;
   selectedAttacker = null;
@@ -433,6 +436,7 @@ function enterBotMode(): void {
   mode = 'bot';
   screen = 'game';
   state = createGame(r0, r1, undefined, { mulligan: true });
+  resetChronicle();
   undoStack = [];
   viewingSide = 0;
   selectedAttacker = null;
@@ -454,6 +458,7 @@ function enterTutorialMode(): void {
   tutorialCompleted = false;
   tutorialIndex = 0;
   state = createTutorialGame();
+  resetChronicle();
   undoStack = [];
   viewingSide = 0;
   selectedAttacker = null;
@@ -520,7 +525,9 @@ function dispatchAction(action: GameAction, actor: PlayerId): void {
 
 function saveUndoSnapshot(): void {
   if (mode === 'online') return;
-  undoStack.push(structuredClone(state));
+  const snapshot = structuredClone(state);
+  chronicleAt.set(snapshot, structuredClone(chronicle));
+  undoStack.push(snapshot);
   if (undoStack.length > 40) undoStack.shift();
 }
 
@@ -529,6 +536,8 @@ function performUndo(): void {
   const prev = undoStack.pop();
   if (!prev) return;
   state = prev;
+  chronicle = chronicleAt.get(prev) ?? newChronicle();
+  chronicleShown = false;
   selectedAttacker = null;
   selectedAttackForceSync = null;
   mulliganSelected.clear();
@@ -544,6 +553,17 @@ let newlyDrawnUids = new Set<string>();
 const ACE_COST = 4;
 
 let newlySummonedSlots = new Set<string>();
+
+/** What happened in this match so far, told on the result window. */
+let chronicle: Chronicle = newChronicle();
+const chronicleAt = new WeakMap<GameState, Chronicle>();
+/** The result window plays its entrance once, not on every redraw. */
+let chronicleShown = false;
+
+function resetChronicle(): void {
+  chronicle = newChronicle();
+  chronicleShown = false;
+}
 
 /** Holds back the result window while the finishing blow plays. */
 let finisherPlaying = false;
@@ -592,6 +612,7 @@ function summonGrade(card: CardInstance): SummonGrade {
 }
 
 function renderWithVfx(prev: GameState): void {
+  observe(chronicle, prev, state);
   const justWon = prev.winner === null && state.winner !== null;
   if (justWon) {
     finisherPlaying = true;
@@ -3155,21 +3176,34 @@ function render(): void {
          </button>`
       : '';
 
-  const winnerHtml =
-    state.winner !== null && !finisherPlaying
-      ? `
+  let winnerHtml = '';
+  if (state.winner !== null && !finisherPlaying) {
+    const story = renderChronicle(chronicle, state, {
+      self: isSingleSeat ? viewingSide : 0,
+      labels: isSingleSeat
+        ? viewingSide === 0
+          ? ['คุณ', isOnline ? 'คู่แข่ง' : 'บอท']
+          : ['คู่แข่ง', 'คุณ']
+        : ['ฝั่ง 1', 'ฝั่ง 2'],
+      animate: !chronicleShown,
+    });
+    chronicleShown = true;
+    const buttons = isOnline
+      ? `<button class="btn btn-gold" data-action="leave-online">กลับหน้าล็อบบี้</button>`
+      : `<button class="btn" data-action="back-menu">${uiIcon('home', 14)} เมนูหลัก</button>
+         <button class="btn btn-gold" data-action="restart">เล่นใหม่อีกครั้ง</button>`;
+    winnerHtml = `
       <div class="winner-overlay">
-        <div class="winner-card">
-          <h2 class="winner-title">${uiIcon('trophy', 26)} ${escapeHtml(state.players[state.winner].name)} ชนะ!</h2>
-          <p style="color:#cbd5e1;margin-bottom:18px;">${escapeHtml(state.winReason ?? '')}</p>
+        <div class="winner-card ${story ? 'has-chronicle' : ''}">
           ${
-            isOnline
-              ? `<button class="btn btn-gold" data-action="leave-online" style="width:auto;padding:10px 24px;">กลับหน้าล็อบบี้</button>`
-              : `<button class="btn btn-gold" data-action="restart" style="width:auto;padding:10px 24px;">เล่นใหม่อีกครั้ง</button>`
+            story ??
+            `<h2 class="winner-title">${uiIcon('trophy', 26)} ${escapeHtml(state.players[state.winner].name)} ชนะ!</h2>
+             <p class="winner-reason">${escapeHtml(state.winReason ?? '')}</p>`
           }
+          <div class="winner-actions">${buttons}</div>
         </div>
-      </div>`
-      : '';
+      </div>`;
+  }
 
   const onlineStatusHtml = isOnline
     ? `
