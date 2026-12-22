@@ -206,18 +206,66 @@ void main() {
   gl_FragColor = vec4(min(col, 1.0), paper * 0.94);
 }`;
 
+/** A card settles on the table: a breath of coloured mist rolls out from under it. uLevel = how big the card is. The picture is the card with a margin of uReach page pixels. */
+const LAND_FRAG = `${COMMON}
+void main() {
+  vec2 c = gl_FragCoord.xy / uScale - uSize * 0.5;
+  vec2 half_ = uSize * 0.5 - uReach;
+  // Distance from the card, with corners so round that the mist never shows a frame
+  float soft = min(half_.x, half_.y) * 0.9;
+  vec2 e = abs(c) - half_ + soft;
+  float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - soft;
+  vec2 tight = abs(c) - half_ + 7.0;
+  float card = length(max(tight, 0.0)) + min(max(tight.x, tight.y), 0.0) - 7.0;
+  vec2 away = normalize(c / half_ + 0.0001);
+  float t = uBlast;
+  float grow = 1.0 - pow(1.0 - t, 3.2);
+  float far = uReach * (0.2 + 0.52 * grow);
+  float u = d / uReach;
+
+  // The mist is carried outwards while it curls
+  vec2 w = (c - away * uReach * 0.55 * grow) * 0.0125 * mix(1.25, 0.8, uLevel) + uSeed;
+  vec2 curl = vec2(fbm(w * 1.1 + vec2(t * 0.7, 0.0)), fbm(w * 1.1 + 23.0 - vec2(0.0, t * 0.6))) - 0.5;
+  float n = fbm(w * 1.5 + curl * 2.6);
+  float silk = 1.0 - abs(fbm(w * 1.2 - curl * 3.0 + 9.0) * 2.0 - 0.95) * 2.4;
+  // Some sides reach further than others, so the edge is a tide and not a ring
+  float tide = far * (0.5 + 1.05 * smoothstep(0.2, 0.75, fbm(away * 1.15 + w * 0.16 + 41.0)));
+  float k = d / max(tide, uReach * 0.26);
+  float behind = smoothstep(-0.25, 0.55, k + (n - 0.5) * 0.5);        // hollow near the card once it has left
+  float body = (1.0 - smoothstep(0.35, 1.15, k + (0.5 - n) * 1.5)) * mix(1.0, behind, 0.75 * smoothstep(0.1, 0.6, t));
+  float fade = pow(1.0 - t, 1.5);
+  float crest = exp(-pow((k - 0.78 + (n - 0.5) * 1.1) * 3.0, 2.0)) * (0.45 + 0.75 * max(silk, 0.0));
+  float outside = smoothstep(-5.0, 4.0, card);
+  float mist = body * (0.3 + 0.7 * n + 0.35 * max(silk, 0.0)) * fade * outside;
+  float heat = crest * fade * (1.0 - 0.5 * t) * outside;
+  vec3 deep = uColor * 0.55;
+  vec3 col = mix(deep, uColor, clamp(n * 1.3 + silk * 0.3, 0.0, 1.0)) * mist * mix(0.75, 1.0, uLevel);
+  col += mix(uColor, vec3(1.0), 0.65 * smoothstep(0.35, 0.9, heat)) * heat * heat * mix(0.75, 0.95, uLevel);
+
+  // Light squeezed out from under the edge at the moment of contact
+  float press = pow(1.0 - min(t * 3.4, 1.0), 2.0);
+  float line = exp(-abs(card) * 0.32);
+  float under = exp(-max(card, 0.0) / (uReach * 0.16)) * outside;
+  col += mix(uColor, vec3(1.0), 0.7) * line * press + mix(uColor, vec3(1.0), 0.2) * under * press * 0.75;
+  float inside = 1.0 - smoothstep(-2.0, 1.0, card);
+  col += mix(uColor, vec3(1.0), 0.6) * inside * pow(1.0 - min(t * 6.0, 1.0), 2.0) * mix(0.25, 0.5, uLevel);
+
+  float keep = 1.0 - smoothstep(0.72, 0.98, u);
+  gl_FragColor = vec4(min(col, 1.0), clamp(mist * 0.4, 0.0, 1.0)) * keep;
+}`;
+
 const UNIFORMS = ['uSize', 'uScale', 'uTime', 'uLevel', 'uReach', 'uBlast', 'uSeed', 'uColor', 'uAim'] as const;
 
-/** Flames on the mat, the Falsion fireball, a blow landing, a destroyed card. */
-export type FireKind = 'mat' | 'blast' | 'hit' | 'burn';
-const FRAGS: Record<FireKind, string> = { mat: MAT_FRAG, blast: BLAST_FRAG, hit: HIT_FRAG, burn: BURN_FRAG };
+/** Flames on the mat, the Falsion fireball, a blow landing, a destroyed card, a card settling on the table. */
+export type FireKind = 'mat' | 'blast' | 'hit' | 'burn' | 'land';
+const FRAGS: Record<FireKind, string> = { mat: MAT_FRAG, blast: BLAST_FRAG, hit: HIT_FRAG, burn: BURN_FRAG, land: LAND_FRAG };
 const KINDS = Object.keys(FRAGS) as FireKind[];
 
 export interface FirePicture {
   kind: FireKind;
   /** 0..1, for effects that end. */
   progress?: number;
-  /** '#rrggbb', for 'hit' and 'burn'. */
+  /** '#rrggbb', for 'hit', 'burn' and 'land'. */
   color?: string;
   /** The card's own picture, for 'burn'. */
   art?: HTMLCanvasElement | null;

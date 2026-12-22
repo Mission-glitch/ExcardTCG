@@ -1,5 +1,6 @@
 // Lightweight 60fps DOM/SVG VFX (SFX delegated to ./sfx)
 import { uiIcon } from './icons';
+import { glow } from './excard-paint';
 import { impactMs, playBurnAway, playCharge, playImpact, playSlam, pushCamera, type ImpactFx } from './impact';
 import { isSoundEnabled, playSfx, SfxKind, toggleSound } from './sfx';
 import { isTouchUi } from './touch';
@@ -536,6 +537,19 @@ export function hideAirborneCards(): void {
   }
 }
 
+/** Light behind an ace while it is shown. A small ready picture: the same light as CSS gradients froze the first ace. */
+function softHalo(color: string): HTMLCanvasElement {
+  const halo = document.createElement('canvas');
+  halo.className = 'vfx-summon-rays';
+  halo.width = halo.height = 160;
+  const ctx = halo.getContext('2d')!;
+  ctx.globalCompositeOperation = 'lighter';
+  glow(ctx, color, 80, 80, 76, 76, 0.5);
+  glow(ctx, color, 92, 96, 58, 48, 0.55);
+  glow(ctx, color, 66, 64, 46, 56, 0.6);
+  return halo;
+}
+
 export function animateUnitSummon(opts: {
   fromRect?: DOMRect | null;
   slotSelector: string;
@@ -588,7 +602,8 @@ export function animateUnitSummon(opts: {
     const show = add('vfx-summon-show');
     show.style.left = `${midX}px`;
     show.style.top = `${midY}px`;
-    show.innerHTML = `<div class="vfx-summon-rays"></div>${opts.cardHtml ?? ''}`;
+    show.innerHTML = opts.cardHtml ?? '';
+    show.prepend(softHalo(opts.accentColor));
     const from = opts.fromRect;
     const start = from
       ? `translate(${from.left + from.width / 2 - midX}px, ${from.top + from.height / 2 - midY}px)`
@@ -673,7 +688,7 @@ export function animateUnitSummon(opts: {
       after(420, () => landed.classList.remove('card-summon-slam'));
     }
     const size = ace ? 1 : opts.grade === 'unit' ? 0.4 : 0.1;
-    playSlam(slot, opts.accentColor, size, paceMs(ace ? 620 : 460));
+    playSlam(slot, opts.accentColor, size, paceMs(ace ? 900 : 620));
     if (ace) pushCamera(toX, toY, 1.03, paceMs(420));
     spawnFloatingTextAt(opts.slotSelector, opts.name, opts.accentColor, uiIcon('spark', 15));
     shakeArena(0.5 + size * 1.5);

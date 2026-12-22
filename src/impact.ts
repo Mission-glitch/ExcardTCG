@@ -1,6 +1,7 @@
 // Canvas effects for the two heaviest moments on the table: a blow landing and a card slamming down.
 // A blow is one flowing splash of light in the card's colour, thrown the way it was struck, with a few thin sparks.
 // Keep it to that: more shapes on top make it messy, not stronger.
+import { artFocus } from './art-focus';
 import { drawFire } from './fire-shader';
 import { easeOut, glow, prefersCalm, span, TAU } from './excard-paint';
 
@@ -190,7 +191,7 @@ export function playBurnAway(rect: DOMRect, color: string, ms: number, art?: str
       const zoom = Math.max(c.width / img.width, c.height / img.height);
       const w = img.width * zoom;
       const h = img.height * zoom;
-      c.getContext('2d')!.drawImage(img, (c.width - w) / 2, (c.height - h) * 0.2, w, h);
+      c.getContext('2d')!.drawImage(img, (c.width - w) / 2, (c.height - h) * artFocus(art), w, h);
       face = c;
     };
     img.decode().then(crop, () => {}); // unpacked in the background; without art the card burns in its colour
@@ -255,91 +256,57 @@ export function playCharge(at: { x: number; y: number }, width: number, base: st
   });
 }
 
-/** A card hits its slot: its own outline bursts outwards, dust rolls along the table, light stands up. */
-export function playSlam(rect: DOMRect, color: string, size: number, ms: number): void {
+/** A card settles in its slot: coloured mist rolls out from under it, its edge catches the light, a few motes rise. */
+export function playSlam(rect: DOMRect, base: string, size: number, ms: number): void {
   const x = rect.left + rect.width / 2;
   const y = rect.top + rect.height / 2;
   const w = rect.width / 2;
   const h = rect.height / 2;
   if (prefersCalm()) {
-    runCanvas(ms * 0.5, 94, (ctx, k) => glow(ctx, color, x, y, w * 1.3, h * 1.3, 0.5 * (1 - k)));
+    runCanvas(ms * 0.5, 94, (ctx, k) => glow(ctx, base, x, y, w * 1.3, h * 1.3, 0.5 * (1 - k)));
     return;
   }
+  const color = vivid(base);
   const hot = tint(color, 0.6);
-  const reach = 46 + size * 74;
-  const dust = Array.from({ length: Math.round(22 + size * 26) }, () => {
-    // Start somewhere on the card's edge and move straight out from it
-    const u = Math.random() * 2 - 1;
-    const out = Math.random() < 0.5 ? -1 : 1;
-    const flat = Math.random() < 0.5;
+  const reach = Math.min(rect.width, rect.height) * (0.62 + size * 0.75);
+  const seed = Math.random() * 60;
+  const motes = Array.from({ length: Math.round(5 + size * 13) }, () => {
+    const side = Math.random() * 2 - 1;
     return {
-      px: flat ? u * w : out * w,
-      py: flat ? out * h : u * h,
-      vx: flat ? u * 0.4 : out,
-      vy: flat ? out : u * 0.4,
-      far: reach * (0.5 + Math.random()),
-      r: 8 + Math.random() * 16,
+      px: side * w * 1.15,
+      py: (Math.random() < 0.5 ? -1 : 1) * h * (0.75 + Math.random() * 0.35),
+      out: side * reach * 0.35,
+      up: (22 + Math.random() * 60) * (0.8 + size * 0.7),
+      sway: (Math.random() - 0.5) * 22,
+      r: 1.5 + Math.random() * 1.8,
+      late: Math.random() * 0.25,
     };
   });
-  const blades = Array.from({ length: Math.round(12 + size * 14) }, () => ({
-    u: Math.random() * 2 - 1,
-    tall: (50 + Math.random() * 100) * (0.7 + size * 0.9),
-    w: 2 + Math.random() * 5,
-    late: Math.random() * 0.2,
-  }));
 
-  runCanvas(ms, 94, (ctx, k, real) => {
-    ctx.translate(x, y);
+  runCanvas(ms, 94, (ctx, k) => {
+    // Only an ace dims the table, so its mist has depth
+    const dark = size > 0.5 ? 0.3 * span(k, 0, 0.06) * (1 - span(k, 0.3, 0.9)) : 0;
+    if (dark > 0.01) {
+      ctx.fillStyle = `rgba(3, 4, 14, ${dark.toFixed(3)})`;
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    }
+    const picture = { kind: 'land' as const, w: rect.width + reach * 2, h: rect.height + reach * 2, scale: 0.6, time: 0, level: size, reach, seed };
+    const drawn = drawFire(ctx, { ...picture, progress: k, color }, rect.left - reach, rect.top - reach);
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, color, 0, 0, w * (1.6 + size * 0.6), h * (1.6 + size * 0.6), 0.8 * (1 - span(k, 0, 0.35)));
-    for (const d of dust) {
-      const out = easeOut(k) * d.far;
-      const r = d.r * (0.6 + k);
-      glow(ctx, color, d.px + d.vx * out, d.py + d.vy * out * 0.8, r, r, 0.55 * (1 - k));
+    if (!drawn) {
+      const out = reach * 0.8 * easeOut(k);
+      glow(ctx, color, x, y, w * 1.25 + out, h * 1.25 + out, 0.75 * Math.pow(1 - k, 1.5));
     }
-    // Outlines of the card, cut at the corners
-    for (const late of size > 0.5 ? [0, 0.12, 0.26] : [0, 0.14]) {
-      const s = span(k, late, late + 0.55);
-      if (s <= 0 || s >= 1) continue;
-      const g = reach * easeOut(s);
-      const hw = w + g;
-      const hh = h + g * 0.85;
-      const c = 14 + g * 0.35;
-      ctx.beginPath();
-      ctx.moveTo(-hw + c, -hh);
-      ctx.lineTo(hw - c, -hh);
-      ctx.lineTo(hw, -hh + c);
-      ctx.lineTo(hw, hh - c);
-      ctx.lineTo(hw - c, hh);
-      ctx.lineTo(-hw + c, hh);
-      ctx.lineTo(-hw, hh - c);
-      ctx.lineTo(-hw, -hh + c);
-      ctx.closePath();
-      ctx.globalAlpha = 1 - s;
-      ctx.lineWidth = 9 * (1 - s) + 1;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = hot;
-      ctx.stroke();
-    }
-    // Blades of light rise from its back edge, so the card itself stays readable
-    ctx.fillStyle = hot;
-    for (const b of blades) {
-      const up = easeOut(span(k, b.late, b.late + 0.25));
-      const thin = 1 - span(k, 0.3 + b.late, 0.95);
-      if (up <= 0 || thin <= 0) continue;
-      ctx.globalAlpha = 0.8 * thin;
-      ctx.beginPath();
-      ctx.moveTo(b.u * w - b.w * thin, -h * 0.85);
-      ctx.lineTo(b.u * w * 1.12, -h - b.tall * up);
-      ctx.lineTo(b.u * w + b.w * thin, -h * 0.85);
-      ctx.fill();
-    }
-    if (real < 110) {
-      ctx.globalAlpha = 1 - real / 110;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-w, -h, w * 2, h * 2);
+    for (const m of motes) {
+      const life = span(k, m.late, m.late + 0.7);
+      if (life <= 0 || life >= 1) continue;
+      const go = easeOut(life);
+      const r = m.r * (1 - life * 0.4);
+      const alpha = Math.sin(Math.pow(life, 0.6) * Math.PI);
+      const mx = x + m.px + m.out * go + m.sway * life * life;
+      const my = y + m.py - m.up * go;
+      glow(ctx, color, mx, my, r * 3.2, r * 3.2, 0.5 * alpha);
+      glow(ctx, hot, mx, my, r * 1.3, r * 1.3, alpha);
     }
   });
 }

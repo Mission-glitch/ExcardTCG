@@ -6486,37 +6486,20 @@ img.portrait-img[src$='/leader-krov-ex.webp'] {
   box-shadow: 0 0 44px var(--sum-c), 0 24px 50px rgba(0, 0, 0, 0.7);
 }
 
+/* Soft light behind an ace while it is shown */
 .vfx-summon-rays {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 420px;
-  height: 420px;
-  margin: -210px 0 0 -210px;
-  background: conic-gradient(
-    from 12deg,
-    transparent 14deg,
-    color-mix(in srgb, var(--sum-c) 75%, white) 20deg,
-    transparent 27deg 61deg,
-    var(--sum-c) 68deg,
-    transparent 76deg 118deg,
-    color-mix(in srgb, var(--sum-c) 75%, white) 126deg,
-    transparent 133deg 190deg,
-    var(--sum-c) 198deg,
-    transparent 206deg 242deg,
-    color-mix(in srgb, var(--sum-c) 75%, white) 250deg,
-    transparent 258deg 301deg,
-    var(--sum-c) 310deg,
-    transparent 318deg
-  );
-  -webkit-mask: radial-gradient(circle, #000 10%, transparent 70%);
-  mask: radial-gradient(circle, #000 10%, transparent 70%);
+  width: 460px;
+  height: 460px;
+  margin: -230px 0 0 -230px;
   animation: vfxSummonRays 6s linear infinite;
 }
 
 @keyframes vfxSummonRays {
   to {
-    transform: rotate(90deg);
+    transform: rotate(90deg) scale(1.12);
   }
 }
 
@@ -6524,9 +6507,8 @@ img.portrait-img[src$='/leader-krov-ex.webp'] {
   position: absolute;
   z-index: 91;
   border-radius: 10px;
-  border: 2px solid var(--sum-c);
   background: radial-gradient(ellipse at 50% 55%, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.1) 75%);
-  box-shadow: 0 0 22px var(--sum-c), inset 0 0 26px color-mix(in srgb, var(--sum-c) 55%, transparent);
+  box-shadow: 0 0 26px color-mix(in srgb, var(--sum-c) 80%, transparent), inset 0 0 22px color-mix(in srgb, var(--sum-c) 45%, transparent);
 }
 
 .vfx-summon-flyer {
