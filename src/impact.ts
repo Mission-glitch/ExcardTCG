@@ -1,9 +1,10 @@
 // Canvas effects for the two heaviest moments on the table: a blow landing and a card slamming down.
-// A blow is one flowing splash of light in the card's colour, thrown the way it was struck, with a few thin sparks.
+// A blow is one painted burst in the card's colour (hit-burst.ts), thrown the way it was struck.
 // Keep it to that: more shapes on top make it messy, not stronger.
 import { artFocus } from './art-focus';
 import { drawFire } from './fire-shader';
 import { easeOut, glow, prefersCalm, span, TAU } from './excard-paint';
+import { makeBurst } from './hit-burst';
 
 type Frame = (ctx: CanvasRenderingContext2D, k: number, ms: number) => void;
 
@@ -50,50 +51,6 @@ function runCanvas(ms: number, zIndex: number, paint: Frame): void {
   requestAnimationFrame(frame);
 }
 
-interface Spark {
-  cos: number;
-  sin: number;
-  far: number;
-  wide: number;
-  life: number;
-  late: number;
-}
-
-/** Thin sparks: thrown mostly along `aim`, slowing down and falling a little. */
-function makeSparks(count: number, aim: number, reach: number): Spark[] {
-  return Array.from({ length: count }, (_, i) => {
-    // Two random values together crowd the middle of the cone
-    const a = aim + (i % 5 === 0 ? Math.random() * TAU : (Math.random() + Math.random() - 1) * 1.15);
-    return {
-      cos: Math.cos(a),
-      sin: Math.sin(a),
-      far: reach * (0.45 + Math.random() * 0.85),
-      wide: 0.9 + Math.random() * 1.6,
-      life: 0.45 + Math.random() * 0.5,
-      late: Math.random() * 0.05,
-    };
-  });
-}
-
-function paintSparks(ctx: CanvasRenderingContext2D, sparks: Spark[], k: number, main: string, hot: string): void {
-  ctx.lineCap = 'round';
-  for (const p of sparks) {
-    const life = span(k, p.late, p.late + p.life);
-    if (life <= 0 || life >= 1) continue;
-    const head = easeOut(life) * p.far;
-    const tail = easeOut(Math.max(0, life - 0.1)) * p.far;
-    const drop = life * life * 34;
-    ctx.globalAlpha = Math.pow(1 - life, 1.3);
-    ctx.strokeStyle = life < 0.35 ? hot : main;
-    ctx.lineWidth = p.wide * (1 - life * 0.5);
-    ctx.beginPath();
-    ctx.moveTo(p.cos * tail, p.sin * tail * 0.85 + drop * 0.7);
-    ctx.lineTo(p.cos * head, p.sin * head * 0.85 + drop);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-}
-
 export interface ImpactFx {
   x: number;
   y: number;
@@ -127,26 +84,20 @@ export function playImpact(fx: ImpactFx): void {
   const R = fx.leader ? base * (0.3 + weight * 0.13) : base * (0.17 + weight * 0.11);
   // A block answers in cold steel, whatever the attacker's colour is
   const main = fx.blocked ? '#5ab4ff' : vivid(fx.color);
-  const hot = tint(main, 0.65);
   const dx = fx.from ? x - fx.from.x : 0;
   const dy = fx.from ? y - fx.from.y : -1;
   const aim = Math.atan2(dy, dx);
-  const seed = Math.random() * 60;
-  // Sparks bounce back off a shield
-  const sparks = makeSparks(Math.round((fx.leader ? 20 : 9) + weight * 12), fx.blocked ? aim + Math.PI : aim, R * 1.35);
-  const size = R * 3.3;
+  // Light bounces back off a shield
+  const burst = makeBurst({ R: R * 1.25, aim: fx.blocked ? aim + Math.PI : aim, color: main, weight: fx.leader ? Math.max(0.6, weight) : weight, blocked: fx.blocked ?? false });
 
   runCanvas(fx.ms, 94, (ctx, k, ms) => {
     // The table dims for a heavy blow, so its light stands out
-    const dark = (fx.leader ? 0.4 : weight * 0.24) * span(k, 0, 0.05) * (1 - span(k, 0.35, 0.85));
+    const dark = (fx.leader ? 0.42 : 0.1 + weight * 0.2) * span(k, 0, 0.05) * (1 - span(k, 0.35, 0.85));
     if (dark > 0.01) {
       ctx.fillStyle = `rgba(3, 4, 14, ${dark.toFixed(3)})`;
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     }
-    const picture = { kind: 'hit' as const, w: size * 1.2, h: size, scale: 0.6, time: 0, level: fx.blocked ? 1 : 0, reach: 1, seed };
-    const drawn = drawFire(ctx, { ...picture, progress: k, color: main, aim }, x - size * 0.6, y - size / 2);
     ctx.globalCompositeOperation = 'lighter';
-
     // Short trail left by the rush
     if (fx.from && ms < 200) {
       const s = 1 - ms / 200;
@@ -157,14 +108,8 @@ export function playImpact(fx: ImpactFx): void {
       glow(ctx, main, -len * 0.45, 0, len * 0.6, (12 + weight * 16) * s, 0.8 * s);
       ctx.restore();
     }
-    if (!drawn) {
-      const fade = 1 - span(k, 0.15, 0.8);
-      const grow = 0.4 + 0.6 * easeOut(span(k, 0, 0.35));
-      glow(ctx, main, x, y, R * grow, R * 0.8 * grow, 0.9 * fade);
-      glow(ctx, '#ffffff', x, y, R * 0.45 * grow, R * 0.36 * grow, 1 - span(k, 0, 0.4));
-    }
-    ctx.translate(x, y);
-    paintSparks(ctx, sparks, k, main, hot);
+    glow(ctx, main, x, y, R * 1.5, R * 1.35, 0.55 * Math.pow(1 - k, 2));
+    burst(ctx, x, y, k);
   });
 }
 

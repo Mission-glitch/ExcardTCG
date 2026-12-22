@@ -14,7 +14,6 @@ uniform float uLevel;  // 0..1, how close to losing
 uniform float uReach;  // 0..1, how far the fire has run from the Leader
 uniform float uBlast;  // 0..1, progress of an effect that ends
 uniform vec3 uColor;   // colour of the card behind a blow
-uniform float uAim;    // direction of a blow
 uniform float uSeed;
 uniform sampler2D uNoise;
 uniform sampler2D uArt;
@@ -137,52 +136,6 @@ void main() {
   gl_FragColor = vec4(min(col, 1.0), clamp(a, 0.0, 1.0));
 }`;
 
-/** A blow lands: a splash of light in the card's colour, thrown the way the attacker was moving. uLevel = blocked. */
-const HIT_FRAG = `${COMMON}
-void main() {
-  vec2 c = (gl_FragCoord.xy / uScale - uSize * 0.5) / (uSize.y * 0.5);
-  float t = uBlast;
-  float grow = 1.0 - pow(1.0 - t, 4.0);
-  float ca = cos(uAim), sa = sin(uAim);
-  vec2 q = vec2(c.x * ca + c.y * sa, -c.x * sa + c.y * ca); // +x is where the blow is going
-  vec2 lie = c * vec2(1.0, 1.3);                            // things on the table look flatter
-  float r = length(lie);
-
-  // Splash: silky folds that stretch forward, then tear apart into wisps
-  vec2 s = q - vec2(0.2 * grow, 0.0);
-  s *= vec2(s.x > 0.0 ? 0.72 : 1.3, 1.25);
-  float d = length(s) / (0.12 + 0.62 * grow);
-  vec2 w = q * 2.6 / (0.4 + grow * 0.8) + uSeed;
-  w += (vec2(fbm(w * 0.9 - vec2(t * 1.4, 0.0)), fbm(w * 0.9 + 19.0)) - 0.5) * 2.4;
-  float fold = 1.0 - abs(fbm(w - vec2(t * 1.6, 0.0)) * 2.0 - 0.95) * 2.6;
-  float body = fbm(w * 1.4 + 7.0);
-  float f = 1.05 - d + (body - 0.5) * 1.3 + fold * 0.22 - t * 0.95;
-  float on = smoothstep(0.0, 0.42, f) * (1.0 - smoothstep(0.55, 0.95, t));
-  float heat = clamp(f * 0.75 + fold * 0.3 - t * 0.5, 0.0, 1.0);
-  vec3 light = mix(uColor * 0.42, uColor, smoothstep(0.05, 0.4, heat));
-  light = mix(light, mix(uColor, vec3(1.0), 0.62), smoothstep(0.4, 0.75, heat));
-  light = mix(light, vec3(1.0), smoothstep(0.75, 1.0, heat));
-  vec3 col = light * on;
-  float a = on * mix(0.35, 0.8, heat);
-
-  // A torn breath of air ahead of the splash, gone before it can read as a drawn circle. A block keeps only the side that faced the blow, like a shield
-  float front = 0.12 + 0.5 * (1.0 - pow(1.0 - min(t * 2.4, 1.0), 2.0)) + (fbm(lie * 2.2 + uSeed) - 0.5) * 0.3 * (1.0 - uLevel);
-  float wide = 0.025 + 0.16 * t;
-  float wave = exp(-pow((r - front) / wide, 2.0)) * pow(1.0 - min(t * 2.4, 1.0), 1.5);
-  float facing = smoothstep(0.1, 0.95, -q.x / (length(q) + 0.001));
-  wave *= mix(0.75 * smoothstep(0.35, 0.75, noise(lie * 2.6 + uSeed)), facing * 2.0, uLevel);
-  col += mix(uColor, vec3(1.0), 0.45) * wave;
-
-  // Flash: round glow with a long thin glint across the blow
-  float flash = pow(1.0 - min(t * 3.2, 1.0), 2.0);
-  float glint = exp(-abs(q.x) * 26.0 - abs(q.y) * 3.6);
-  col += mix(uColor, vec3(1.0), 0.75) * flash * (exp(-dot(c, c) * 9.0) + glint);
-
-  vec2 e = abs(c / vec2(uSize.x / uSize.y, 1.0));
-  float keep = 1.0 - smoothstep(0.8, 1.0, max(e.x, e.y));
-  gl_FragColor = vec4(min(col, 1.0), clamp(a, 0.0, 1.0)) * keep;
-}`;
-
 /** A destroyed card burns away from the bottom. uLevel = its art is available. The picture is the card with a margin of uReach page pixels. */
 const BURN_FRAG = `${COMMON}
 void main() {
@@ -254,23 +207,21 @@ void main() {
   gl_FragColor = vec4(min(col, 1.0), clamp(mist * 0.4, 0.0, 1.0)) * keep;
 }`;
 
-const UNIFORMS = ['uSize', 'uScale', 'uTime', 'uLevel', 'uReach', 'uBlast', 'uSeed', 'uColor', 'uAim'] as const;
+const UNIFORMS = ['uSize', 'uScale', 'uTime', 'uLevel', 'uReach', 'uBlast', 'uSeed', 'uColor'] as const;
 
-/** Flames on the mat, the Falsion fireball, a blow landing, a destroyed card, a card settling on the table. */
-export type FireKind = 'mat' | 'blast' | 'hit' | 'burn' | 'land';
-const FRAGS: Record<FireKind, string> = { mat: MAT_FRAG, blast: BLAST_FRAG, hit: HIT_FRAG, burn: BURN_FRAG, land: LAND_FRAG };
+/** Flames on the mat, the Falsion fireball, a destroyed card, a card settling on the table. */
+export type FireKind = 'mat' | 'blast' | 'burn' | 'land';
+const FRAGS: Record<FireKind, string> = { mat: MAT_FRAG, blast: BLAST_FRAG, burn: BURN_FRAG, land: LAND_FRAG };
 const KINDS = Object.keys(FRAGS) as FireKind[];
 
 export interface FirePicture {
   kind: FireKind;
   /** 0..1, for effects that end. */
   progress?: number;
-  /** '#rrggbb', for 'hit', 'burn' and 'land'. */
+  /** '#rrggbb', for 'burn' and 'land'. */
   color?: string;
   /** The card's own picture, for 'burn'. */
   art?: HTMLCanvasElement | null;
-  /** Direction of the blow on screen, for 'hit'. */
-  aim?: number;
   /** Page pixels. */
   w: number;
   h: number;
@@ -409,7 +360,6 @@ export function drawFire(ctx: CanvasRenderingContext2D, pic: FirePicture, x: num
   gl.uniform1f(at.uBlast, pic.progress ?? 0);
   const rgb = parseInt((pic.color ?? '#ffffff').slice(1, 7), 16);
   gl.uniform3f(at.uColor, (rgb >> 16) / 255, ((rgb >> 8) & 255) / 255, (rgb & 255) / 255);
-  gl.uniform1f(at.uAim, -(pic.aim ?? 0)); // the picture's y axis points up
   gl.uniform1f(at.uSeed, pic.seed);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   ctx.drawImage(canvas, 0, canvas.height - ph, pw, ph, x, y, pic.w, pic.h);
