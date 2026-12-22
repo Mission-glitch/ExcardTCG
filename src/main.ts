@@ -28,6 +28,8 @@ import {
   animateCardDiscard,
   animateCardDraw,
   animateSpellCast,
+  animateDeckExile,
+  animateSoulGain,
   animateTentacleSlam,
   animateUnitAttackLunge,
   animateStatChange,
@@ -985,8 +987,6 @@ function renderWithVfx(prev: GameState): void {
           animateCardDiscard({
             fromRect,
             graveSelector: graveSel,
-            soulSelector: soulDiff > 0 ? soulSel : undefined,
-            soulGain: soulDiff > 0 ? soulDiff : 0,
             accentColor: def.accentColor,
             icon: factorIcon(def.factor, 30),
             name: def.name,
@@ -996,28 +996,34 @@ function renderWithVfx(prev: GameState): void {
 
       if (soulDiff > 0) {
         const open = new Set(pPrev.damage.filter((c) => !c.faceDown).map((c) => c.uid));
-        const broken = !playedDiscardAnim && pNext.damage.some((c) => c.faceDown && open.has(c.uid));
-        // With a discard, the number climbs when the first Soul orbs reach the pool
-        const soulAt = playedDiscardAnim ? 480 : resultAt;
-        atBeat(soulAt, () => {
-          playSfx(broken ? 'soulbreak' : 'soul');
-          if (!playedDiscardAnim) {
-            pulseZone(soulSel, '#46c8ff');
-            spawnBurstAt(soulSel, '#46c8ff', 12, 1.4);
-          }
-          countTo(document.querySelector<HTMLElement>(`${soulSel} .soul-val`), pPrev.soulPool, pNext.soulPool);
-          spawnFloatingTextAt(soulSel, `+${soulDiff} Soul`, '#46c8ff', uiIcon('soul', 14));
+        const broken = pNext.damage.filter((c) => c.faceDown && open.has(c.uid));
+        const middle = (r: DOMRect | undefined) => (r && r.width > 0 ? [{ x: r.left + r.width / 2, y: r.top + r.height / 2 }] : []);
+        const spot = (sel: string) => middle(document.querySelector(sel)?.getBoundingClientRect());
+        // From the cards that gave it: discarded ones, turned damage cards, else the hidden hand or the Leader
+        let from = [
+          ...discardedCards.flatMap((c) => middle(handRects.get(c.uid))),
+          ...broken.flatMap((c) => spot(`[data-dmg-zone="${pid}"] [data-uid="${c.uid}"]`)),
+        ];
+        const gaveHidden = pNext.hand.length < pPrev.hand.length && newGraveUids.size > 0 && !castSpell;
+        if (from.length === 0 && gaveHidden && pid !== viewingSide) from = spot('.opp-hand-bar');
+        if (from.length === 0) from = spot(`[data-slot-id="${pid}:leader"]`);
+        // A discarded card lifts off first
+        atBeat(playedDiscardAnim ? 110 : resultAt, () => {
+          if (broken.length > 0) playSfx('soulbreak');
+          animateSoulGain({ from, soulSelector: soulSel, before: pPrev.soulPool, after: pNext.soulPool });
         });
-        holdEffects(soulAt + 700);
       }
 
       // Entropy: cards eaten from the deck, and sealed damage cards
       const exiled = pNext.exile.length - pPrev.exile.length;
-      if (exiled > 0 && !castSpell) {
+      // Nothing else on the table held them before, so they came off the deck
+      const seenBefore = new Set([...pPrev.exile, ...pPrev.graveyard, ...pPrev.hand, ...pPrev.damage, ...Object.values(pPrev.board)].map((c) => c?.uid));
+      const fromDeck = Math.min(pNext.exile.filter((c) => !seenBefore.has(c.uid)).length, pPrev.deck.length - pNext.deck.length);
+      if (exiled > 0 && (!castSpell || fromDeck > 0)) {
         atBeat(resultAt, () => {
+          if (fromDeck > 0) animateDeckExile(`[data-deck-zone="${pid}"]`, fromDeck);
           playSfx('discard');
           pulseZone(`[data-exile-zone="${pid}"]`, '#f5b301');
-          spawnBurstAt(`[data-deck-zone="${pid}"]`, '#f5b301', 14, 1.5);
           spawnFloatingTextAt(`[data-exile-zone="${pid}"]`, `Exile +${exiled}`, '#ffcb3d', uiIcon('exile', 14));
         });
         holdEffects(resultAt + 700);

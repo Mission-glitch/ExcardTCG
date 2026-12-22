@@ -4,7 +4,9 @@
 import { artFocus } from './art-focus';
 import { drawFire } from './fire-shader';
 import { easeOut, glow, prefersCalm, span, TAU } from './excard-paint';
+import { HOLE_MS, makeBlackHole } from './black-hole';
 import { makeBurst } from './hit-burst';
+import { makeSkulls, skullsMs } from './soul-skulls';
 import { makeSlam } from './tentacle-slam';
 
 type Frame = (ctx: CanvasRenderingContext2D, k: number, ms: number) => void;
@@ -123,6 +125,20 @@ export function playTentacle(opts: { root: { x: number; y: number }; target: { x
   const lean = Math.sin(Math.atan2(target.y - root.y, target.x - root.x)) * (root.x - window.innerWidth / 2);
   const paint = makeSlam({ ...opts, side: lean < 0 ? -1 : 1 });
   runCanvas(opts.contact + opts.stay + opts.back, 93, (ctx, _k, ms) => paint(ctx, ms));
+}
+
+/** A black hole over the deck takes `count` cards away. */
+export function playBlackHole(at: { x: number; y: number }, count: number, pace: number): void {
+  const R = Math.max(26, Math.min(62, Math.min(window.innerWidth, window.innerHeight) * 0.058));
+  const paint = makeBlackHole(R, count);
+  runCanvas(HOLE_MS * pace, 95, (ctx, k) => paint(ctx, at.x, at.y, k));
+}
+
+/** One skull of fire for every Soul flies to the pool. `pace` = real milliseconds per unpaced one. */
+export function playSkulls(from: { x: number; y: number }[], to: { x: number; y: number }, count: number, pace: number): void {
+  const unit = Math.max(12, Math.min(24, Math.min(window.innerWidth, window.innerHeight) * 0.026));
+  const paint = makeSkulls(from, to, count, unit, window.innerWidth);
+  runCanvas((skullsMs(count) + 280) * pace, 96, (ctx, _k, ms) => paint(ctx, ms / pace));
 }
 
 /** A destroyed card burns away where it lay, and its embers drift up. */

@@ -2,7 +2,9 @@
 import { uiIcon } from './icons';
 import { glow } from './excard-paint';
 import { prefersCalm } from './excard-paint';
-import { impactMs, playBurnAway, playCharge, playImpact, playSlam, playTentacle, pushCamera, type ImpactFx } from './impact';
+import { impactMs, playBurnAway, playCharge, playBlackHole, playImpact, playSkulls, playSlam, playTentacle, pushCamera, type ImpactFx } from './impact';
+import { HOLE_MS } from './black-hole';
+import { SKULL_FLIGHT_MS, skullsMs } from './soul-skulls';
 import { SLAM_BACK_MS, SLAM_CONTACT_MS, SLAM_STAY_MS } from './tentacle-slam';
 import { isSoundEnabled, playSfx, SfxKind, toggleSound } from './sfx';
 import { isTouchUi } from './touch';
@@ -392,8 +394,6 @@ export function animateCardDraw(opts: {
 export function animateCardDiscard(opts: {
   fromRect: DOMRect;
   graveSelector: string;
-  soulSelector?: string;
-  soulGain?: number;
   accentColor: string;
   icon: string;
   name: string;
@@ -484,30 +484,32 @@ export function animateCardDiscard(opts: {
     layer.appendChild(ember);
     after(700, () => ember.remove());
   }
+}
 
-  // 4. Soul Orbs streaking into the Soul Pool!
-  if (opts.soulSelector && (opts.soulGain ?? 0) > 0) {
-    const soulPt = getElementCenter(opts.soulSelector);
-    if (soulPt) {
-      const orbCount = Math.min(5, Math.max(2, opts.soulGain ?? 2));
-      for (let i = 0; i < orbCount; i++) {
-        spawnSoulOrb(
-          fromX + (Math.random() - 0.5) * 24,
-          fromY - 12,
-          soulPt.x,
-          soulPt.y,
-          '#46c8ff',
-          Math.round((70 + i * 55) * s),
-          i === orbCount - 1
-            ? () => {
-                pulseZone(opts.soulSelector!, '#46c8ff');
-                spawnBurstAtPoint(soulPt.x, soulPt.y, '#46c8ff', 10, 1.25);
-              }
-            : undefined
-        );
-      }
-    }
-  }
+/** Cards leave the deck for good through a black hole. */
+export function animateDeckExile(deckSelector: string, count: number): void {
+  const at = getElementCenter(deckSelector);
+  if (at && !prefersCalm()) playBlackHole(at, count, paceMs(1000) / 1000);
+  holdEffects(HOLE_MS);
+}
+
+/** Soul leaves the cards at `from` as skulls of fire and gathers in the pool; its number climbs as they arrive. Returns the unpaced time the last one needs. */
+export function animateSoulGain(opts: { from: { x: number; y: number }[]; soulSelector: string; before: number; after: number }): number {
+  const { from, soulSelector, before } = opts;
+  const gain = opts.after - before;
+  const to = getElementCenter(soulSelector);
+  const calm = prefersCalm() || !to || from.length === 0;
+  const first = calm ? 0 : SKULL_FLIGHT_MS;
+  const last = calm ? 0 : skullsMs(gain);
+  if (!calm) playSkulls(from, to, gain, paceMs(1000) / 1000);
+  atBeat(first, () => {
+    playSfx('soul');
+    pulseZone(soulSelector, '#3fe3ad');
+    countTo(document.querySelector<HTMLElement>(`${soulSelector} .soul-val`), before, opts.after, Math.max(260, paceMs(last - first)));
+    spawnFloatingTextAt(soulSelector, `+${gain} Soul`, '#7dffd0', uiIcon('soul', 14));
+  });
+  holdEffects(last + 450);
+  return last;
 }
 
 // ===== 3. CARD ENTERS THE TABLE (SHOW -> HOVER OVER THE SLOT -> SLAM) =====
