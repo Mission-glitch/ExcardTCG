@@ -117,3 +117,6 @@
 - เล่นเวท Cost 3 → ได้โทเคน ①→②→③ (+1 Soul, เทิร์นละ 3 ครั้ง) · ใช้โทเคนครบ 3 แบบ → Excard · ร่าง Ex: เวท Cost 3 ให้ร่างแยก +3/+3
 - ภาพ `public/assets/cards/leader-mermuda(.webp|-ex.webp)` · ฉากแปลงร่างสไตล์ `ritual` (excard-scene.ts) · ออร่าวงสามเหลี่ยมหมุน 3 มิติ + สายฟ้าแดง (excard-aura.ts)
 - บอทเล่นได้ · winrate จำลองราว 50%
+
+## 2026-12-22: รูป Krov ใหม่
+- ร่างปกติ `public/assets/cards/leader-krov.webp` และร่าง Ex `leader-krov-ex.webp` (รูปจากผู้ใช้) ชี้ใน `shared/cards.ts` และ `shared/protocol.ts` ไฟล์ .jpg เดิมยังเก็บไว้แต่ไม่ได้ใช้แล้ว

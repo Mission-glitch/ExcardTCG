@@ -16,7 +16,7 @@ export const STARTER_DECKS: Record<DeckKey, { recipe: DeckRecipe; short: string;
     recipe: KROV_DECK,
     short: 'Krov Lans',
     factors: 'Resonance / Aegis',
-    art: '/assets/cards/leader-krov.jpg',
+    art: '/assets/cards/leader-krov.webp',
   },
   vera: {
     recipe: VERA_DECK,
