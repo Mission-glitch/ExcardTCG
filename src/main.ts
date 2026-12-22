@@ -16,6 +16,7 @@ import { holdFalsionFire, igniteFalsion, mountFalsionFires } from './falsion-fir
 import { excardTheme } from './excard-paint';
 import { cancelExcardScene, excardSceneRemaining, playExcardScene, skipExcardScene } from './excard-scene';
 import { type Chronicle, newChronicle, observe, renderChronicle } from './chronicle';
+import { renderBattleLog } from './battle-log';
 import { cancelFinisher, playFinisher, skipFinisher } from './finisher';
 import { factorTags } from './factors';
 import { factorGlyph, factorIcon, IconName, slotCrest, statusDot, stripLogEmojis, uiIcon } from './icons';
@@ -110,6 +111,7 @@ import {
   renderDeckBuilder,
   updateDeckBuilderHoverPreview,
 } from './deckbuilder';
+import { initLongPress, isTouchUi } from './touch';
 import { findStatChanges, getBaseStats, hpTone, powerTone, StatChange, StatTone } from './stat-changes';
 import { getAllDecks, getDeckById, savedDeckToRecipe, validateDeck } from './decks';
 import { formatCardTextWithKeywords, hideKeywordTooltip, initKeywordTooltips } from './keywords';
@@ -1537,6 +1539,8 @@ function isCancellableChoice(): boolean {
   return false;
 }
 let autoSwitch = true;
+/** Phones only: the battle log is folded away until the turn bar is tapped. */
+let logOpen = false;
 let autoSync = true;
 let selectedAttacker: SlotKey | 'leader' | null = null;
 let selectedAttackForceSync: boolean | null = null;
@@ -1553,6 +1557,9 @@ let contextMenu: {
   y: number;
   title: string;
   items: ContextMenuItem[];
+  /** Phones: shown as a sheet with the whole card on it. */
+  sheet?: boolean;
+  note?: string;
 } | null = null;
 let hoveredCard: {
   def: CardDef;
@@ -3127,7 +3134,8 @@ function render(): void {
     return;
   }
 
-  app.className = '';
+  app.className = 'screen-game';
+  const logScroll = app.querySelector('.log-box')?.scrollTop ?? 0;
   startBattleBgm();
   const isOnline = mode === 'online';
   const isBotMode = mode === 'bot';
@@ -3238,10 +3246,12 @@ function render(): void {
   const rightTopControls = isSingleSeat
     ? ''
     : `
+      <div class="seat-controls">
       <button class="btn btn-primary" data-action="switch-side">Switch Side (P${viewingSide + 1})</button>
       <button class="btn btn-toggle ${autoSwitch ? 'on' : ''}" data-action="toggle-autoswitch">
         Auto-Switch: ${autoSwitch ? 'ON' : 'OFF'}
       </button>
+      </div>
     `;
 
   const tutorialCoachHtml = isTutorial ? renderTutorialCoach() : '';
@@ -3267,9 +3277,9 @@ function render(): void {
     </div>
 
     <!-- Left Controls & Battle Log -->
-    <div class="left-panel">
+    <div class="left-panel ${logOpen ? 'log-open' : ''}">
       ${onlineStatusHtml}
-      <div class="turn-status ${state.phase === 'Mulligan' ? 'turn-mulligan' : state.activePlayer === viewingSide ? 'turn-mine' : 'turn-opp'}">
+      <div class="turn-status ${state.phase === 'Mulligan' ? 'turn-mulligan' : state.activePlayer === viewingSide ? 'turn-mine' : 'turn-opp'}" data-action="toggle-log">
         <div class="turn-header-row">
           <span class="turn-kicker">${state.phase === 'Mulligan' ? 'PREPARATION' : state.activePlayer === viewingSide ? 'YOUR TURN' : 'ENEMY TURN'}</span>
           <span class="turn-num">${state.turn}</span>
@@ -3277,6 +3287,7 @@ function render(): void {
         <div class="phase-name">${state.phase.toUpperCase()}</div>
         <div class="turn-player">${escapeHtml(activeP.name.split(' ')[0])}</div>
       </div>
+      <div class="game-actions">
       <button class="btn btn-primary" data-action="next-phase" ${phaseBtnDisabled ? 'disabled' : ''}>
         ${phaseBtnLabel}
       </button>
@@ -3288,9 +3299,10 @@ function render(): void {
         Auto-Sync: ${autoSync ? 'ON' : 'OFF'}
       </button>
       ${undoBtn}
+      </div>
       <button class="btn settings-btn" data-action="toggle-settings" aria-expanded="${settingsOpen}">${uiIcon('gear', 14)} ตั้งค่า</button>
       <div class="log-box">
-        ${state.log.map((l) => `<div class="log-entry">${escapeHtml(stripLogEmojis(l))}</div>`).join('')}
+        ${renderBattleLog(state, isSingleSeat ? viewingSide : 0)}
       </div>
     </div>
 
@@ -3338,6 +3350,7 @@ function render(): void {
     </div>
 
     ${renderActionBanner()}
+    <div class="rotate-hint">หมุนมือถือเป็นแนวตั้ง<br/>เพื่อให้เห็นสนามครบทั้งสองฝั่ง</div>
     ${tutorialCoachHtml}
     ${renderZoneInspectorModal()}
     ${renderSettings()}
@@ -3346,6 +3359,7 @@ function render(): void {
     ${winnerHtml}
   `;
 
+  if (logScroll > 0) app.querySelector('.log-box')!.scrollTop = logScroll;
   mountExcardAuras();
   mountFalsionFires();
   hideAirborneCards();
@@ -3401,6 +3415,16 @@ function syncTutorialSpotlight(): void {
 
   // Spotlight every interactive target for the current step
   const targets = document.querySelectorAll<HTMLElement>(focus);
+  if (coachEl && isTouchUi() && targets.length > 0) {
+    const spot = targets[0].getBoundingClientRect();
+    const high = spot.top + spot.height / 2 < h / 2;
+    if (coachEl.classList.contains('at-top') === high) {
+      coachEl.classList.toggle('at-top', !high);
+      cutouts.length = 0;
+      const c = coachEl.getBoundingClientRect();
+      cutouts.push({ x: c.left - 4, y: c.top - 4, w: c.width + 8, h: c.height + 8, r: 14, isTarget: false });
+    }
+  }
   targets.forEach((el) => {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) {
@@ -3457,7 +3481,27 @@ document.addEventListener('transitionend', (e) => {
   }
 });
 
+function renderCardSheet(): string {
+  if (!contextMenu) return '';
+  return `
+    <div class="card-sheet-shade" data-action="noop"></div>
+    <div class="context-menu card-sheet" data-action="settings-hold" role="dialog" aria-label="รายละเอียดการ์ด">
+      <div class="card-sheet-info">${renderZoomPanel()}</div>
+      ${contextMenu.note ? `<p class="card-sheet-note">${escapeHtml(contextMenu.note)}</p>` : ''}
+      <div class="card-sheet-actions">
+        ${contextMenu.items
+          .map(
+            (item, i) =>
+              `<button class="btn ${item.tone === 'danger' ? 'btn-danger' : item.tone === 'accent' ? 'btn-primary' : ''}" data-action="ctx-item" data-ctx-idx="${i}">${item.icon ? uiIcon(item.icon, 15) : ''} ${escapeHtml(item.label)}</button>`
+          )
+          .join('')}
+        <button class="btn" data-action="noop">ปิด</button>
+      </div>
+    </div>`;
+}
+
 function renderContextMenu(): string {
+  if (contextMenu?.sheet) return renderCardSheet();
   if (!contextMenu || contextMenu.items.length === 0) return '';
   const menuWidth = 215;
   const estHeight = 40 + contextMenu.items.length * 42;
@@ -3551,6 +3595,10 @@ const UI_CLICK_ACTIONS = new Set([
 document.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
   if (target?.dataset.action === 'settings-hold') return;
+  if (screen === 'game' && isTouchUi() && !contextMenu && !settingsOpen && tapReadsCard(target?.dataset.action)) {
+    if (openCardSheet(e.target as HTMLElement)) return;
+    if (skipEffects()) return;
+  }
   // Any click outside the settings panel closes it and still does its normal job
   const closeSettings =
     settingsOpen &&
@@ -3864,6 +3912,10 @@ document.addEventListener('click', (e) => {
       autoSync = !autoSync;
       render();
       return;
+    case 'toggle-log':
+      if (isTouchUi()) logOpen = !logOpen;
+      render();
+      return;
     case 'toggle-settings':
       settingsOpen = !settingsOpen;
       render();
@@ -4047,15 +4099,29 @@ document.addEventListener('mouseover', (e) => {
     return;
   }
 
-  const el = (e.target as HTMLElement).closest<HTMLElement>(
-    '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg], [data-hover-def]'
-  );
+  // A tap also sends this event; on a phone the card sheet reads the card instead
+  if (isTouchUi()) return;
+  const el = (e.target as HTMLElement).closest<HTMLElement>(CARD_SELECTOR);
   if (!el) return;
+  pointAtCard(el);
 
+  hideKeywordTooltip();
+  const zoom = document.getElementById('zoom-panel');
+  if (zoom) zoom.innerHTML = renderZoomPanel();
+});
+
+/** Any card face on the table, in a hand or in a list. */
+const CARD_SELECTOR =
+  '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg], [data-hover-def]';
+
+/** Makes this the card the zoom panel (or the card sheet on a phone) describes. False when its face is hidden. */
+function pointAtCard(el: HTMLElement): boolean {
+  const before = hoveredCard;
+  hoveredCard = null;
   if (el.dataset.hoverDef) {
     const defId = el.dataset.hoverDef;
     if (defId !== HIDDEN_DEF_ID) {
-      hoveredCard = { def: getCardDef(defId) };
+      hoveredCard = { def: getCardDef(defId), isEx: el.dataset.hoverEx !== undefined };
     }
   } else if (el.dataset.hoverLeader !== undefined) {
     const pid = Number(el.dataset.hoverLeader) as PlayerId;
@@ -4099,11 +4165,36 @@ document.addEventListener('mouseover', (e) => {
       hoveredCard = { def: getCardDef(c.defId) };
     }
   }
+  if (hoveredCard) return true;
+  hoveredCard = before;
+  return false;
+}
 
-  hideKeywordTooltip();
-  const zoom = document.getElementById('zoom-panel');
-  if (zoom) zoom.innerHTML = renderZoomPanel();
-});
+/** Phones: everything about one card, with what can be done with it right now. */
+function openCardSheet(from: HTMLElement): boolean {
+  const el = from.closest<HTMLElement>(CARD_SELECTOR);
+  if (screen !== 'game' || !el || !pointAtCard(el)) return false;
+  const { title, items } = isPhaseTransitionLocked() ? { title: '', items: [] } : cardActions(el);
+  let note = '';
+  if (el.dataset.hoverHand) {
+    const [pidStr, uid] = el.dataset.hoverHand.split(':');
+    const pid = Number(pidStr) as PlayerId;
+    const c = state.players[pid].hand.find((h) => h.uid === uid);
+    const lacking = c ? getEffectiveCost(state, pid, c) - state.players[pid].soulPool : 0;
+    if (pid === viewingSide && state.activePlayer === pid && lacking > 0) note = `ขาดอีก ${lacking} Soul จึงจะเล่นใบนี้ได้`;
+  }
+  playSfx('tap');
+  contextMenu = { x: 0, y: 0, title, items, sheet: true, note };
+  render();
+  return true;
+}
+
+initLongPress((el) => (el.closest('.context-menu') ? false : openCardSheet(el)));
+
+/** On a phone these taps open the card first instead of acting at once: a finger is easy to misplace. */
+function tapReadsCard(action: string | undefined): boolean {
+  return !action || action === 'noop' || action === 'play-hand' || action === 'soulbreak';
+}
 
 // Auto-rejoin if user refreshed during an active online match
 const savedSession = loadSession();
@@ -4124,6 +4215,11 @@ document.addEventListener('contextmenu', (e) => {
     }
     return;
   }
+  if (screen === 'game' && isTouchUi()) {
+    // Android sends this for a long press, which already opened the card sheet
+    e.preventDefault();
+    return;
+  }
   if (screen !== 'game' || isPhaseTransitionLocked()) return;
   const el = (e.target as HTMLElement).closest<HTMLElement>(
     '[data-hover-hand], [data-hover-board], [data-hover-leader], [data-hover-dmg]'
@@ -4136,6 +4232,16 @@ document.addEventListener('contextmenu', (e) => {
     return;
   }
 
+  const { title, items } = cardActions(el);
+  if (items.length > 0) {
+    e.preventDefault();
+    contextMenu = { x: e.clientX, y: e.clientY, title, items };
+    render();
+  }
+});
+
+/** Every move this card allows its owner to make right now. */
+function cardActions(el: HTMLElement): { title: string; items: ContextMenuItem[] } {
   const items: ContextMenuItem[] = [];
   let title = '';
 
@@ -4262,7 +4368,9 @@ document.addEventListener('contextmenu', (e) => {
               ? 'ใช้ [ปลุกซาก] SB(1)'
               : isAlice
                 ? `ใช้ [ฝันที่เป็นจริง] (${p.soulPool} Soul)`
-                : 'ใช้ [เรียกพล] SB(1)',
+                : p.leader.defId === 'leader-mermuda'
+                  ? 'ใช้ [เรียกคัมภีร์] SB(1)'
+                  : 'ใช้ [เรียกพล] SB(1)',
           icon: isIllusia ? 'spark' : isVera ? 'grave' : isAlice ? 'moon' : 'shield',
           tone: 'accent',
           run: () => dispatchAction({ type: 'leader-skill' }, pid),
@@ -4303,12 +4411,13 @@ document.addEventListener('contextmenu', (e) => {
     }
   }
 
-  if (items.length > 0) {
-    e.preventDefault();
-    contextMenu = { x: e.clientX, y: e.clientY, title, items };
-    render();
-  }
-});
+  return { title, items };
+}
+
+/** Jumps past whatever is playing: Space on a keyboard, a tap on an empty spot on a phone. */
+function skipEffects(): boolean {
+  return skipFinisher() || skipExcardScene() || skipPhaseStep() || skipBeats();
+}
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && settingsOpen) {
@@ -4332,9 +4441,7 @@ document.addEventListener('keydown', (e) => {
       dispatchAction({ type: 'cancel-choice' }, state.pendingChoice!.actor);
     }
   } else if (e.key === ' ') {
-    if (!skipFinisher() && !skipExcardScene() && !skipPhaseStep() && !skipBeats()) {
-      skipCurrentCutIn();
-    }
+    if (!skipEffects()) skipCurrentCutIn();
   } else if (mode === 'practice' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     performUndo();

@@ -6760,8 +6760,7 @@ img[src$='/leader-silas-ex.jpg'] {
 
 /* Small laptop windows: the side panels give way so unit slots stay wide enough to read and click */
 @media (min-width: 861px) and (max-width: 1260px) {
-  #app:not([class]),
-  #app[class=''] {
+  #app.screen-game {
     grid-template-columns: 190px minmax(0, 1fr) 220px;
     gap: 6px;
     padding: 6px;
@@ -6771,4 +6770,314 @@ img[src$='/leader-silas-ex.jpg'] {
     grid-template-columns: 104px minmax(0, 1fr) 124px;
     gap: 6px;
   }
+}
+
+/* Wrappers that only matter to the phone layout */
+.game-actions,
+.seat-controls {
+  display: contents;
+}
+
+/* ===== CARD SHEET: a card read by tapping it ===== */
+.card-sheet-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  background: rgba(4, 7, 18, 0.55);
+}
+
+.context-menu.card-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 131;
+  width: auto;
+  max-width: 560px;
+  max-height: 78dvh;
+  margin: 0 auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  border-radius: 16px 16px 0 0;
+  background: #0d1429;
+  border: 1.5px solid rgba(240, 201, 110, 0.6);
+  border-bottom: 0;
+  animation: card-sheet-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes card-sheet-in { from { transform: translateY(40px); opacity: 0; } }
+
+.card-sheet-info {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-content: start;
+}
+
+.card-sheet-info > * { grid-column: 2; }
+.card-sheet-info > .zoom-card-art { grid-column: 1; grid-row: 1 / span 4; align-self: start; }
+.card-sheet-info .zoom-card-art img { height: 156px; }
+.card-sheet-info > div:nth-child(2) { font-size: 16px !important; }
+.card-sheet-info .zoom-card-meta { font-size: 14px; line-height: 1.6; }
+
+.card-sheet-note { margin: 0; color: #fdba74; font-size: 13px; }
+
+.card-sheet-actions {
+  position: sticky;
+  bottom: -14px;
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 14px;
+  margin-bottom: -14px;
+  background: #0d1429;
+}
+
+.card-sheet-actions .btn {
+  min-height: 46px;
+  font-size: 15px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ===== PHONE LAYOUT (keep the width in step with touch.ts) ===== */
+@media (max-width: 860px) {
+  body {
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+
+  #app.screen-game {
+    height: 100dvh;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+      'turn room gear'
+      'arena arena arena'
+      'seat seat seat'
+      'act act act'
+      'hand hand hand';
+    gap: 5px;
+    padding: 5px;
+  }
+
+  .screen-game .left-panel,
+  .screen-game .right-panel { display: contents; }
+
+  .screen-game .corner-portrait,
+  .screen-game .zoom-panel,
+  .screen-game .hc-discard-btn,
+  .screen-game .hc-text,
+  .screen-game .online-room-bar > span:first-child { display: none; }
+
+  /* Top bar: whose turn, which phase; tap it for the log */
+  .screen-game .turn-status {
+    grid-area: turn;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+
+  .screen-game .turn-header-row { flex-direction: row-reverse; align-items: center; gap: 8px; }
+  .screen-game .turn-status .phase-name { font-size: 14px; letter-spacing: 0.4px; margin: 0; padding-right: 3px; }
+  .screen-game .turn-status .turn-player { display: none; }
+  .screen-game .turn-kicker { letter-spacing: 0.5px; }
+  .screen-game .online-room-bar { grid-area: room; padding: 4px 8px; font-size: 11px; }
+  .screen-game .settings-btn { grid-area: gear; width: 44px; height: 40px; padding: 0; font-size: 0; align-items: center; justify-content: center; }
+
+  .screen-game .log-box { display: none; }
+  .screen-game .log-open .log-box {
+    display: block;
+    position: fixed;
+    inset: 52px 5px auto;
+    max-height: 55dvh;
+    z-index: 70;
+    font-size: 13px;
+    background: #0b1024;
+  }
+
+  /* A decision needs the table in view */
+  .screen-game:has(.action-banner) .log-open .log-box { display: none; }
+
+  /* Table */
+  .screen-game .arena-wrapper { grid-area: arena; padding: 24px 0 0; min-height: 0; }
+  .screen-game .tabletop-mat { transform: none; padding: 6px; min-height: 0; }
+  .screen-game .mat-divider { margin: 8px 0; }
+  .screen-game .phase-pill-center { padding: 1px 12px; font-size: 10px; }
+  .screen-game .board-half { grid-template-columns: 44px minmax(0, 1fr) 58px; gap: 5px; }
+  .screen-game .side-313,
+  .screen-game .board-row { gap: 5px; }
+  .screen-game .slot { min-height: 0; border-width: 1.5px; }
+  .screen-game .slot.leader-slot { min-width: 0; min-height: 0; width: 48%; }
+  .screen-game .slot-label { font-size: 11px; }
+  .screen-game .card-mini-name { font-size: 10px; padding: 2px 3px; }
+
+  .screen-game .board-row .card-mini { padding: 1px 2px; }
+  .screen-game .board-row .card-mini-name { margin: 0 -2px -1px; }
+  .screen-game .board-row .card-mini-top { gap: 1px; }
+  .screen-game .board-row .card-mini-top .ui-icon,
+  .screen-game .board-row .card-mini-top small { display: none; }
+  .screen-game .board-row .card-mini-top > * { min-width: 0; padding: 0 6px; font-size: 12px; }
+  .screen-game .side-zones { min-height: 0; gap: 3px; }
+  .screen-game .soul-pill { flex-direction: column; gap: 0; padding: 3px 2px; font-size: 0; }
+  .screen-game .soul-pill .soul-val { font-size: 18px; line-height: 1.1; }
+  .screen-game .pile-row { grid-template-columns: 1fr; gap: 3px; }
+  .screen-game .pile-row .pile-box { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0; min-height: 26px; }
+  .screen-game .pile-tag { font-size: 0; }
+  .screen-game .pile-box .pile-num { font-size: 13px; }
+  .screen-game .side-zones > .pile-box { padding: 2px 0; font-size: 10px !important; line-height: 1.3; }
+  .screen-game .damage-zone { padding: 3px; gap: 2px; }
+  .screen-game .damage-zone > div:last-child:not(.damage-cards),
+  .screen-game .zone-header-label { display: none; }
+  .screen-game .zone-header { justify-content: center; font-size: 13px; }
+  .screen-game .damage-cards { gap: 2px; }
+  .screen-game .dmg-chip,
+  .screen-game .dmg-slot-empty { min-height: 0; gap: 0; border-width: 1px; }
+  .screen-game .dmg-icon { display: none; }
+
+  /* Hands */
+  .screen-game .opp-hand-bar { --card-w: 40px; --card-gap: 3px; grid-area: arena; height: 22px; overflow: hidden; }
+  .screen-game .hand-card.opp-card,
+  .screen-game .opp-hand-bar .hand-card.opp-card:hover { width: 40px; height: 50px; transform: translateY(-28px); }
+  .screen-game .card-back-brand { display: none; }
+
+  .screen-game .my-hand-bar {
+    --card-w: 84px;
+    --card-gap: 5px;
+    grid-area: hand;
+    align-self: end;
+    min-height: 116px;
+    padding: 0 4px;
+  }
+
+  .screen-game .my-hand-bar .hand-card,
+  .screen-game .my-hand-bar .hand-card:hover { width: 84px; height: 112px; transform: none; z-index: auto; }
+  .screen-game .my-hand-bar .hand-card.playable { transform: translateY(-5px); }
+  .screen-game .my-hand-bar .hand-card.mulligan-selected { transform: translateY(-12px); }
+  .screen-game .hc-soul-bar { display: none; }
+  .screen-game .hc-cost { width: 20px; height: 20px; font-size: 12px; }
+
+  /* Buttons */
+  .screen-game .seat-controls,
+  .screen-game .game-actions { display: flex; gap: 5px; }
+  .screen-game .seat-controls { grid-area: seat; }
+  .screen-game .game-actions { grid-area: act; }
+  .screen-game .game-actions .btn,
+  .screen-game .seat-controls .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 42px;
+    padding: 4px 6px;
+    font-size: 12px;
+    line-height: 1.25;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .screen-game .game-actions .btn-primary { flex-grow: 1.3; font-size: 13px; }
+
+  /* Everything that floats over the table */
+  .screen-game .settings-pop { left: auto; right: 5px; top: 52px; z-index: 75; }
+  .screen-game .action-banner { top: 5px; width: calc(100vw - 10px); max-width: 560px; padding: 9px 10px; gap: 7px; }
+  .screen-game .action-banner.is-target-pick { top: auto; bottom: 5px; }
+  .screen-game .action-banner-btns .btn { min-height: 42px; }
+  .screen-game .online-toast { bottom: 180px; width: max-content; max-width: 92vw; }
+  .screen-game .tutorial-coach { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46dvh; }
+  .screen-game .tutorial-coach.at-top { top: 8px; bottom: auto; }
+
+  /* Menu, bot and lobby pages: start at the top and scroll */
+  #app.screen-full { display: block; padding: 10px; overflow-y: auto; }
+  .menu-screen { min-height: 100%; }
+  .menu-card-wrap { padding: 20px 14px; border-radius: 14px; }
+  .menu-title { font-size: 36px; }
+  .lobby-card { padding: 14px; }
+  .lobby-header { flex-wrap: wrap; }
+  .lobby-title { order: -1; width: 100%; justify-content: center; }
+  .ps-grid { grid-template-columns: minmax(0, 1fr); }
+  .ps-selected-box { min-width: 0; }
+  .lobby-actions-row { flex-direction: column; align-items: stretch; }
+  .lobby-or { text-align: center; }
+  .menu-logo { margin-bottom: 16px; }
+}
+
+@media (max-width: 480px) {
+  .menu-mode-grid-5 { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+
+/* A phone on its side has no room for two rows of cards each */
+.rotate-hint { display: none; }
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .screen-game .rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    place-content: center;
+    padding: 24px;
+    text-align: center;
+    font-size: 18px;
+    line-height: 1.7;
+    background: #0a0f22;
+  }
+}
+
+/* ===== BATTLE LOG WITH CARDS: side colour on the left edge, card names can be pointed at ===== */
+.log-box { padding: 6px; }
+
+.log-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 5px;
+  padding: 5px 7px;
+  border: 0;
+  border-left: 3px solid rgba(148, 163, 184, 0.35);
+  border-radius: 5px;
+  background: rgba(30, 41, 75, 0.45);
+}
+
+.log-entry p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.log-entry.log-self { border-left-color: #38bdf8; }
+.log-entry.log-foe { border-left-color: #f43f5e; }
+.log-entry:first-child { color: #fff; background: rgba(56, 74, 132, 0.6); }
+
+.log-divider {
+  display: block;
+  padding: 3px 7px;
+  background: none !important;
+  border-left-color: transparent;
+  color: #9fb0d8;
+  font-size: 11px;
+}
+
+.log-thumb {
+  flex: none;
+  width: 30px;
+  height: 42px;
+  border-radius: 3px;
+  border: 1px solid rgba(240, 201, 110, 0.65);
+  object-fit: cover;
+  object-position: center 20%;
+  cursor: help;
+}
+
+.log-card {
+  color: #ffd97a;
+  font-weight: 700;
+  text-decoration: underline dotted rgba(255, 217, 122, 0.6);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.log-card:hover { color: #fff3c9; text-decoration-style: solid; }
+
+/* The lesson's spotlight steps aside while a card is being read */
+body:has(.card-sheet) .tutorial-spotlight-svg { display: none; }
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .tutorial-spotlight-svg { display: none; }
 }

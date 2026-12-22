@@ -2,6 +2,7 @@
 import { uiIcon } from './icons';
 import { impactMs, playCharge, playImpact, playSlam, pushCamera, type ImpactFx } from './impact';
 import { isSoundEnabled, playSfx, SfxKind, toggleSound } from './sfx';
+import { isTouchUi } from './touch';
 
 export { isSoundEnabled, playSfx, toggleSound };
 export type { SfxKind };
@@ -1718,7 +1719,7 @@ function runNextPhaseStep(): void {
       </div>
     </div>
     <div class="vfx-phase-progress"></div>
-    <div class="vfx-phase-hint">กด Space เพื่อข้ามไปขั้นถัดไป</div>
+    <div class="vfx-phase-hint">${isTouchUi() ? 'แตะที่ว่างเพื่อข้าม' : 'กด Space เพื่อข้ามไปขั้นถัดไป'}</div>
   `;
   layer.appendChild(banner);
   activePhaseEl = banner;
