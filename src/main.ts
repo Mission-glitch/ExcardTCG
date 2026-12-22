@@ -14,6 +14,7 @@ import {
 import { mountExcardAuras } from './excard-aura';
 import { holdFalsionFire, igniteFalsion, mountFalsionFires } from './falsion-fire';
 import { warmCamera } from './impact';
+import { menuLeader, menuMood, renderMenuHall, showMenuLeader, toggleMenuExcard } from './menu';
 import { excardTheme } from './excard-paint';
 import { cancelExcardScene, excardSceneRemaining, playExcardScene, skipExcardScene } from './excard-scene';
 import { type Chronicle, newChronicle, observe, renderChronicle } from './chronicle';
@@ -2634,57 +2635,7 @@ function renderMenu(): string {
   return `
     <button class="btn settings-btn settings-btn-menu" data-action="toggle-settings" title="ตั้งค่า" aria-label="ตั้งค่า">${uiIcon('gear', 18)}</button>
     ${renderSettings()}
-    <div class="menu-screen">
-      <div class="menu-card-wrap">
-        <div class="menu-logo">
-          <div class="menu-logo-kicker">${uiIcon('spark', 12)} 2.5D AUTOMATED CARD GAME ${uiIcon('spark', 12)}</div>
-          <h1 class="menu-title">EXCARD</h1>
-          <p class="menu-subtitle">เลือกโหมดการเล่น</p>
-        </div>
-
-        <div class="menu-mode-grid menu-mode-grid-5">
-          <button class="mode-card mode-online" data-action="go-lobby">
-            <div class="mode-icon">${uiIcon('swords', 32)}</div>
-            <div class="mode-name">เล่นกับเพื่อนออนไลน์</div>
-            <div class="mode-desc">
-              สร้างห้องรับรหัส 4 ตัว หรือใส่รหัสเพื่อเข้าเล่นกับเพื่อน
-            </div>
-          </button>
-
-          <button class="mode-card mode-bot" data-action="go-bot-setup">
-            <div class="mode-icon">${uiIcon('crown', 32)}</div>
-            <div class="mode-name">สู้กับบอท</div>
-            <div class="mode-desc">
-              เลือกเด็คและท้าดวลกับบอทได้ 2 ระดับความยาก
-            </div>
-          </button>
-
-          <button class="mode-card mode-tutorial" data-action="start-tutorial">
-            <div class="mode-icon">${uiIcon('spark', 32)}</div>
-            <div class="mode-name">โหมดสอนเล่น</div>
-            <div class="mode-desc">
-              เรียนรู้กติกาและระบบการเล่นพื้นฐานทีละขั้นตอน
-            </div>
-          </button>
-
-          <button class="mode-card mode-practice" data-action="go-practice-setup">
-            <div class="mode-icon">${uiIcon('flask', 32)}</div>
-            <div class="mode-name">โหมดทดลอง</div>
-            <div class="mode-desc">
-              ทดลองคอมโบและเด็คที่จัดเอง ควบคุมได้ทั้ง 2 ฝั่ง
-            </div>
-          </button>
-
-          <button class="mode-card mode-builder" data-action="go-deckbuilder">
-            <div class="mode-icon">${uiIcon('cards', 32)}</div>
-            <div class="mode-name">จัดเด็ค</div>
-            <div class="mode-desc">
-              สร้างและปรับแต่งเด็ค 60 ใบในสไตล์ของคุณเอง
-            </div>
-          </button>
-        </div>
-      </div>
-    </div>
+    ${renderMenuHall()}
   `;
 }
 
@@ -3088,7 +3039,7 @@ function renderLobby(): string {
 function render(): void {
   const app = document.getElementById('app')!;
   const mood = screen === 'game' ? moodFromGame(state, viewingSide) : MENU_MOOD;
-  setAmbientMood(mood);
+  setAmbientMood(screen === 'menu' ? menuMood() : mood);
   setSoundscapeMood(mood);
   setBgmMood({
     muffled: screen === 'game' && (state.phase === 'Mulligan' || state.winner !== null),
@@ -3704,6 +3655,26 @@ document.addEventListener('click', (e) => {
       return;
     case 'go-bot-setup':
       playSfx('tap');
+      pickingBotSide = null;
+      screen = 'bot-setup';
+      render();
+      return;
+    case 'menu-leader': {
+      const key = target.dataset.leader;
+      if (!isDeckKey(key)) return;
+      playSfx('tap');
+      showMenuLeader(key);
+      setAmbientMood(menuMood());
+      return;
+    }
+    case 'menu-ex':
+      playSfx('tap');
+      toggleMenuExcard();
+      return;
+    case 'menu-play':
+      playSfx('tap');
+      botDeck0Id = `builtin-${menuLeader()}`;
+      localStorage.setItem('excard-bot-d0', botDeck0Id);
       pickingBotSide = null;
       screen = 'bot-setup';
       render();

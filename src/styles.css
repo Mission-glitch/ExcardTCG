@@ -7086,3 +7086,199 @@ body:has(.card-sheet) .tutorial-spotlight-svg { display: none; }
 @media (max-width: 860px) {
   .btn-why { margin-top: 0; font-size: 9.5px; line-height: 1.15; }
 }
+
+/* ===== TITLE SCREEN: a Leader on stage ===== */
+.menu-hall {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(330px, 0.72fr) 1fr;
+  grid-template-rows: auto 1fr;
+  column-gap: 4vw;
+  padding: clamp(28px, 6.5vh, 84px) clamp(28px, 4vw, 96px) clamp(22px, 4vh, 48px);
+}
+
+.hall-stage {
+  position: absolute;
+  inset: 0 1vw 0 auto;
+  width: min(66vw, 118vh);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 36%, #000 80%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 36%, #000 80%, transparent);
+}
+
+.hall-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  animation: hallArrive 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes hallArrive {
+  from { opacity: 0; transform: scale(1.05); }
+}
+
+.hall-stage.is-ex .hall-art:last-child { animation-name: hallExcard; animation-duration: 1.1s; }
+
+@keyframes hallExcard {
+  0% { opacity: 0; transform: scale(1.12); filter: brightness(3.2) saturate(0.4); }
+  35% { opacity: 1; filter: brightness(2.2) saturate(0.8); }
+}
+
+/* Dark footing, so the name and cards read on any picture */
+.hall-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(5, 6, 18, 0.94) 4%, rgba(5, 6, 18, 0.62) 30%, transparent 56%);
+}
+
+.hall-title {
+  position: relative;
+  grid-column: 1;
+  margin: 0 0 clamp(18px, 4.5vh, 52px);
+  font: 700 clamp(48px, 6.2vw, 112px) / 1 'Cinzel', serif;
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #fffbe9 12%, #f0c96e 58%, #a87431);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 20px rgba(0, 0, 0, 0.7));
+}
+
+.hall-modes {
+  position: relative;
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.hall-mode {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 18px 9px 14px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  color: #eef1ff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, padding 0.18s;
+}
+
+.hall-mode b { display: block; font-size: 18px; font-weight: 700; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+.hall-mode small { font-size: 13px; color: #b9c2e4; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }
+.hall-mode-icon { flex: none; display: grid; place-items: center; width: 34px; color: #f0d48c; }
+.hall-mode.is-main { padding-block: 12px; }
+.hall-mode.is-main b { font-size: clamp(23px, 1.9vw, 34px); line-height: 1.35; color: #fff4d2; }
+.hall-mode.is-main small { font-size: 14px; }
+.hall-mode.is-main + .hall-mode:not(.is-main) { margin-top: clamp(8px, 2vh, 22px); }
+
+.hall-mode:hover,
+.hall-mode:focus-visible {
+  padding-left: 24px;
+  border-left-color: var(--glow);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--glow) 30%, transparent), transparent 85%);
+  outline: none;
+}
+
+.hall-info {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: end;
+  justify-self: center;
+  width: min(100%, 620px);
+}
+
+.hall-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.32em;
+  margin: 0;
+  font-size: clamp(32px, 3.2vw, 58px);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 2px 22px rgba(0, 0, 0, 0.9), 0 0 34px color-mix(in srgb, var(--glow) 55%, transparent);
+}
+
+.hall-name span { font-size: 0.48em; font-weight: 500; color: color-mix(in srgb, var(--glow) 55%, #fff); }
+.hall-factors { display: flex; gap: 8px; margin: 6px 0 8px; }
+.hall-factors .factor-tag { background: rgba(5, 6, 18, 0.72); }
+.hall-line { margin: 0 0 14px; font-size: 16px; line-height: 1.6; color: #e4e8fb; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); }
+.hall-stage-btns { display: flex; gap: 10px; margin-bottom: 18px; }
+.hall-stage-btns .btn { width: auto; min-height: 42px; padding: 9px 20px; font-size: 15px; }
+
+.hall-fates { display: flex; gap: 10px; align-items: flex-end; }
+
+.hall-fate {
+  flex: 1 1 0;
+  max-width: 92px;
+  aspect-ratio: 5 / 7;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid rgba(240, 201, 110, 0.5);
+  border-radius: 7px;
+  background: #0c1024;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2), border-color 0.2s, box-shadow 0.2s;
+}
+
+.hall-fate img { display: block; width: 100%; height: 100%; object-fit: cover; filter: saturate(0.75) brightness(0.72); transition: filter 0.2s; }
+.hall-fate:hover, .hall-fate:focus-visible { transform: translateY(-8px); border-color: var(--fate); outline: none; }
+.hall-fate:hover img, .hall-fate:focus-visible img, .hall-fate.on img { filter: none; }
+.hall-fate.on { transform: translateY(-12px); border: 2px solid var(--fate); box-shadow: 0 0 22px color-mix(in srgb, var(--fate) 65%, transparent); }
+
+@media (min-width: 2000px) and (min-height: 1000px) {
+  .hall-info { zoom: 1.3; }
+  .hall-modes { zoom: 1.45; }
+  .menu-screen { zoom: 1.5; }
+}
+
+@media (max-width: 860px) and (orientation: portrait) {
+  .menu-hall { position: relative; inset: auto; margin: -10px; min-height: 100dvh; display: flex; flex-direction: column; padding: 18px 16px 24px; overflow: visible; }
+  .hall-stage {
+    inset: 0 0 auto;
+    width: 100%;
+    height: 66dvh;
+    -webkit-mask-image: linear-gradient(#000 72%, transparent);
+    mask-image: linear-gradient(#000 72%, transparent);
+  }
+  .hall-stage::after { background: linear-gradient(0deg, rgba(5, 6, 18, 0.9) 6%, rgba(5, 6, 18, 0.5) 34%, transparent 58%, transparent 76%, rgba(5, 6, 18, 0.72)); }
+  .hall-title { margin: 0; font-size: 40px; }
+  .hall-info { order: 1; align-self: stretch; width: 100%; margin-top: 27dvh; }
+  .hall-modes { order: 2; margin-top: 20px; }
+  .hall-name span { flex-basis: 100%; }
+  .hall-line { font-size: 14.5px; }
+  .hall-stage-btns .btn { flex: 1; padding: 9px 8px; font-size: 14px; }
+  .hall-fates { gap: 7px; }
+}
+
+/* A phone on its side: everything fits without scrolling */
+@media (orientation: landscape) and (max-height: 560px) {
+  .menu-hall { grid-template-columns: minmax(250px, 0.7fr) 1fr; padding: 14px 20px 12px; column-gap: 20px; }
+  .hall-title { margin-bottom: 8px; font-size: 36px; }
+  .hall-modes { gap: 0; }
+  .hall-mode, .hall-mode.is-main { gap: 10px; padding-block: 6px; min-height: 44px; }
+  .hall-mode b { font-size: 15px; }
+  .hall-mode.is-main b { font-size: 19px; }
+  .hall-mode small, .hall-mode.is-main small { display: none; }
+  .hall-mode.is-main + .hall-mode:not(.is-main) { margin-top: 2px; }
+  .hall-name { font-size: 26px; }
+  .hall-line { margin-bottom: 8px; font-size: 13.5px; }
+  .hall-factors { margin: 2px 0 4px; }
+  .hall-stage-btns { margin-bottom: 14px; }
+  .hall-fates { gap: 8px; }
+  .hall-fate { max-width: 52px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hall-art { animation: none !important; }
+  .hall-mode, .hall-fate { transition: none; }
+}
