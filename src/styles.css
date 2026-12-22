@@ -7032,3 +7032,57 @@ body:has(.card-sheet) .tutorial-spotlight-svg { display: none; }
 @media (max-height: 480px) and (orientation: landscape) {
   .tutorial-spotlight-svg { display: none; }
 }
+
+/* Why a button cannot be pressed */
+.btn:has(.btn-why) { flex-wrap: wrap; row-gap: 0; }
+
+.btn-why {
+  flex: 0 0 100%;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.95;
+}
+
+/* ===== LARGE SCREENS ===== */
+/* The table grows with the height of the window, so wide screens are not left empty */
+@media (min-width: 861px) {
+  .screen-game .tabletop-mat { max-width: max(1120px, 132vh); }
+}
+
+/* 1440p and up: text, cards and side panels grow too, or they would be tiny on a big table */
+@media (min-width: 2000px) and (min-height: 1000px) { :root { --hud: 1.22; } }
+@media (min-width: 2400px) and (min-height: 1180px) { :root { --hud: 1.34; } }
+@media (min-width: 3200px) and (min-height: 1700px) { :root { --hud: 1.95; } }
+
+@media (min-width: 2000px) and (min-height: 1000px) {
+  #app.screen-game {
+    grid-template-columns: calc(260px * var(--hud)) minmax(0, 1fr) calc(315px * var(--hud));
+    grid-template-rows: calc(88px * var(--hud)) 1fr;
+  }
+
+  .screen-game .corner-portrait,
+  .screen-game .left-panel,
+  .screen-game .right-panel,
+  .screen-game .my-hand-bar,
+  .screen-game .opp-hand-bar,
+  .screen-game .side-zones,
+  .screen-game .slot .card-mini,
+  .screen-game .slot-label,
+  .screen-game .phase-pill-center,
+  .screen-game .action-banner,
+  .screen-game .tutorial-coach,
+  .vfx-cutin,
+  .vfx-reveal-spotlight .visual-card {
+    zoom: var(--hud);
+  }
+
+  .screen-game .arena-wrapper { padding: calc(32px * var(--hud)) 6px calc(68px * var(--hud)); }
+  .screen-game .board-half { grid-template-columns: calc(146px * var(--hud)) minmax(0, 1fr) calc(158px * var(--hud)); }
+  .screen-game .slot.leader-slot { max-width: calc(240px * var(--hud)); }
+  .screen-game .banner-card-grid { max-height: 40vh; }
+}
+
+@media (max-width: 860px) {
+  .btn-why { margin-top: 0; font-size: 9.5px; line-height: 1.15; }
+}

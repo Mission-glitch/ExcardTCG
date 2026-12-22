@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction } from './actions';
+import { applyAction, redactStateFor } from './actions';
 import { getCardDef, KROV_DECK, MERMUDA_DECK } from './cards';
-import { canActivateExcard, canUseLeaderSkill, createGame, getEffectiveMaxHp, getEffectivePower } from './engine';
+import { canActivateExcard, canUseLeaderSkill, createGame, leaderSkillBlock, getEffectiveMaxHp, getEffectivePower } from './engine';
 import { CardInstance, GameState, PlayerId, SlotKey } from './types';
 
 let uid = 0;
@@ -47,6 +47,27 @@ function castToken(s: GameState, defId: string, slot?: SlotKey): void {
 }
 
 describe('Leader Mermuda', () => {
+  it('[เรียกคัมภีร์] is offered online, where her own deck arrives hidden', () => {
+    const s = mermudaGame();
+    s.phase = 'Showdown';
+    s.activePlayer = 0;
+    s.players[0].deck.push(mk('mer-verdict'));
+    s.players[0].damage = [mk('mer-acolyte')];
+    const view = redactStateFor(s, 0);
+    expect(canUseLeaderSkill(view, 0)).toBe(true);
+    act(s, { type: 'leader-skill' });
+    expect(s.players[0].hand.map((c) => c.defId)).toEqual(['mer-verdict']);
+    expect(leaderSkillBlock(s, 0)).toBe('ใช้ไปแล้วในเทิร์นนี้');
+  });
+
+  it('says why the skill is blocked after Silas seals the damage zone', () => {
+    const s = mermudaGame();
+    s.phase = 'Showdown';
+    s.activePlayer = 0;
+    s.players[0].damage = [mk('mer-acolyte', 0, { faceDown: true })];
+    expect(leaderSkillBlock(s, 0)).toBe('การ์ดดาเมจคว่ำหมดแล้ว');
+  });
+
   it('starter deck is legal', () => {
     expect(MERMUDA_DECK.entries.reduce((a, e) => a + e.count, 0)).toBe(60);
     const triggers = MERMUDA_DECK.entries.filter((e) => getCardDef(e.defId).kind === 'trigger');

@@ -351,6 +351,11 @@ export function isCost3Spell(defId: string): boolean {
   return isSpellCard(defId) && !d.isTokenSpell && d.cost === 3;
 }
 
+/** In online play a player's own deck arrives hidden: then the server, which sees it, has the last word. */
+function mayHoldCost3Spell(p: PlayerState): boolean {
+  return p.deck.some((c) => c.defId === 'hidden' || isCost3Spell(c.defId));
+}
+
 /** Leader Mermuda's reaction to a spell that has just been cast. */
 function onMermudaSpell(state: GameState, player: PlayerId, defId: string): void {
   const p = state.players[player];
@@ -584,7 +589,7 @@ export function canUseLeaderSkill(state: GameState, player: PlayerId): boolean {
   if (p.leader.defId === 'leader-mermuda') {
     // [เรียกคัมภีร์] Showdown only, needs a Cost 3 spell left in the deck
     if (state.activePlayer !== player || state.phase !== 'Showdown') return false;
-    return p.deck.some((c) => isCost3Spell(c.defId));
+    return mayHoldCost3Spell(p);
   }
   if (p.leader.defId === 'leader-vera') {
     // [ปลุกซาก] SB(1) (1/turn): summon unit cost <= 3 from graveyard to empty slot
@@ -596,6 +601,23 @@ export function canUseLeaderSkill(state: GameState, player: PlayerId): boolean {
     });
   }
   return false;
+}
+
+/** Why the SB(1) skill cannot be used right now, in the player's own turn. Null when it can, or when it does not apply. */
+export function leaderSkillBlock(state: GameState, player: PlayerId): string | null {
+  const p = state.players[player];
+  const id = p.leader.defId;
+  if (!['leader-illusia', 'leader-krov', 'leader-mermuda', 'leader-vera'].includes(id)) return null;
+  if (state.winner !== null || state.pendingChoice !== null || state.combat !== null) return null;
+  if (state.activePlayer !== player || (p.leader.excarded && id !== 'leader-vera')) return null;
+  if (canUseLeaderSkill(state, player)) return null;
+  if (p.leader.skill2UsedThisTurn) return 'ใช้ไปแล้วในเทิร์นนี้';
+  if (p.damage.length === 0) return 'ต้องมีการ์ดดาเมจก่อน';
+  if (getFaceUpDamageCount(p) === 0) return 'การ์ดดาเมจคว่ำหมดแล้ว';
+  if (state.phase !== 'Showdown') return 'ใช้ได้ในเฟส Showdown';
+  if (id === 'leader-mermuda') return 'เวท Cost 3 ในเด็คหมดแล้ว';
+  if (getEmptySlots(p).length === 0) return 'ไม่มีช่องว่างบนสนาม';
+  return id === 'leader-vera' ? 'ไม่มียูนิต Cost 3 ลงไปในสุสาน' : null;
 }
 
 export function canUseVeraDevour(state: GameState, player: PlayerId): boolean {

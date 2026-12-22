@@ -80,6 +80,7 @@ import {
   canPlayCardNow,
   canSoulbreakNow,
   canUseLeaderSkill,
+  leaderSkillBlock,
   canUseUnitSkill,
   canUseVeraDevour,
   createGame,
@@ -2336,7 +2337,7 @@ function renderActionBanner(): string {
       return `
         <div class="action-banner action-banner-visual">
           <div class="action-banner-title">${uiIcon('soul', 15)} ${escapeHtml(ch.prompt)}</div>
-          <div class="banner-card-picker">${cardsHtml}</div>
+          <div class="banner-card-grid">${cardsHtml}</div>
           <div class="action-banner-btns">
             <button class="btn" data-action="cancel-choice">ยกเลิก</button>
           </div>
@@ -3163,6 +3164,7 @@ function render(): void {
     (isSingleSeat && state.activePlayer !== viewingSide);
 
   const leaderSkillReady = canUseLeaderSkill(state, viewingSide);
+  const skillBlock = leaderSkillBlock(state, viewingSide);
   const leaderSkillLabel =
     bottomP.leader.defId === 'leader-illusia'
       ? `${uiIcon('spark', 14)} [ไพ่ในแขนเสื้อ] SB(1)`
@@ -3296,7 +3298,7 @@ function render(): void {
         ${phaseBtnLabel}
       </button>
       <button class="btn btn-gold" data-action="leader-skill" ${leaderSkillReady ? '' : 'disabled'}>
-        ${leaderSkillLabel}
+        ${leaderSkillLabel}${skillBlock ? `<small class="btn-why">${skillBlock}</small>` : ''}
       </button>
       ${veraDevourBtn}
       <button class="btn btn-toggle ${autoSync ? 'on' : ''}" data-action="toggle-sync">
