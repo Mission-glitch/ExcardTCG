@@ -1,5 +1,5 @@
-// Veramata's blow: a thorned limb breaks out of the table in front of him, rears up, whips down on the target
-// and drags itself back into the ground. Painted in flat colours like the hit bursts.
+// Veramata's blow: a thorned limb breaks out of the table in front of him, rises to its full length, draws back,
+// swings over and slaps down flat on the target, then drags itself back into the ground. Painted in flat colours like the hit bursts.
 import { easeOut, glow, span, TAU } from './excard-paint';
 import { makeBurst } from './hit-burst';
 
@@ -13,8 +13,8 @@ const HOT = '#ffd2b0';
 const STONES = ['#3a2c32', '#46353b', '#30242a'];
 
 /** Milliseconds, before pacing. */
-export const SLAM_CONTACT_MS = 760;
-export const SLAM_STAY_MS = 430;
+export const SLAM_CONTACT_MS = 940;
+export const SLAM_STAY_MS = 440;
 export const SLAM_BACK_MS = 360;
 
 const rand = (from: number, to: number): number => from + Math.random() * (to - from);
@@ -45,10 +45,10 @@ interface Rock {
   color: string;
 }
 
-function trace(ctx: CanvasRenderingContext2D, pts: Point[]): void {
+function trace(ctx: CanvasRenderingContext2D, pts: Point[], closed = true): void {
   ctx.beginPath();
   for (const p of pts) ctx.lineTo(p.x, p.y);
-  ctx.closePath();
+  if (closed) ctx.closePath();
 }
 
 function chunk(size: number): Point[] {
@@ -207,11 +207,23 @@ export function makeSlam(opts: { root: Point; target: Point; side: number; weigh
   const dy = target.y - root.y;
   const dist = Math.hypot(dx, dy);
   const aim = Math.atan2(dy, dx);
-  const L = dist / 0.86;
+  const L = dist / 0.84;
   const wide = Math.max(26, Math.min(120, dist * (0.2 + weight * 0.05)));
   const up = -Math.PI / 2;
   const rootBreak = makeBreak(root, wide * 0.95, up);
   const hitBreak = makeBreak(target, wide * (1.05 + weight * 0.3), aim);
+  // It lands along its whole length: the table splits under it and dust is pressed out on both sides
+  const along = (k: number, off = 0): Point => ({ x: root.x + dx * k - (dy / dist) * off, y: root.y + dy * k + (dx / dist) * off });
+  const split = Array.from({ length: 12 }, (_, i) => along(i / 11, i === 0 || i === 11 ? 0 : (i % 2 ? 1 : -1) * wide * rand(0.1, 0.34)));
+  const ribs = split.slice(1, -1).flatMap((p) =>
+    (Math.random() < 0.55 ? [Math.random() < 0.5 ? -1 : 1] : []).map((face) => {
+      const out = wide * rand(0.55, 1.3) * face;
+      const slip = rand(0.1, 1.1) * wide; // they run on in the direction of the blow
+      const to = { x: p.x - (dy / dist) * out + (dx / dist) * slip, y: p.y + (dx / dist) * out + (dy / dist) * slip };
+      return [p, { x: (p.x + to.x) / 2 + rand(-0.1, 0.1) * wide, y: (p.y + to.y) / 2 + rand(-0.1, 0.1) * wide }, to];
+    })
+  );
+  const dust = Array.from({ length: 12 }, (_, i) => ({ at: along(0.16 + (i / 12) * 0.8 + rand(-0.03, 0.03)), face: i % 2 ? 1 : -1, far: wide * rand(0.7, 1.7), size: wide * rand(0.16, 0.3), life: rand(0.32, 0.55), turn: rand(-0.5, 0.5), color: ['#4a2029', '#371822', '#62242e'][i % 3] }));
   const spray = makeBurst({ R: wide * 1.9, aim: up, color: EMBER, weight: 0.6, blocked: false });
   const vein = Array.from({ length: 19 }, () => 0.12 + rand(-0.26, 0.26));
   const eyes = Array.from({ length: 6 }, (_, i) => ({ k: 0.13 + i * 0.12 + rand(-0.015, 0.015), v: -0.42 + rand(-0.08, 0.08), size: rand(0.8, 1.15) }));
@@ -221,30 +233,36 @@ export function makeSlam(opts: { root: Point; target: Point; side: number; weigh
   const nx = new Float32Array(JOINTS + 1);
   const ny = new Float32Array(JOINTS + 1);
   const hs = new Float32Array(JOINTS + 1);
+  /** Height above the table, already taken off ys. */
+  const zs = new Float32Array(JOINTS + 1);
 
   /** Works out where every joint is at this moment. */
   const pose = (ms: number): void => {
     const u = ms / contact;
     const t = ms / 1000;
-    const rise = easeOut(span(u, 0.02, 0.36));
-    const cock = soft(span(u, 0.2, 0.7));
+    const rise = easeOut(span(u, 0.02, 0.4));
+    const cock = soft(span(u, 0.14, 0.5));
+    const draw = soft(span(u, 0.46, 0.8)); // the slow pull back just before the swing
     const sink = easeIn(span(ms, contact + stay, contact + stay + back));
     const after = Math.max(0, ms - contact) / 1000;
-    const quiver = after > 0 ? Math.exp(-after * 9) * 0.1 : 0;
-    const lifted = Math.sin(Math.PI * span(u, 0.15, 1)); // nearer to us, so thicker
-    const len = L * (rise * (0.72 + 0.12 * cock) * (1 - span(u, 0.74, 0.98)) + span(u, 0.74, 0.98)) * (1 - sink);
+    // High up it is nearer to us, so it looks larger and its shadow falls far from it
+    const fall = span(u, 0.8, 1);
+    const high = soft(span(u, 0.08, 0.6)) * (1 + 0.15 * draw) * (1 - fall * fall) + 0.16 * Math.sin(Math.PI * span(after, 0.02, 0.17));
+    const squash = after > 0 ? 0.28 * Math.exp(-after * 14) : 0;
+    const len = L * rise * (0.94 + 0.06 * fall) * (1 - sink);
     // Starts a little behind the middle of the hole, so it fills it
-    const lead = aim + side * (0.9 * cock + 0.7 * (1 - cock)) * (1 - span(u, 0.74, 0.98));
+    const lead = aim + side * 0.8 * (1 - fall);
     let x = root.x - Math.cos(lead) * wide * 0.28;
     let y = root.y - Math.sin(lead) * wide * 0.22;
     for (let i = 0; i <= JOINTS; i++) {
       const k = i / JOINTS;
       const curled = 0.7 + 3.1 * k * k; // coming out of the ground
-      const reared = 1.75 - 2.1 * k + 0.12 * Math.sin(t * 9 - k * 6);
-      // The strike runs from root to tip, so the end cracks like a whip
-      const whip = easeIn(span(u, 0.7 + 0.1 * k, 0.9 + 0.1 * k));
-      const tail = span(k, 0.86, 1);
-      const lying = 0.13 * Math.sin(k * 6.6) - 1.5 * tail * tail * easeOut(span(after, 0, 0.12)) + quiver * Math.sin(after * 60 - k * 9);
+      // Raised like a scorpion's tail: up and away from the target, its end hooked back behind it
+      const reared = 0.6 + 0.35 * draw + (1.5 + 0.5 * draw) * k * k + 0.06 * Math.sin(t * 8 - k * 5);
+      // The root turns first and pulls the rest over; every part reaches the table together
+      const whip = Math.pow(span(u, 0.79 + 0.07 * k, 0.95 + 0.05 * k), 2.2 - 0.5 * k);
+      const tail = span(k, 0.88, 1);
+      const lying = 0.07 * Math.sin(k * 6.6) - 0.9 * tail * tail * easeOut(span(after, 0, 0.12)) + 0.05 * Math.exp(-after * 10) * Math.sin(after * 55 - k * 9) * (after > 0 ? 1 : 0);
       const dragged = sink * 0.55 * Math.sin(k * 7 - t * 12);
       const a = aim + side * ((curled + (reared - curled) * cock) * (1 - whip) + (lying + dragged) * whip);
       if (i > 0) {
@@ -252,12 +270,13 @@ export function makeSlam(opts: { root: Point; target: Point; side: number; weigh
         y += (Math.sin(a) * len) / JOINTS;
       }
       xs[i] = x;
-      ys[i] = y;
+      zs[i] = high * Math.pow(k, 0.75) * wide * 2.1;
+      ys[i] = y - zs[i];
       // Normals point to the outer side of the bend, where the thorns are
       nx[i] = -Math.sin(a) * side;
       ny[i] = Math.cos(a) * side;
       const belly = 0.82 + 0.18 * Math.sin(Math.min(1, k * 2.6) * Math.PI);
-      hs[i] = (wide / 2) * belly * Math.pow(1 - k, 0.56) * Math.sqrt(Math.min(1, 0.25 + k / 0.06)) * (0.55 + 0.45 * rise) * (1 + 0.3 * lifted) * (1 - sink * 0.35);
+      hs[i] = (wide / 2) * belly * Math.pow(1 - k, 0.56) * Math.sqrt(Math.min(1, 0.25 + k / 0.06)) * (0.55 + 0.45 * rise) * (1 + 0.5 * high * (0.35 + 0.65 * k) + squash) * (1 - sink * 0.35);
     }
   };
 
@@ -314,39 +333,78 @@ export function makeSlam(opts: { root: Point; target: Point; side: number; weigh
     ctx.fillStyle = `rgba(6, 1, 6, ${dark.toFixed(3)})`;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
+    const since = (ms - contact) / 1000;
+    if (since > 0) {
+      const spread = easeOut(span(since, 0, 0.09));
+      ctx.lineCap = ctx.lineJoin = 'round';
+      glow(ctx, EMBER, (root.x + target.x) / 2, (root.y + target.y) / 2, dist * 0.7, dist * 0.7, 0.5 * (1 - span(since, 0, 0.5)));
+      ctx.globalAlpha = fade;
+      for (const [color, w] of [[INK, 0.2], [EMBER, 0.1], [HOT, 0.03]] as const) {
+        if (color === HOT) ctx.globalAlpha = fade * (1 - span(since, 0.1, 0.5));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = wide * w * spread;
+        trace(ctx, split, false);
+        ctx.stroke();
+        ctx.lineWidth = wide * w * 0.55 * spread;
+        for (const rib of ribs) {
+          trace(ctx, rib, false);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
     rootBreak(ctx, t, fade);
     hitBreak(ctx, (ms - contact) / 1000, fade);
     const sprayK = ms / (contact * 0.75);
     if (sprayK < 1) spray(ctx, root.x, root.y, sprayK);
 
     pose(ms);
-    // Shadow on the table, further away while it is raised
-    const lift = Math.sin(Math.PI * span(u, 0.05, 1)) * wide * 0.7;
-    ctx.save();
-    ctx.translate(lift * 0.5, lift + wide * 0.1);
-    ctx.globalAlpha = 0.4;
-    strip(ctx, -1, 1, '#04000a');
-    ctx.restore();
+    // Its shadow stays on the table while the limb is in the air
+    ctx.globalAlpha = 0.42;
+    for (let i = 0; i <= JOINTS; i++) ys[i] += zs[i] * 1.35 + wide * 0.09;
+    strip(ctx, -0.9, 0.9, '#04000a');
+    ctx.globalAlpha = 1;
 
-    // Smear behind the falling limb
-    const rush = Math.sin(Math.PI * span(u, 0.82, 1.08));
+    // The path it swept through, a broad crescent behind the falling limb
+    const rush = Math.sin(Math.PI * span(u, 0.83, 1.06));
     if (rush > 0) {
-      const now = [Float32Array.from(xs), Float32Array.from(ys)];
-      pose(ms - contact * 0.055);
-      ctx.beginPath();
-      const start = Math.round(JOINTS * 0.35);
-      for (let i = start; i <= JOINTS; i++) ctx.lineTo(now[0][i], now[1][i]);
-      for (let i = JOINTS; i >= start; i--) {
-        // A crescent: nothing at both ends, widest near the tip
-        const w = Math.sin(Math.PI * Math.pow((i - start) / (JOINTS - start), 1.6));
-        ctx.lineTo(now[0][i] + (xs[i] - now[0][i]) * w, now[1][i] + (ys[i] - now[1][i]) * w);
-      }
-      ctx.closePath();
-      ctx.fillStyle = EMBER;
-      ctx.globalAlpha = 0.5 * rush;
-      ctx.fill();
-      ctx.globalAlpha = 1;
       pose(ms);
+      const nowX = Float32Array.from(xs);
+      const nowY = Float32Array.from(ys);
+      const start = Math.round(JOINTS * 0.25);
+      for (const [ago, color, alpha] of [[0.1, '#8c1226', 0.45], [0.055, EMBER, 0.6], [0.025, HOT, 0.55]] as const) {
+        pose(ms - contact * ago);
+        ctx.beginPath();
+        for (let i = start; i <= JOINTS; i++) ctx.lineTo(nowX[i], nowY[i]);
+        for (let i = JOINTS; i >= start; i--) {
+          const w = Math.pow((i - start) / (JOINTS - start), 0.7);
+          ctx.lineTo(nowX[i] + (xs[i] - nowX[i]) * w, nowY[i] + (ys[i] - nowY[i]) * w);
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = alpha * rush;
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    pose(ms);
+    for (const d of dust) {
+      const life = since / d.life;
+      if (life <= 0 || life >= 1) continue;
+      const out = d.face * (wide * 0.35 + d.far * easeOut(life));
+      const r = d.size * (0.6 + easeOut(life)) * (1 - life * life);
+      ctx.fillStyle = d.color;
+      // A low cloud of three lobes, rolling away from the limb
+      const cx = d.at.x - (dy / dist) * out;
+      const cy = d.at.y + (dx / dist) * out - r * 0.5;
+      ctx.beginPath();
+      for (const [shift, size] of [[-0.9, 0.7], [0, 1], [0.95, 0.6]]) {
+        const lx = cx + (dx / dist) * r * shift + d.turn * r * shift;
+        const ly = cy + (dy / dist) * r * shift;
+        ctx.moveTo(lx + r * size, ly);
+        ctx.arc(lx, ly, r * size, 0, TAU);
+      }
+      ctx.fill();
     }
 
     for (let i = 0; i < 6; i++) thorn(ctx, 0.14 + i * 0.13, -1, 0.5);
@@ -371,7 +429,7 @@ export function makeSlam(opts: { root: Point; target: Point; side: number; weigh
     strip(ctx, 0.72, 0.84, GLINT, 0.5, 0.74);
 
     // Light runs through the veins to the tip and flares as it lands
-    const flare = Math.max(span(u, 0.55, 0.95) * 0.7, 1 - span(ms, contact, contact + 350)) * (u < 1.5 ? 1 : 0.6);
+    const flare = Math.max(span(u, 0.5, 0.95) * 0.8, 1 - span(ms, contact, contact + 350)) * (u < 1.5 ? 1 : 0.6);
     for (const [color, w, alpha] of [[EMBER, 0.13, 0.35], ['#ff4a40', 0.055, 1], [HOT, 0.022, 0.5 + 0.5 * flare]] as const) {
       ctx.strokeStyle = color;
       ctx.globalAlpha = alpha;

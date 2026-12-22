@@ -859,7 +859,10 @@ export function animateTentacleSlam(opts: { fromSelector: string; toSelector: st
     playSfx('crack');
     shakeArena(0.7);
   }
-  after(SLAM_CONTACT_MS, () => spawnImpact({ x: target.x, y: target.y, from: root, color, weight: Math.max(weight, 0.4), blocked, leader, kill, under: true }));
+  after(SLAM_CONTACT_MS, () => {
+    spawnImpact({ x: target.x, y: target.y, from: root, color, weight: Math.max(weight, 0.4), blocked, leader, kill, under: true });
+    shakeArena(3 + weight * 2); // the whole limb hits the table, not just its end
+  });
 }
 
 // ===== UNIT ATTACK LUNGE / CHARGE ANIMATION =====
